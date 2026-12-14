@@ -13,10 +13,13 @@ READ API (fixed now; steps 4-6 build on it, step 7 fills in how rows are made):
 
 from __future__ import annotations
 
+import json
 import threading
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import Callable, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from kernel.charter import Charter
     from kernel.unit_runner import Ctx
 
 FUNCTIONS = ("budget_allocation", "interface_changes", "quality_bar", "creating_children", "accepting_s4",
@@ -26,29 +29,64 @@ HUMAN = "human"
 
 
 class FunctionsTable:
-    def __init__(self, log=None):
+    def __init__(self, log=None, *, path: Path | None = None, max_depth: int | None = None):
         self.log = log
+        self.path = path
+        self.max_depth = max_depth
         self.version = 0
         self.rows: dict[str, dict] = {}  # unit id -> {"parent", "depth", "rights": {function: right}}
         self._lock = threading.RLock()
+        self._written: bytes | None = None
+        if path is not None and path.is_file() and log is not None:
+            from log.events import read_events
+            last = next((e.data for e in reversed(read_events(log.path)) if e.type == "functions_table"), None)
+            if last is not None:
+                self.version = last["version"]
+                self.rows = {r["unit_id"]: {"parent": r["parent"], "depth": r["depth"],
+                                             "rights": {f: r[f] for f in FUNCTIONS}} for r in last["rows"]}
+                self._written = self._encode(last)
 
-    def default_rights(self, parent_id: str | None, depth: int, may_unfold: bool, charter=None) -> dict[str, str]:
-        """Step 7 replaces this with rights built from the charter's decision rights."""
+    def default_rights(self, parent_id: str | None, depth: int, may_unfold: bool,
+                       charter: Charter | None = None) -> dict[str, str]:
+        """Use function IDs in decision rights, with kernel defaults for earlier charters."""
         root = parent_id is None
-        return {"budget_allocation": "decide", "interface_changes": "decide" if root else "propose",
-                "quality_bar": "decide" if root else "never",
-                "creating_children": "decide" if may_unfold else "never",
-                "accepting_s4": "decide", "alarm_handling": "decide", "goal_change": "propose" if root else "never"}
+        rights = {"budget_allocation": "decide", "interface_changes": "decide" if root else "propose",
+                  "quality_bar": "decide" if root else "never", "creating_children": "decide",
+                  "accepting_s4": "decide", "alarm_handling": "decide", "goal_change": "propose" if root else "never"}
+        if charter is not None:
+            decision = charter.decision_rights
+            for right, entries in zip(RIGHTS, (decision.may_decide, decision.must_ask, decision.never)):
+                for entry in entries:
+                    function = "_".join(entry.lower().split())
+                    if function in FUNCTIONS:
+                        rights[function] = right
+        if not may_unfold or (self.max_depth is not None and depth >= self.max_depth):
+            rights["creating_children"] = "never"
+        if rights["goal_change"] == "decide":
+            rights["goal_change"] = "propose"
+        return rights
 
     def add_unit(self, unit_id: str, parent_id: str | None, charter=None, depth: int = 0,
                  may_unfold: bool = True) -> None:
         with self._lock:
-            self.rows[unit_id] = {"parent": parent_id, "depth": depth,
-                                  "rights": self.default_rights(parent_id, depth, may_unfold, charter)}
-            self.version += 1
+            rights = self.default_rights(parent_id, depth, may_unfold, charter)
+            row = {"parent": parent_id, "depth": depth, "rights": rights}
+            if row == self.rows.get(unit_id):
+                return
+            rows = {**self.rows, unit_id: row}
+            version = self.version + 1
+            data = {"version": version, "rows": self._flatten(rows)}
+            if self.path is not None:
+                written = self._encode(data)
+                # Keep the temporary file outside the watched run directory.
+                temp = self.path.parent.parent / f".{self.path.parent.name}-functions.tmp"
+                temp.write_bytes(written)
+                temp.replace(self.path)
+                self._written = written
+            self.rows, self.version = rows, version
             if self.log is not None:
                 self.log.ours("functions_table", f"functions table v{self.version} · {len(self.rows)} unit(s)",
-                              version=self.version, rows=self.as_rows())
+                              **data)
 
     def right(self, unit_id: str, function: str) -> str:
         with self._lock:
@@ -66,16 +104,49 @@ class FunctionsTable:
 
     def as_rows(self) -> list[dict]:
         with self._lock:
-            return [{"unit_id": u, "parent": r["parent"], "depth": r["depth"], **r["rights"]}
-                    for u, r in self.rows.items()]
+            return self._flatten(self.rows)
+
+    @staticmethod
+    def _flatten(rows: dict) -> list[dict]:
+        return [{"unit_id": u, "parent": r["parent"], "depth": r["depth"], **r["rights"]}
+                for u, r in rows.items()]
+
+    @staticmethod
+    def _encode(data: dict) -> bytes:
+        return (json.dumps(data, indent=2) + "\n").encode("utf-8")
+
+    def matches_file(self, path: Path) -> bool:
+        with self._lock:
+            return (path.read_bytes() if path.is_file() else None) == self._written
 
 
 def table_of(ctx: "Ctx") -> FunctionsTable:
-    """The run's table, kept on the run tree; the root's row is added on first use."""
+    """The run's table, kept on the run tree and seeded from an existing root charter."""
+    from kernel.charter import Charter
     from kernel.tree import tree_of
     tree = tree_of(ctx)
-    t = tree.extra.get("functions")
-    if t is None:
-        t = tree.extra["functions"] = FunctionsTable(tree.log)
-        t.add_unit(tree.root_id, None, None, 0, True)
-    return t
+    with tree._lock:
+        table = tree.extra.get("functions")
+        if table is None:
+            root = tree.live[tree.root_id]
+            table = tree.extra["functions"] = FunctionsTable(tree.log, path=root.run_dir / "functions.json",
+                                                             max_depth=tree.max_depth)
+            path = root.run_dir / "charter.json"
+            if tree.root_id not in table.rows and path.is_file():
+                charter = Charter.model_validate_json(path.read_text(encoding="utf-8"))
+                table.add_unit(tree.root_id, None, charter, root.depth, root.may_unfold)
+        return table
+
+
+def guarded_interface_proposal(ctx: "Ctx", propose: Callable) -> Callable:
+    """Guard a child's shared interface request before the parent can change its registry."""
+    def submit(unit_id: str, task_id: str | None, proposal: dict) -> tuple:
+        table = table_of(ctx)
+        for actor, action in ((ctx.unit_id, "request"), (ctx.parent_unit_id, "approve")):
+            if actor is not None and table.right(actor, "interface_changes") == "never":
+                why = f"{actor} may not {action} shared interface changes"
+                ctx.log.ours("guard_blocked", why, kind="scope", unit_id=actor, reason=why)
+                return False, why, None
+        return propose(unit_id, task_id, proposal)
+
+    return submit

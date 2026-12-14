@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from kernel import charter as charter_mod
 from kernel.charter import Budget, Charter, DecisionRights, Sourced
-from kernel.child import REGISTRY_FILE, ChildSpec
+from kernel.child import REGISTRY_FILE, ChildSpec, unit_id_of
 from kernel.plan import is_folder, norm_path, overlap
 
 if TYPE_CHECKING:
@@ -98,6 +98,7 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
         sources = [acts[a].source_trace for a in c["activities"]]
         part = " ... ".join(sources)
         contracts = []
+        suppliers = []
         if registry is not None:
             for i in registry.items.values():
                 if i["owner"] == cid:
@@ -105,6 +106,7 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
                                                   + (f" | {i['notes']}" if i.get("notes") else ""),
                                              source_trace=f"{REGISTRY_FILE} v{registry.version}"))
                 elif cid in i["users"]:
+                    suppliers.extend([i["name"], unit_id_of(ctx, i["owner"])])
                     contracts.append(Sourced(text=f"Use {i['name']} ({i['kind']}) from {i['owner']} exactly as "
                                                   f"written: {i['signature']}" + (f" | {i['notes']}" if i.get("notes")
                                                                                    else ""),
@@ -128,7 +130,8 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
                      budget=Budget(usd=c.get("budget_usd"), max_rework=parent.budget.max_rework),
                      decision_rights=DecisionRights(
                          may_decide=["the internal design of your own files"],
-                         must_ask=["any change to a shared interface: finish the task with need_change and a "
+                         must_ask=["interface_changes",
+                                   "any change to a shared interface: finish the task with need_change and a "
                                    "proposal (it goes to the parent unit)"],
                          never=[*DecisionRights(may_decide=[], must_ask=[]).never,
                                 "change files outside your paths", f"edit {REGISTRY_FILE}"]),
@@ -136,6 +139,8 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
         problems = ground(ch, c, parent, ag, owns)
         if problems:
             raise ValueError(f"{cid}'s charter doesn't trace to the parent: {problems[0]}")
+        ch = charter_mod.with_tascoi(ch, unit_id=unit_id_of(ctx, cid), owner=ctx.unit_id, sources=sources,
+                                    suppliers=suppliers, source_texts=[parent.goal, *parent.clarifications])
         specs.append(ChildSpec(cid, ch, owns, c.get("budget_usd"), None, title=c["title"], sources=sources))
     return specs
 

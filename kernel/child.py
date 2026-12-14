@@ -153,6 +153,7 @@ def push_registry(child: "Ctx", data: bytes, note: str) -> None:
 
 def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, live: dict | None = None) -> ChildResult:
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
+    from kernel.functions import guarded_interface_proposal, table_of
     from kernel.guard import EscapeWatch
     from kernel.tree import tree_of
     from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
@@ -163,6 +164,12 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
                         unit_id=uid, reason=f"a unit at depth {parent.depth} can't create children "
                                             f"(max depth {tree.max_depth})")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {parent.unit_id} may not create children")
+    table = table_of(parent)
+    if table.right(parent.unit_id, "creating_children") != "decide":
+        why = f"{parent.unit_id} may not create children"
+        parent.log.ours("guard_blocked", why, kind="scope", unit_id=uid, reason=why)
+        rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": [why]}
+        return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, why, rep)
     limits = limit_problems(parent, spec, live)
     if limits:
         parent.log.ours("guard_blocked", f"limits ({uid}): {limits[0]}"[:120], kind="limits", unit_id=uid,
@@ -193,7 +200,9 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
               options={**parent.options, "goal": goal, "mode": spec.mode, "plant_gap": False},
               engines=parent.engines, gate=parent.gate, depth=parent.depth + 1, parent_unit_id=parent.unit_id,
               owns=list(spec.owns), may_unfold=parent.depth + 1 < tree.max_depth, slots=parent.slots,
-              cancel=parent.cancel, escalate=parent.escalate, tree=tree)
+              cancel=parent.cancel, tree=tree)
+    if parent.escalate is not None:
+        ctx.escalate = guarded_interface_proposal(ctx, parent.escalate)
     tree.started(ctx)
     if live is not None:
         live[spec.cid] = ctx  # the parent's commitments tracker reads progress and spend from it
@@ -226,6 +235,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         (run_dir / "charter.json").write_text(json.dumps(spec.charter.model_dump(), indent=2), encoding="utf-8")
         log.ours("charter_set", f"{len(spec.charter.done_checks)} done checks · {spec.charter.transformation}"[:120],
                  charter=spec.charter.model_dump(), given_by=parent.unit_id)
+        table.add_unit(uid, parent.unit_id, spec.charter, ctx.depth, ctx.may_unfold)
         status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, spec.charter)
     except NeedsHuman as nh:  # a child can't ask the human mid-run: its parent decides
         status, detail = UnitStatus.failed, f"needs a human: {nh.questions[0]['question']}"[:300]
