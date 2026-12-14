@@ -48,10 +48,40 @@ Load meter for that run:
 
 The live run also exposed one load-meter flaw: `context_tokens` counted only fresh input, while live context is mostly cache reads. It now counts cache reads and writes too.
 
+## Independent audit, then fixes (892004b)
+
+An audit of the Stage 2 code found two blockers and several should-fix items. All of them are fixed, with offline tests.
+
+| Item | Fix |
+|---|---|
+| B1 | Code a worker runs (pytest, `node file.js`) could write into the merged work folder, sibling workspaces or var/ unnoticed. **Escape watch** (`kernel/guard.py`): the kernel keeps a manifest of `work` (only its copy-back changes it), of `var/runs/<id>` (taskgraph.json and interfaces.json must equal what the kernel last wrote) and of `var/logs/<id>*` (append-only). It checks after every task call and around every candidate copy, check, copy-back and audit. A mismatch → `guard_blocked` kind=escape, naming every call and check since the last clean check. The old merge-conflict test blamed the innocent owner; now the escape is caught first and both running calls are named. |
+| B2 | Ownership by folder: `ownership_violations` uses `covers()`. A test has a task owning `tests/text/`. |
+| S1 | Any "failed" report gets the kernel check. If the check passes: done + `report_mismatch`. If it fails: the rework round. (The earlier fix only covered a failed report with files written.) |
+| S2 | The packet gives the exact `python -m pytest -q <test>` command. Exact `tail`/`head` pipe forms are allowed; no wildcard, so tail can't read other files. |
+| S3 | Plan validation: a task reads only its own files and its ancestors' files. The planner and the packet are told. |
+| S4 | The check runs on a candidate (merged copy + the task's files). Only a passing task is copied back. |
+| S5 | An accepted interface change marks running users stale; they are requeued when they return (`task_requeued`). |
+| S6 | In integration rounds, a failed fix task doesn't block or replan; the next audit decides. |
+| S7 | `manager_calls`: context tokens per manager call and the plan's task count then. Context counts cached input. |
+| S8 | New tests: budget running out mid-graph, folder ownership, escapes by worker-run code, by check-run code and into var/, a failed claim on passing code, a failed claim with no code, an interface change reaching a running task, a failed fix task. |
+| S9 | Live Haiku fence test for per-file `Edit(./file)` rules (marked live). **Not run:** the only live run allowed was the demo re-run. |
+| Minor | The load meter reads only new log lines; the decider decision is shown as ACCEPTED/REJECTED; 5 delegate runs are back in the default test run. |
+
+Tests: 227 pass offline (full suite 95 s, a bit over the 90 s target).
+
+**Live re-run after the fixes, 1623e7fc: done**, $0.115 of $2, 23/80 turns.
+- T1 and T2 ran in parallel, then T3.
+- Every check passed first time, and the audit passed in round 0.
+- Workers ran `python -m pytest -q tests/test_x.py | tail -n 30` with no denials (the first live run had three).
+- No escape or ownership blocks: the new watch gave no false alarms on a real run.
+- Load meter: manager 1 call, 8.1k context tokens, $0.025 vs workers $0.087 (ratio 0.28). Parallel gain 1.08, 3 decisions.
+
 ## Not done / open
 
 - **Only one small live demo was run**, per the speed directive. The brief's demo-04 delegate, demo-01 auto (must choose execute) and demo-03 delegate are covered offline only; run them live next.
 - **need_help in delegate mode doesn't pause for a human.** The task fails with cause `missing_context`, and the replan or fix tasks have to recover.
 - **A rejected interface proposal re-runs the task fresh**, with a note, rather than resuming its session.
 - **Parallel Codex workers share one CODEX_HOME per run.** Claude is the default.
+- **The live per-file fence test (S9) is written but not yet run.**
+- **The escape watch's reach:** it covers work, the run's var/ folders and the project, not the rest of the disk. A sibling's owned files changed in that sibling's own copy can't be told apart from its own work.
 - **Parallel gain is small when per-task checks dominate.** Checking a task in its own copy without waiting would recover some of it.
