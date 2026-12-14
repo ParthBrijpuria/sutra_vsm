@@ -138,21 +138,21 @@ def repair_prompt(errors: list[str]) -> str:
             "\n\nReturn the whole corrected graph (same format). Keep what was fine.")
 
 
-def model(ctx: "Ctx", charter: Charter) -> tuple[ActivityGraph | None, str | None]:
+def model(ctx: "Ctx", charter: Charter, *, purpose: str = "activities") -> tuple[ActivityGraph | None, str | None]:
     """One modeller call, code validation, at most one repair. (graph, None) or (None, why)."""
     from kernel.delegate import folder_files
     work = ctx.sandbox.work
     from kernel.child import REGISTRY_FILE
     reg = work / REGISTRY_FILE
     registry = reg.read_text(encoding="utf-8", errors="replace") if ctx.owns is not None and reg.is_file() else None
-    call, res = ctx.call("activities", "activity_modeller", prompt(charter, folder_files(work), ctx.owns, registry),
+    call, res = ctx.call(purpose, "activity_modeller", prompt(charter, folder_files(work), ctx.owns, registry),
                          schema=schema(), workdir=work)
     ag, errors = parse(res.structured)
     if ag is not None:
         errors = validate(ag, charter)
     _log(ctx, ag, errors, 0, call.call_id)
     if errors:
-        call, res = ctx.call("activities", "activity_modeller", repair_prompt(errors), schema=schema(), workdir=work,
+        call, res = ctx.call(purpose, "activity_modeller", repair_prompt(errors), schema=schema(), workdir=work,
                              round_=1, resume=call)
         ag, errors = parse(res.structured)
         if ag is not None:

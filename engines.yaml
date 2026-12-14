@@ -143,7 +143,7 @@ health:
   budget_progress_gap: 0.45          # Diagnose drift beyond the Stage 3 renegotiation threshold.
   audit_failures: 2                   # One failed audit is part of ordinary rework.
   pair_messages: 6                    # A normal interface change and notification are insufficient.
-  max_quiet_decisions: 0              # Flag a full window of work with no observed decisions.
+  max_quiet_decisions: 0              # Flag managers with ongoing work and no decisions in two windows.
   report_mismatches: 2               # One reporting error may be accidental.
   max_diagnoses_per_unit: 2           # Allow a local fix and one follow-up without repeated S4 calls.
 

@@ -133,16 +133,17 @@ def _evaluate_split(ctx, plan):
     tree = tree_of(ctx)
     source = tree.live[plan.unit]
     charter = _charter(tree, plan.unit)
-    decision = org.decide_structure(source, charter, mode.choose("unfold", None, charter.model_dump()))
+    decision = org.decide_structure(source, charter, mode.choose("unfold", None, charter.model_dump()),
+                                    purpose="restructure")
     if decision.chosen != "unfold":
         raise rs.PlanError(decision.reason)
     children = decision.best["children"]
     # Build the registry before pausing. These calls are charged to the existing unit.
     registry, why = make_registry(source, charter, children, decision.ag, decision.coupling or {},
-                                  source.sandbox.base / "restructure" / REGISTRY_FILE)
+                                  source.sandbox.base / "restructure" / REGISTRY_FILE, purpose="restructure")
     if registry is None:
         raise rs.PlanError(why)
-    specs = build_charters(source, charter, children, decision.ag, registry)
+    specs = build_charters(source, charter, children, decision.ag, registry, purpose="restructure")
     graph = copy.deepcopy(tree.og.to_json())
     record = next(u for u in graph["units"] if u["unit_id"] == plan.unit)
     record["budget"].update(carved_usd=source.ledger.budget_usd, spent_usd=source.ledger.spent_usd)
@@ -916,8 +917,11 @@ def observe(ctx, *, force=False) -> bool:
             # version. Restore the actual structure at the checkpoint, including those units.
             tree.og.restore(change.previous_version, reason, change.owner, snapshot=change.restored_graph())
         state.pop("observation")
+        rolled_back_at = time.time()
+        if (oscillation := _optional_module("kernel.oscillation")) is not None:
+            oscillation.record(ctx, change.plan, rolled_back_at, rollback=True)
         ctx.log.ours("restructure_rolled_back", reason, unit_id=change.plan.unit, op=change.plan.op,
-                     plan_id=change.plan.id,
+                     plan_id=change.plan.id, plan=change.plan.as_dict(), rolled_back_at=rolled_back_at,
                      reason=reason, previous=change.baseline, score=score, version=tree.og.structural_version,
                      discarded=sorted(set(change.discarded)))
         return True

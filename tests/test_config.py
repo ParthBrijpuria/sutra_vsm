@@ -30,6 +30,12 @@ def test_stage3_roles_sonnet_for_judgement_haiku_for_labels():
     assert config.role_config("driver_labeller").model == "haiku"
 
 
+def test_health_diagnosis_resolves_its_own_read_only_role():
+    rc = config.role_config("diagnosis")
+    assert (rc.role, rc.engine, rc.model, rc.tools) == ("diagnosis", "claude", "sonnet", ["Read"])
+    assert config.role_prompt(rc.role)
+
+
 def test_stage2_roles():
     assert config.role_config("planner").model == "sonnet" and config.role_config("task_worker").model == "sonnet"
     assert set(config.role_config("planner").tools) <= {"Read", "Glob", "Grep"}

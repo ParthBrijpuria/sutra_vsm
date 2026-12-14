@@ -501,10 +501,13 @@ class Delegation:
                 raise
 
     def _run_queue(self, pool, futures: dict) -> None:
+        from kernel import protocol
+
         while True:
             alarms.poll(self.ctx, self._handle_alarm)
             alarms.check_pause(self.ctx)
             s4.requirements(self.ctx, self.charter)
+            protocol.observe(self.ctx)
             diagnosis.poll(self.ctx)
             self._start_ready(pool, futures)
             tg = self.tg

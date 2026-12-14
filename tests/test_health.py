@@ -71,9 +71,13 @@ def test_health_signal(root, clock, signal, value):
             log.ours("interface_proposed", "proposal", from_unit=sibling)
             log.ours("interface_notified", "pushed registry note", from_unit=ctx.unit_id, pushed=[sibling])
     elif signal == "few_decisions":
+        log.ours("plan_accepted", "3 tasks", taskgraph={"graph": {"nodes": [{"id": f"T{i}"} for i in range(3)]}})
         log.ours("load_sample", "3 decisions so far", decisions=3)
         clock(window + 1)
         log.ours("task_started", "work continues")
+        assert health.check(ctx) == []
+        clock(window)
+        log.ours("task_started", "more work continues")
         log.ours("load_sample", "still 3 decisions", decisions=3)
     else:
         for _ in range(2):
@@ -83,7 +87,7 @@ def test_health_signal(root, clock, signal, value):
     [hit] = health.check(ctx)
     assert (hit["unit_id"], hit["signal"], hit["value"]) == (ctx.unit_id, signal, value)
     assert hit["evidence"] and set(hit["evidence"]) <= fixture_seqs
-    assert hit["window"]["seconds"] == window
+    assert hit["window"]["seconds"] == (2 * window if signal == "few_decisions" else window)
     assert health.check(ctx) == []
     clock(settings()["cadence_s"])
     assert health.check(ctx) == []
@@ -106,12 +110,56 @@ def test_health_cadence_and_delegated_task_progress(root, clock):
     assert hit["value"] == 0.8
 
 
+@pytest.mark.parametrize("windows", [1, 2])
+def test_execute_leaf_with_a_long_work_call_stays_quiet(root, clock, windows):
+    ctx, _ = root()
+    tree = tree_of(ctx)
+    leaf = f"{ctx.unit_id}.calc"
+    assert tree.admit(ctx.unit_id, leaf, 1) is None
+    log = ctx.log.for_unit(leaf, ctx.unit_id)
+    log.ours("unit_started", "calc starts")
+    log.ours("work_mode_chosen", "execute")
+    clock(windows * settings()["window_s"] + 1)
+    log.ours("worker_result", "claims done", status="done")
+    assert not any(hit["signal"] == "few_decisions" and hit["unit_id"] == leaf for hit in health.check(ctx))
+
+
 def test_normal_unfold_run_is_quiet(root, clock):
-    ctx, engine = root(duo_handlers(), budget=3)
+    handlers = duo_handlers()
+    worker = handlers["worker_result"]
+    slow_unit = None
+    sampled_mid_audit = False
+
+    def call_unit(call_id):
+        records = events.read_events(ctx.log.path)
+        return next(e.unit_id for e in records if e.type == "call_started" and e.call_id == call_id)
+
+    def slow_work(spec, n, emit):
+        nonlocal slow_unit
+        if n == 0:
+            slow_unit = call_unit(spec.call_id)
+            clock(settings()["window_s"] + 1)
+        return worker(spec, n, emit)
+
+    def review(spec, n, emit):
+        nonlocal sampled_mid_audit
+        active = call_unit(spec.call_id)
+        if active == slow_unit:
+            records = events.read_events(ctx.log.path)
+            assert active != ctx.unit_id
+            assert any(e.type == "worker_result" and e.unit_id == active for e in records)
+            assert not any(e.type == "unit_finished" and e.unit_id == active for e in records)
+            clock(settings()["cadence_s"])
+            assert health.check(ctx) == []
+            sampled_mid_audit = True
+        return {"findings": [], "summary": "fine"}
+
+    ctx, engine = root(duo_handlers(worker_result=slow_work, review=review), budget=3)
     charter = duo_charter()
     ctx.options.update(mode="unfold", goal=charter.goal)
     status, detail, *_ = after_charter(ctx, charter)
     assert status == UnitStatus.done, detail
+    assert sampled_mid_audit
     clock(settings()["cadence_s"])
     assert health.check(ctx) == []
     assert not any(e.type == "health_signal" for e in events.read_events(ctx.log.path))

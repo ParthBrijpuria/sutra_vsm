@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from adapters.base import Status
-from kernel import alarms, config, health, report, restructure, s4
+from kernel import alarms, config, health, loadmeter, oscillation, report, restructure, s4
 from kernel.charter import _inline_refs
 from kernel.functions import table_of
 from kernel.orggraph import OrgGraph
@@ -178,14 +178,19 @@ def diagnose(ctx: Ctx, signals: list[dict]) -> dict:
     if any(signal["unit_id"] != unit_id for signal in signals):
         raise ValueError("a diagnosis batch must cover one unit")
     tree = tree_of(ctx)
-    events = read_events(ctx.log.path)
     with tree._lock:
+        events = read_events(ctx.log.path)
         state = _state(ctx, events)
         if unit_id in state["running"] or state["counts"][unit_id] >= state["limit"]:
             return {}
         turns = ctx.ledger.left_turns()
         if ctx.ledger.refuse_reason() or (turns is not None and turns < 2):
             return {}
+        remaining = oscillation.limits()["max_usd"] - loadmeter.restructuring(events)["cost_usd"]
+        if remaining <= 0:
+            return {}
+        unit_usd = ctx.ledger.left_usd()
+        reserve_usd = remaining if unit_usd is None else min(remaining, unit_usd)
         state["counts"][unit_id] += 1
         state["running"].add(unit_id)
         target = tree.live.get(unit_id)
@@ -206,8 +211,8 @@ def diagnose(ctx: Ctx, signals: list[dict]) -> dict:
         prompt = {**data, **_context(ctx, unit_id, target, events, signals), "org_units": graph["units"],
                   "persistent_signals": persistent}
         try:
-            _, result = ctx.call("s4", "diagnosis", json.dumps(prompt, ensure_ascii=False), schema=SCHEMA,
-                                 workdir=ctx.sandbox.work)
+            _, result = ctx.call("diagnosis", "diagnosis", json.dumps(prompt, ensure_ascii=False), schema=SCHEMA,
+                                 workdir=ctx.sandbox.work, reserve_usd=reserve_usd)
         except UnitStop as stop:
             if stop.status not in {UnitStatus.over_budget, UnitStatus.timed_out}:
                 raise

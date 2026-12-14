@@ -276,7 +276,7 @@ class Ctx:
             self.calls.append(call)
         if capture is not None:
             capture.extend(clog.events)
-        if self.org is not None and (role == "parent" or purpose == "contract"):
+        if self.org is not None and role in {"parent", "contract_writer"}:
             self._parent_context(purpose, prompt, result.tokens)
 
         if self.cancel.is_set():  # the parent stopped while this call ran (its processes were killed)
@@ -456,6 +456,15 @@ def _plant_gap(ctx: Ctx, charter: charter_mod.Charter) -> None:
 def _audit(ctx: Ctx, charter: charter_mod.Charter, round_: int) -> tuple[bool, list[dict], list[dict]]:
     from kernel.protocol import run_pending
     return _audit_at_checkpoint(ctx, run_pending(ctx, charter), round_)
+
+
+def _finish_root_audit(ctx: Ctx, charter: charter_mod.Charter, round_: int, result: tuple) -> tuple:
+    from kernel.protocol import observe
+
+    if ctx.parent_unit_id is None and observe(ctx, force=True):
+        # A rollback can restore the workspace and charter. Audit the restored result.
+        return _audit(ctx, charter, round_)
+    return result
 
 
 @at_safe_point()
@@ -650,12 +659,14 @@ def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
         from kernel import org
         ctx.org = org.Unfolding(ctx, charter, plan, _audit)
         passed, checks, findings, rounds = ctx.org.run()
+        passed, checks, findings = _finish_root_audit(ctx, charter, rounds, (passed, checks, findings))
         return (UnitStatus.done if passed else UnitStatus.failed,
                 None if passed else f"the integration audit still fails after {rounds} fix round(s)",
                 passed, checks, findings, rounds, None)
     if mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
         ctx.delegation = assigned or delegate.Delegation(ctx, charter, plan, _audit)
         passed, checks, findings, rounds = ctx.delegation.run()
+        passed, checks, findings = _finish_root_audit(ctx, charter, rounds, (passed, checks, findings))
         return (UnitStatus.done if passed else UnitStatus.failed,
                 None if passed else f"the whole-result audit still fails after {rounds} fix round(s)",
                 passed, checks, findings, rounds, None)
@@ -680,6 +691,8 @@ def _execute_rounds(ctx: Ctx, charter: charter_mod.Charter, first: int, work_cal
         passed, checks, findings = _audit(ctx, charter, round_)
         advice = s4.audit_feedback(ctx, charter, passed, checks, findings)
         alarms.poll(ctx)
+        if passed or round_ == ctx.task.limits.max_rework:
+            passed, checks, findings = _finish_root_audit(ctx, charter, round_, (passed, checks, findings))
         if passed:
             status = UnitStatus.done
             break
