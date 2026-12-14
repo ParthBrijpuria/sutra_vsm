@@ -4,7 +4,7 @@ enforce what no single unit can see:
   max_depth        a unit deeper than this is never made (the root is depth 0)
   max_units        units made in the whole run (each unit id once; a retry is the same unit)
   max_live_units   units running at the same time
-  cancel           one flag for the run; cancel_all also kills in-flight processes at every depth
+  cancel           the root flag; nested stops only cancel descendants of the stopping attempt
   goal             the user's original words (S5 checks every charter against them, not only the parent's)
 
 Knobs live in engines.yaml `recursion:`. Budget conservation needs no tree: every child's carve
@@ -25,6 +25,19 @@ DEFAULTS = {"max_depth": 3, "max_units": 12, "max_live_units": 8}
 def recursion_config() -> dict:
     from kernel import config
     return {**DEFAULTS, **(config.load_engines().get("recursion") or {})}
+
+
+class CancelScope(threading.Event):
+    """One unit attempt's cancellation, inherited by its children."""
+
+    def __init__(self, parent: CancelScope | None = None):
+        super().__init__()
+        self.parent = parent
+        self.children_stopped = threading.Event()
+
+    def is_set(self) -> bool:
+        return super().is_set() or (self.parent is not None and
+                                    (self.parent.children_stopped.is_set() or self.parent.is_set()))
 
 
 class RunTree:
@@ -66,6 +79,8 @@ class RunTree:
 
     def started(self, ctx: "Ctx") -> None:
         with self._lock:
+            if ctx.cancel.is_set():
+                ctx.cancel.set()
             self.live[ctx.unit_id] = ctx
 
     def finished(self, unit_id: str) -> None:
@@ -73,23 +88,36 @@ class RunTree:
             self.live.pop(unit_id, None)
 
     def cancel_all(self, by: str, reason: str) -> None:
-        """Stop every unit of the run, at every depth: the shared flag refuses their next call,
-        and their running processes are killed now. Logged once."""
+        """Stop the entire run and kill its in-flight processes. Logged once."""
         with self._lock:
             if self.cancelled_by is not None:
                 return
             self.cancelled_by = by
-            units = sorted(self.live)
-            ctxs = list(self.live.values())
-        self.cancel.set()
+            stopped = dict(self.live)
+            for ctx in stopped.values():
+                ctx.cancel.set()
+        self._kill(stopped, self.root_id, by, reason)
+
+    def cancel_descendants(self, ctx: Ctx, reason: str) -> None:
+        """Stop this attempt's descendants, including children still being admitted."""
+        with self._lock:
+            if ctx.cancel.children_stopped.is_set() or ctx.cancel.is_set():
+                return
+            ctx.cancel.children_stopped.set()
+            stopped = {uid: child for uid, child in self.live.items() if ctx.unit_id in self.path(uid)[:-1]}
+            for child in stopped.values():
+                child.cancel.set()
+        self._kill(stopped, ctx.unit_id, ctx.unit_id, reason)
+
+    def _kill(self, stopped: dict[str, Ctx], scope: str, by: str, reason: str) -> None:
         killed = 0
-        for c in ctxs:
+        for c in stopped.values():
             try:
                 killed += c.sandbox.executor().kill_all() or 0
             except Exception:  # noqa: BLE001  best effort: the flag still stops them at the next call
                 pass
-        self.log.ours("cancel_propagated", f"{by} stopped {len(units)} unit(s): {reason}"[:120], by=by,
-                      reason=reason, units=units, killed=killed)
+        self.log.ours("cancel_propagated", f"{by} stopped {len(stopped)} unit(s): {reason}"[:120], by=by,
+                      scope=scope, reason=reason, units=sorted(stopped), killed=killed)
 
 
 def tree_of(ctx: "Ctx") -> RunTree:

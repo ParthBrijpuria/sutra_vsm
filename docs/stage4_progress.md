@@ -61,3 +61,8 @@ Rules (same as Stage 3):
   - a grandchild over the depth or unit cap → kernel block, no money moves;
   - a flood of 50 alarms → 3 routed, none to the root.
   - Fix found here: alarms raised about a unit were routed to that same unit (every unit has decide on alarm_handling). Routing now starts at the raiser's parent; a unit's alarm_handling right means authority over alarms from below it.
+
+## Audit fixes
+- Nested stops cancel and kill only the stopping attempt's descendants. `cancel_propagated` names the scope.
+- Human pauses block new engine calls and let active calls finish. Resume restores the accepted charter, merged files, and completed root tasks and children.
+- Unfinished tasks and child attempts restart from the merged files. Interrupted checks resume at the saved audit round. Open questions in a charter draft still return to the charter writer.

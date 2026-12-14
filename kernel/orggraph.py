@@ -15,13 +15,20 @@ from typing import Callable
 
 
 class OrgGraph:
-    def __init__(self, root_id: str, path: Path | None = None, on_change: Callable[[int, dict], None] | None = None):
+    def __init__(self, root_id: str, path: Path | None = None, on_change: Callable[[int, dict], None] | None = None,
+                 *, saved: dict | None = None):
         self.path, self.on_change = path, on_change
         self.version = 0
         self.units: dict[str, dict] = {}
         self.channels: list[dict] = []  # {from, to, kind}: command/report (parent-child), interface (siblings)
         self._lock = threading.RLock()
-        self.add(root_id, parent=None, depth=0, title="root")
+        if saved:
+            self.version = saved["version"]
+            self.units = {unit["unit_id"]: unit for unit in saved["units"]}
+            self.channels = saved["channels"]
+            self.update(root_id, status="running")
+        else:
+            self.add(root_id, parent=None, depth=0, title="root")
 
     def add(self, unit_id: str, *, parent: str | None, depth: int, title: str, owns: list[str] | None = None,
             budget: dict | None = None, done_checks: list[str] | None = None, activities: list[str] | None = None

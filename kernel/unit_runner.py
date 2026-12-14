@@ -15,6 +15,7 @@ import re
 import threading
 import traceback
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -28,6 +29,7 @@ from kernel.guard import Guard
 from kernel.ledger import Ledger
 from kernel.runner import _config_guard, make_engine
 from kernel.tasks import GOAL_TASK_ID, Task, goal_task, load_task, load_task_dir
+from kernel.tree import CancelScope, tree_of
 from kernel.unit import Call, UnitStatus
 from log import store
 from log.events import Event, EventLog
@@ -97,13 +99,13 @@ class Ctx:
     paused: dict | None = None  # {"round", "call_id"} while a worker waits for a human answer
     delegation: object = None  # Stage 2: the Delegation of a delegate-mode run
     # Stage 3-4: units nest. A child has its depth, its slice (owns), may_unfold (depth < the
-    # tree's max_depth, kernel-enforced), and shares the run's tree, cancel flag, gate and slots.
+    # tree's max_depth, kernel-enforced), and shares the run's tree, usage gate and slots.
     depth: int = 0
     parent_unit_id: str | None = None
     owns: list[str] | None = None  # a child's paths: its workers' Edit rules never go beyond them
     may_unfold: bool = True
     slots: object = None  # threading.Semaphore: one cap on workers across all units of the run
-    cancel: threading.Event = field(default_factory=threading.Event)
+    cancel: CancelScope = field(default_factory=CancelScope)
     escalate: Callable | None = None  # a child's interface proposal goes up to the parent
     org: object = None  # Stage 3: the Unfolding of an unfold-mode run
     tree: object = None  # Stage 4: the run's RunTree (kernel/tree.py), shared by every unit
@@ -113,6 +115,7 @@ class Ctx:
     box_watch: object = None
     ws: Path | None = None
     notes: list = field(default_factory=list)  # the parent's notes for the next work/task call (S2)
+    checkpoint: dict = field(default_factory=dict)  # root work saved for a run-wide human pause
 
     gate: UsageGate = field(default_factory=UsageGate)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -170,6 +173,11 @@ class Ctx:
             return self.engines[name]
 
     # -- one engine call, with S3 limits around it ------------------------------------------
+    def _check_call_allowed(self) -> None:
+        if self.cancel.is_set():
+            raise UnitStop(UnitStatus.cancelled, "cancelled: the unit or its parent stopped")
+        alarms.check_pause(self)
+
     def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
              round_: int = 0, resume: Call | None = None, tools: list[str] | None = None,
              reserve_usd: float | None = None, reserve_turns: int | None = None,
@@ -179,6 +187,7 @@ class Ctx:
         share of the unit budget (None = all that's left, as for a lone Stage 1 call); `tools`
         replaces the role's allow-list (a task worker's per-file Edit rules); `capture` receives
         the call's own events."""
+        self._check_call_allowed()
         tag = {"_task_id": task_id, "_worker": worker}
         if self.notes and purpose in ("work", "task"):
             with self._lock:
@@ -189,8 +198,6 @@ class Ctx:
             self.check_box(f"before the {purpose} call")
             workdir = self._ws_sync()
             ws_before = snapshot_files(workdir)
-        if self.cancel.is_set():
-            raise UnitStop(UnitStatus.cancelled, "cancelled: the parent unit stopped")
         if not self.gate.is_open():
             self.log.ours("guard_blocked", f"usage: refused the {purpose} call · usage limit hit earlier",
                           kind="usage", reason=self.gate.reason, refused=purpose, **tag)
@@ -226,28 +233,31 @@ class Ctx:
                 from kernel.s2 import edit_rules
                 spec.tools = [t for t in (rc.tools or []) if t not in ("Edit", "Write")] + edit_rules(self.owns)
             call.raw_log = str(eng.log_path(self.run_id, call.call_id))  # each call has its own raw log
+            permission = eng.permission_summary(spec)
         except Exception:
             self.ledger.release(call_id)
             raise
 
         clog = self.log.for_call(call.call_id, task_id, worker)
-        clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
-                                  f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
-                  engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
-                  budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
-                  permission=eng.permission_summary(spec))
-        self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
+        slots = self.slots if self.slots is not None and purpose in ("work", "task") else nullcontext()
+        guarded = False
         try:
-            if self.slots is not None and purpose in ("work", "task"):
-                with self.slots:  # the run-wide worker cap (Stage 3: children share it)
-                    if self.cancel.is_set():
-                        raise UnitStop(UnitStatus.cancelled, "cancelled before a worker slot opened")
-                    result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
-            else:
+            with slots:
+                self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
+                guarded = True
+                # Admit the call under the same lock used to request a human pause.
+                with tree_of(self)._lock:
+                    self._check_call_allowed()
+                clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
+                                          f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
+                          engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
+                          budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
+                          permission=permission)
                 result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
         except BaseException:
             self.ledger.release(call.call_id)
-            self.guard.after_call([], workdir, call.call_id)
+            if guarded:
+                self.guard.after_call([], workdir, call.call_id)
             raise
         if boxed and not self.cancel.is_set():  # copy its changes back, so the parent's pushes survive
             self._ws_copy_back(ws_before, snapshot_files(workdir))
@@ -270,7 +280,8 @@ class Ctx:
             self._parent_context(purpose, prompt, result.tokens)
 
         if self.cancel.is_set():  # the parent stopped while this call ran (its processes were killed)
-            raise UnitStop(UnitStatus.cancelled, "cancelled: the parent unit stopped")
+            self.guard.after_call(clog.events, workdir, call.call_id)
+            raise UnitStop(UnitStatus.cancelled, "cancelled: the unit or its parent stopped")
         if boxed:
             self.check_box(f"after the {purpose} call")
         problems = self.guard.after_call(clog.events, workdir, call.call_id)
@@ -293,7 +304,6 @@ class Ctx:
             raise UnitStop(status, result.detail or result.status.value)
         if purpose in ("work", "task"):
             alarms.from_worker(self, result.structured)
-            alarms.check_pause(self)
         return call, result
 
 
@@ -562,9 +572,7 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
 
 
 def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] | None = None) -> Outcome:
-    """Continue a unit that stopped with needs_human. The answer becomes a clarification (a valid
-    source for the charter). If the charter asked, the unit starts again from the charter; if the
-    worker asked, its files come back and its session continues with the answer."""
+    """Continue the same run with a clarification and any saved work or worker session."""
     state_path = config.RUNS / run_id / "unit.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     if state["status"] != UnitStatus.needs_human.value:
@@ -585,7 +593,11 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
     ctx = Ctx(task=task, run_id=run_id, unit_id=state["unit_id"], log=log, sandbox=sandbox, ledger=ledger,
               guard=Guard(config.guard_roots()), run_dir=config.RUNS / run_id, options=options,
               calls=[Call(**c) for c in state["calls"]], clarifications=[*state["clarifications"], answer],
-              paused=state.get("paused"))
+              paused=state.get("paused"), checkpoint=state.get("checkpoint") or {})
+    if any("unit_id" in q and q.get("source") in ("alarm", "s5") for q in state.get("questions", [])):
+        ctx.checkpoint["use_charter"] = True  # also resume alarm pauses saved by older kernels
+    if units := ctx.checkpoint.get("units"):
+        tree_of(ctx).units.update(units)
     log.ours("run_resumed", "continuing after a human answer")
     log.ours("human_answer", answer.splitlines()[0][:100] if answer.strip() else "(empty answer)", answer=answer,
              questions=state.get("questions", []))
@@ -612,15 +624,24 @@ def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     else:
         table_of(ctx)
     s4.requirements(ctx, charter)
-    choice, plan = _choose_mode(ctx, charter)
-    if choice.mode == "unfold":  # Stage 3: children with their own charters; the parent integrates
+    if saved := ctx.checkpoint.get("unfold"):
+        mode, plan = "unfold", mode_mod.Decision(**saved["decision"])
+    elif saved := ctx.checkpoint.get("delegate"):
+        mode, plan = "delegate", delegate.Delegation.restore_plan(ctx, saved)
+    elif saved := ctx.checkpoint.get("work"):
+        call = next(c for c in ctx.calls if c.call_id == saved["call_id"])
+        return _execute_rounds(ctx, charter, call.round, call, saved["worker"])
+    else:
+        choice, plan = _choose_mode(ctx, charter)
+        mode = choice.mode
+    if mode == "unfold":  # Stage 3: children with their own charters; the parent integrates
         from kernel import org
         ctx.org = org.Unfolding(ctx, charter, plan, _audit)
         passed, checks, findings, rounds = ctx.org.run()
         return (UnitStatus.done if passed else UnitStatus.failed,
                 None if passed else f"the integration audit still fails after {rounds} fix round(s)",
                 passed, checks, findings, rounds, None)
-    if choice.mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
+    if mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
         ctx.delegation = delegate.Delegation(ctx, charter, plan, _audit)
         passed, checks, findings, rounds = ctx.delegation.run()
         return (UnitStatus.done if passed else UnitStatus.failed,
@@ -638,7 +659,11 @@ def _execute_rounds(ctx: Ctx, charter: charter_mod.Charter, first: int, work_cal
     status, detail, passed, checks, findings, rounds = UnitStatus.failed, None, None, [], [], first
     for round_ in range(first, ctx.task.limits.max_rework + 1):
         rounds = round_
+        if ctx.parent_unit_id is None:
+            ctx.checkpoint["work"] = {"call_id": work_call.call_id, "worker": worker}
         _ask_if_stuck(worker, round_, work_call)
+        if ctx.parent_unit_id is None:
+            alarms.check_pause(ctx)
         passed, checks, findings = _audit(ctx, charter, round_)
         advice = s4.audit_feedback(ctx, charter, passed, checks, findings)
         if passed:
@@ -678,26 +703,30 @@ def _drive(ctx: Ctx) -> Outcome:
                  **sandbox.limits.as_dict(), max_turns=task.limits.max_turns,
                  max_budget_usd=task.limits.max_budget_usd, unit=ctx.ledger.summary())
 
-        first = 0
+        charter_path = ctx.run_dir / "charter.json"
+        if ctx.paused or (ctx.checkpoint.get("use_charter") and charter_path.is_file()):
+            charter = charter_mod.Charter.model_validate_json(charter_path.read_text(encoding="utf-8"))
+            charter = charter.model_copy(update={"clarifications": ctx.clarifications})
+            charter_path.write_text(charter.model_dump_json(indent=2), encoding="utf-8")
+            saved_work = ctx.run_dir / "paused_work"
+            if ctx.paused or saved_work.is_dir():
+                sandbox.restore_work(saved_work)
         if ctx.paused:  # continuing a worker that asked the human something
             paused, ctx.paused = ctx.paused, None
-            charter = charter_mod.Charter.model_validate_json(
-                (ctx.run_dir / "charter.json").read_text(encoding="utf-8"))
-            sandbox.restore_work(ctx.run_dir / "paused_work")
             prev = next(c for c in ctx.calls if c.call_id == paused["call_id"])
             first = paused["round"]
             work_call, worker = _work(ctx, _answer_prompt(ctx.clarifications[-1]), first, prev)
             status, detail, passed, checks, findings, rounds, worker = _execute_rounds(ctx, charter, first, work_call,
                                                                                       worker)
         else:
-            charter = _charter(ctx)
+            if charter is None:
+                charter = _charter(ctx)
             status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, charter)
         alarms.check_pause(ctx)
     except NeedsHuman as nh:
         status, questions = UnitStatus.needs_human, nh.questions
         detail = f"{len(questions)} open question(s)"
-        if nh.paused:  # keep the worker's files; the answer resumes its session on them
-            sandbox.save_work(ctx.run_dir / "paused_work")
+        if nh.paused:
             ctx.paused = nh.paused
         if not alarms.pending(ctx):  # Run-wide pauses are logged after the queues finish unwinding.
             log.ours("needs_human", f"{'worker asks' if nh.paused else str(len(questions)) + ' question(s)'}: "
@@ -710,17 +739,27 @@ def _drive(ctx: Ctx) -> Outcome:
         status, detail = UnitStatus.infra_error, f"kernel error: {e!r}"
         log.ours("infra_error", detail, detail=detail, trace=traceback.format_exc()[-2000:])
 
-    # A background unit can request a pause while the root is unwinding a cancelled call.
-    if alarm_questions := alarms.pending(ctx):
+    # Queues have drained, so this includes questions raised by calls that were already running.
+    alarm_questions = alarms.pending(ctx)
+    if ctx.cancel.is_set() and status == UnitStatus.needs_human:
+        status, detail, questions = UnitStatus.cancelled, "cancelled while waiting for a human", []
+    elif alarm_questions and not ctx.cancel.is_set():
         status, questions = UnitStatus.needs_human, alarm_questions
-        ctx.paused = None
+        ctx.checkpoint["use_charter"] = True
         detail = f"{len(questions)} open question(s)"
         log.ours("needs_human", questions[0]["question"][:120], questions=questions,
-                 asked_by=questions[0]["source"], paused=None)
+                 asked_by=questions[0]["source"], paused=ctx.paused)
 
     # --- the end of the unit: freeze, report, then the outside measure --------------------
     try:
         stats = None
+        if status == UnitStatus.needs_human and (ctx.paused or ctx.checkpoint.get("use_charter")):
+            sandbox.save_work(ctx.run_dir / "paused_work")
+            ctx.checkpoint["units"] = tree_of(ctx).units
+            if ctx.delegation is not None:
+                ctx.checkpoint["delegate"] = ctx.delegation.checkpoint()
+            if ctx.org is not None:
+                ctx.checkpoint["unfold"] = ctx.org.checkpoint()
         if sandbox.work.exists() and status != UnitStatus.needs_human:
             _config_guard(sandbox, log, when="freeze", remove=False)
             stats = sandbox.freeze(ctx.run_dir)
@@ -812,7 +851,8 @@ def _save_state(ctx: Ctx, status: UnitStatus, questions: list[dict]) -> None:
              "engine": ctx.log.engine, "status": status.value, "goal": ctx.options["goal"],
              "clarifications": ctx.clarifications, "questions": questions, "options": ctx.options,
              "ledger": ctx.ledger.summary() | {"tokens": ctx.ledger.tokens},
-             "calls": [c.model_dump() for c in ctx.calls], "paused": ctx.paused}
+             "calls": [c.model_dump() for c in ctx.calls], "paused": ctx.paused,
+             "checkpoint": ctx.checkpoint if status == UnitStatus.needs_human else {}}
     (ctx.run_dir / "unit.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 

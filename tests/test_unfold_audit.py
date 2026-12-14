@@ -336,6 +336,7 @@ def test_kill_all_stops_running_processes():
 
 def test_stop_all_kills_every_live_childs_processes(root):
     from kernel.org import Unfolding
+    from kernel.tree import CancelScope
     ctx, _ = root()
     u = Unfolding(ctx, duo_charter(), mode_mod.Decision("unfold", "t", [], {}), lambda *a: (True, [], []))
     killed = []
@@ -351,8 +352,17 @@ def test_stop_all_kills_every_live_childs_processes(root):
 
     class Kid:
         sandbox = Box()
-    u.tree.live.update({"u.c1": Kid, "u.c2": Kid})  # Stage 4: the run tree knows every live unit, at every depth
+
+        def __init__(self, parent):
+            self.cancel = CancelScope(parent.cancel)
+
+    first, second = u.uid("c1"), u.uid("c2")
+    assert u.tree.admit(ctx.unit_id, first, 1) is None
+    assert u.tree.admit(ctx.unit_id, second, 1) is None
+    u.tree.live.update({first: Kid(ctx), second: Kid(ctx)})
     u.stop_all()
-    assert ctx.cancel.is_set() and len(killed) == 2
+    assert not ctx.cancel.is_set() and len(killed) == 2
+    assert u.tree.live[first].cancel.is_set() and u.tree.live[second].cancel.is_set()
     ev = [e.data for e in read_events(ctx.log.path) if e.type == "cancel_propagated"]
-    assert len(ev) == 1 and {"u.c1", "u.c2"} <= set(ev[0]["units"]) and ev[0]["killed"] == 2
+    assert len(ev) == 1 and set(ev[0]["units"]) == {first, second} and ev[0]["killed"] == 2
+    assert ev[0]["scope"] == ctx.unit_id

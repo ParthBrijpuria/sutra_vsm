@@ -87,7 +87,6 @@ def ask_human(ctx: Ctx, question: str, *, source: str, alarm_id: str | None = No
         data["alarm_id"] = alarm_id
     with tree._lock:
         _state(tree)["questions"].append(data)
-    tree.cancel_all(ctx.unit_id, f"{source} needs a human")
 
 
 def pending(ctx: Ctx) -> list[dict]:

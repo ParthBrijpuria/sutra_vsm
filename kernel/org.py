@@ -85,6 +85,7 @@ class Unfolding:
         self.specs: dict = {}  # cid -> its latest ChildSpec
         self.results: dict = {}  # cid -> its latest ChildResult
         self.merged: dict[str, set] = {}  # cid -> every path merged for it (all attempts)
+        self.completed: set[str] = set()  # latest child result successfully merged
         self.renegotiated: set[str] = set()
         self.recheck: set[str] = set()  # children whose interface changed under them
         self.trimmed: dict[str, str] = {}  # done check id -> the child it was trimmed from
@@ -98,24 +99,67 @@ class Unfolding:
         self.registry = None
         self.escaped: str | None = None
         self.n = 0  # numbering for scratch copies
+        self.audit_round = 0
         from kernel.tree import tree_of
         self.tree = tree_of(ctx)
         if self.tree.og is None:  # one org graph per run: a nested unfolding adds to it (Stage 4)
             root_log = getattr(ctx.log, "root", None) or ctx.log
             self.tree.og = OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
                                     on_change=lambda v, data: root_log.ours("orggraph_version", f"org graph v{v}",
-                                                                            version=v, orggraph=data))
+                                                                            version=v, orggraph=data),
+                                    saved=ctx.checkpoint.get("unfold", {}).get("orggraph"))
         elif ctx.unit_id not in self.tree.og.units:
             self.tree.og.add(ctx.unit_id, parent=ctx.parent_unit_id, depth=ctx.depth, title=ctx.unit_id)
         self.og = self.tree.og
+
+    def checkpoint(self) -> dict:
+        if not self.specs:
+            return {}
+        # Unfinished attempts restart from the parent's merged workspace.
+        specs = {cid: {**{k: v for k, v in vars(sp).items() if k != "seed"}, "charter": sp.charter.model_dump()}
+                 for cid, sp in self.specs.items()}
+        return {"decision": self.decision.as_event(), "orggraph": self.og.to_json(), "specs": specs,
+                "registry": self.registry.as_list(), "registry_version": self.registry.version,
+                "completed": {cid: next((bool(c["passed"]) for c in self.results[cid].report.get("checks", [])
+                                         if c["name"] == "done_checks"), False) for cid in sorted(self.completed)},
+                "merged": {cid: sorted(paths) for cid, paths in self.merged.items()},
+                "absorbed": sorted(self.absorbed), "trimmed": self.trimmed,
+                "renegotiated": sorted(self.renegotiated), "recheck": sorted(self.recheck),
+                "audit_round": self.audit_round}
+
+    def _restore(self, saved: dict) -> list:
+        from kernel.charter import Charter
+        from kernel.child import ChildResult, ChildSpec, REGISTRY_FILE
+        from kernel.contracts import Registry
+        from kernel.unit import UnitStatus
+
+        ctx = self.ctx
+        self.registry = Registry(saved["registry"], ctx.run_dir / REGISTRY_FILE)
+        self.registry.version = saved["registry_version"]
+        self.registry.write()
+        self.merged = {cid: set(paths) for cid, paths in saved["merged"].items()}
+        self.absorbed, self.trimmed = set(saved["absorbed"]), saved["trimmed"]
+        self.renegotiated, self.recheck = set(saved["renegotiated"]), set(saved["recheck"])
+        self.audit_round = saved["audit_round"]
+        todo = []
+        for cid, spec in saved["specs"].items():
+            charter = Charter.model_validate(spec["charter"]).model_copy(update={"clarifications": ctx.clarifications})
+            sp = self.specs[cid] = ChildSpec(**{**spec, "charter": charter})
+            if cid in saved["completed"]:
+                self.completed.add(cid)
+                checks = [{"name": "done_checks", "passed": saved["completed"][cid]}]
+                self.results[cid] = ChildResult(cid, self.uid(cid), UnitStatus.done, None, {"checks": checks})
+            elif cid not in self.absorbed:
+                sp.attempt = self.og.units[self.uid(cid)]["attempts"] + 1
+                todo.append(sp)
+        return todo
 
     def uid(self, cid: str) -> str:
         return f"{self.ctx.unit_id}.{cid}"
 
     def stop_all(self) -> None:
-        """Stop every unit of the run now: the shared cancel flag, and the running processes of
-        every live child are killed (not just refused at their next call)."""
-        self.tree.cancel_all(self.ctx.unit_id, "the unit stopped")
+        """Stop this unit's descendants and kill their in-flight processes."""
+        self.tree.cancel_descendants(self.ctx, "the unit stopped")
 
     # -- step 5: contracts first -----------------------------------------------------------
     def _contracts(self) -> list:
@@ -206,8 +250,11 @@ class Unfolding:
         usd, turns = led.left_usd(), led.left_turns()
         for sp in specs:
             sp.usd = round(usd * (1 - self.cfg["parent_reserve"]) / k, 4) if usd is not None else None
+            if sp.usd is not None and sp.share_usd is not None:
+                sp.usd = min(sp.usd, sp.share_usd)
             sp.turns = int(turns * (1 - self.cfg["parent_reserve"]) / k) if turns is not None else None
-            sp.share_usd = sp.usd
+            if sp.share_usd is None:
+                sp.share_usd = sp.usd
             sp.charter.budget.usd, sp.charter.budget.turns = sp.usd, sp.turns
         low = [sp for sp in specs if sp.usd is not None and sp.usd < self.cfg["min_child_usd"]]
         if low:  # the contract calls spent money since the evaluator checked: check again, before any carve
@@ -223,6 +270,8 @@ class Unfolding:
         import time
         from kernel.child import run_child
         self.specs[sp.cid] = sp
+        self.completed.discard(sp.cid)
+        self.absorbed.discard(sp.cid)
         self.last_progress[sp.cid] = (-1, time.monotonic())
         carved = self.og.units[self.uid(sp.cid)]["budget"]["carved_usd"] or 0
         self.og.update(self.uid(sp.cid), status="running", attempts=sp.attempt, mode=sp.mode,
@@ -234,27 +283,32 @@ class Unfolding:
         """Run these children; merge each as it finishes; a failed one: retry, absorb or fail (a
         code rule); renegotiate drift or a stall. Returns the cids that failed for good."""
         from concurrent.futures import FIRST_COMPLETED, wait
+        from kernel.unit_runner import NeedsHuman
         futures = {self._submit(pool, sp): sp.cid for sp in specs}
         failed = []
-        while futures:
-            alarms.check_pause(self.ctx)
-            s4.requirements(self.ctx, self.charter)
-            done, _ = wait(futures, timeout=self.cfg["poll_s"], return_when=FIRST_COMPLETED)
-            if not done:
+        try:
+            while futures:
+                alarms.check_pause(self.ctx)
+                s4.requirements(self.ctx, self.charter)
+                done, _ = wait(futures, timeout=self.cfg["poll_s"], return_when=FIRST_COMPLETED)
+                for f in sorted(done, key=lambda f: futures[f]):
+                    retry = self._collect(futures.pop(f), f.result(), failed)
+                    if retry is not None:
+                        futures[self._submit(pool, retry)] = retry.cid
                 self._commitments()
-                continue
-            for f in sorted(done, key=lambda f: futures[f]):
-                cid = futures.pop(f)
-                r = f.result()
-                self.live.pop(cid, None)
-                self._sample(cid, r)
-                retry = self._handle(r)
-                if retry is not None:
-                    futures[self._submit(pool, retry)] = cid
-                elif r.status.value != "done" and cid not in self.absorbed:
-                    failed.append(cid)
-            self._commitments()
+        except NeedsHuman:
+            for f in sorted(futures, key=lambda f: futures[f]):
+                self._collect(futures[f], f.result(), failed)
+            raise
         return failed
+
+    def _collect(self, cid, result, failed):
+        self.live.pop(cid, None)
+        self._sample(cid, result)
+        retry = self._handle(result)
+        if retry is None and result.status.value != "done" and cid not in self.absorbed:
+            failed.append(cid)
+        return retry
 
     def _handle(self, r):
         """Merge a done child. A failed one: the rule in _failure_rule. Returns a retry spec or None."""
@@ -271,7 +325,7 @@ class Unfolding:
         if r.status == UnitStatus.done:
             self._merge(r)
             return None
-        if self.ctx.cancel.is_set():
+        if ctx.cancel.is_set() or alarms.pending(ctx):
             return None
         action, why, dcs = self._failure_rule(r)
         ctx.log.ours("child_decision", f"{uid}: {action} · {why}"[:120], unit_id=uid, action=action, reason=why,
@@ -286,12 +340,10 @@ class Unfolding:
         alarms.signal(ctx, "blocked", r.detail or why, unit_id=uid,
                       action="parent attempting repair" if action == "absorb" else "child stopped")
         if action == "absorb":
-            self.absorbed.add(r.cid)
             ok = self._parent_fix([f"done check {d}: sub-unit {uid} failed it twice" for d in dcs],
                                   list(self.specs[r.cid].owns), seed=r.partial, why=f"absorb {uid}")
-            if not ok:
-                self.absorbed.discard(r.cid)
-            else:
+            if ok:
+                self.absorbed.add(r.cid)
                 self.og.update(uid, status="absorbed")
         return None
 
@@ -352,6 +404,7 @@ class Unfolding:
             apply(ctx.sandbox.work, r.changes)
             self.watch.merged(r.changes)
             self.merged.setdefault(r.cid, set()).update(r.changes)
+            self.completed.add(r.cid)
         ctx.log.ours("merge_done", f"{r.unit_id}: {len(r.changes)} file(s) merged into the parent",
                      files=sorted(r.changes), unit_id=r.unit_id)
 
@@ -369,7 +422,7 @@ class Unfolding:
                             f"running then: {', '.join(who) or 'nothing'}")
             self.ctx.log.ours("guard_blocked", f"escape ({where}): {problems[0]}"[:120], kind="escape",
                               reason=self.escaped, problems=problems, running=who)
-            alarms.signal(self.ctx, "unsafe_action", self.escaped, action="run stopped")
+            alarms.signal(self.ctx, "unsafe_action", self.escaped, action="unit stopped")
             self.stop_all()
             raise UnitStop(UnitStatus.guard_blocked, self.escaped)
 
@@ -656,11 +709,14 @@ class Unfolding:
         from kernel.child import REGISTRY_FILE
         from kernel.guard import EscapeWatch
         from kernel.unit import UnitStatus
-        from kernel.unit_runner import UnitStop
+        from kernel.unit_runner import NeedsHuman, UnitStop
         ctx = self.ctx
-        specs, why = self._contracts()
-        if not specs:
-            raise UnitStop(UnitStatus.failed, f"unfold: no valid interface registry ({why})")
+        if saved := ctx.checkpoint.get("unfold"):
+            specs = self._restore(saved)
+        else:
+            specs, why = self._contracts()
+            if not specs:
+                raise UnitStop(UnitStatus.failed, f"unfold: no valid interface registry ({why})")
         if ctx.box_watch is not None:  # a child that unfolds: check its box, then this watch takes over
             ctx.check_box("before unfolding")
             ctx.box_watch = None
@@ -677,17 +733,18 @@ class Unfolding:
             ctx.slots = threading.Semaphore(int(self.cfg["max_workers_total"]))
         lim = ctx.task.limits
         passed, checks, findings, rounds = False, [], [], 0
+        if self.audit_round:
+            self.cfg["child_retries"] = self.cfg["absorb_max_checks"] = 0
         with ThreadPoolExecutor(max_workers=max(1, len(specs))) as pool:
             try:
                 self._carve_shares(specs)
                 failed = self._run_children(specs, pool)
                 alarms.check_pause(ctx)
-                if failed:
-                    self.stop_all()
+                if failed and not self.audit_round:
                     raise UnitStop(UnitStatus.failed, f"child unit(s) {', '.join(failed)} failed: "
                                                       f"{self.results[failed[0]].detail or ''}"[:300])
                 self._spot_checks()
-                for round_ in range(lim.integration_rounds + 1):
+                for round_ in range(self.audit_round, lim.integration_rounds + 1):
                     rounds = round_
                     self._verify(f"before audit {round_}")
                     passed, checks, findings = self.audit_fn(ctx, self.charter, round_)
@@ -720,8 +777,12 @@ class Unfolding:
                             sp.usd = min(sp.usd, sp.share_usd) if sp.share_usd is not None else sp.usd
                         sp.charter.budget.usd = sp.usd
                     if fixes:
+                        self.audit_round = round_ + 1
                         self._run_children(fixes, pool)
                         self._spot_checks(only={sp.cid for sp in fixes})  # fix runs are spot-checked too
+            except NeedsHuman:
+                self.og.update(ctx.unit_id, status="needs_human")
+                raise
             except BaseException as e:
                 self.stop_all()  # stopping the parent stops its children, processes included
                 st = getattr(e, "status", None)

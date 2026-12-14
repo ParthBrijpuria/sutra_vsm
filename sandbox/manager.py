@@ -194,8 +194,16 @@ class LocalExecutor:
         self._jobs: list = []
         self._procs: list = []  # Stage 3: so a cancelled unit's running processes can be killed
         self._jobs_lock = threading.Lock()  # Stage 2: several workers start processes at once
+        self._start_lock = threading.Lock()
+        self._stopped = False
 
     def start(self, argv: list[str], env: dict[str, str], cwd: str, stdin_text: str | None = None) -> LocalProc:
+        with self._start_lock:
+            if self._stopped:
+                raise OSError("unit executor was cancelled")
+            return self._start(argv, env, cwd, stdin_text)
+
+    def _start(self, argv: list[str], env: dict[str, str], cwd: str, stdin_text: str | None) -> LocalProc:
         full_env = clean_env({**base_env(), **env})
         assert not any(k.upper() in FORBIDDEN_ENV for k in full_env)
         if IS_WINDOWS:
@@ -222,8 +230,10 @@ class LocalExecutor:
         return proc
 
     def kill_all(self) -> int:
-        """Stage 3: hard-kill every process this executor started that is still running (a
+        """Refuse new starts and hard-kill every process this executor started that is still running (a
         cancelled child's in-flight agent call and whatever it spawned). Returns how many."""
+        with self._start_lock:
+            self._stopped = True
         with self._jobs_lock:
             procs = [p for p in self._procs if p.popen.poll() is None]
         for p in procs:

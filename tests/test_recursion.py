@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from kernel.child import run_child
-from kernel.tree import RunTree, tree_of
+from kernel.tree import CancelScope, RunTree, tree_of
 from kernel.unit import UnitStatus
 from kernel.unit_runner import UnitStop
 from log.events import read_events
@@ -68,9 +68,10 @@ def test_cancel_at_the_root_reaches_every_depth_and_kills_processes(root):
     killed = []
 
     class Kid:
-        def __init__(self, n):
+        def __init__(self, n, parent):
             self.sandbox = self
             self.n = n
+            self.cancel = CancelScope(parent.cancel)
 
         def executor(self):
             return self
@@ -78,12 +79,15 @@ def test_cancel_at_the_root_reaches_every_depth_and_kills_processes(root):
         def kill_all(self):
             killed.append(self.n)
             return 1
-    tree.live.update({"u.c1": Kid(1), "u.c1.c1": Kid(2), "u.c1.c2": Kid(3)})  # a child and two grandchildren
+    child = Kid(1, ctx)
+    tree.live.update({"u.c1": child, "u.c1.c1": Kid(2, child), "u.c1.c2": Kid(3, child)})
     tree.cancel_all(ctx.unit_id, "test")
     tree.cancel_all(ctx.unit_id, "again")  # logged once
     assert ctx.cancel.is_set() and sorted(killed) == [1, 2, 3]
+    assert all(c.cancel.is_set() for c in tree.live.values())
     ev = of(ctx, "cancel_propagated")
     assert len(ev) == 1 and {"u.c1.c1", "u.c1.c2"} <= set(ev[0].data["units"]) and ev[0].data["killed"] == 3
+    assert ev[0].data["scope"] == ctx.unit_id
 
 
 def test_paths_and_depths_are_recorded_for_nested_units(root):
@@ -160,6 +164,42 @@ def test_a_child_that_finds_a_decoupled_slice_unfolds_a_second_level(root, monke
     assert mode["mode"] == "execute"
 
 
+def test_grandchild_failure_allows_sibling_to_finish_and_root_to_retry(root, monkeypatch):
+    from threading import Event
+
+    from adapters.base import Status
+    from tests.stage4_fakes import tri_part, tri_worker
+
+    branch_stopped = Event()
+    write = tri_worker()
+
+    def worker(spec, n, emit):
+        part = tri_part(spec.prompt)
+        if part == "add":
+            return {}, Status.auth_error  # the nested failure rule refuses to retry this stop
+        if part == "words":
+            assert branch_stopped.wait(30), "the calc branch never stopped"
+        return write(spec, n, emit)
+
+    ctx, _ = _tri(root, monkeypatch, worker_result=worker)
+    calc, words = f"{ctx.unit_id}.c1", f"{ctx.unit_id}.c2"
+
+    def on_event(event):
+        if event.type == "cancel_propagated" and event.data["by"] == calc:
+            branch_stopped.set()
+
+    ctx.log.listeners.append(on_event)
+    status, detail, *_ = _after(ctx)
+    assert status == UnitStatus.done, detail
+    assert not ctx.cancel.is_set()
+    assert ctx.org.results["c2"].status == UnitStatus.done
+    assert ctx.org.results["c1"].status == UnitStatus.done
+    assert any(e.data["unit_id"] == calc and e.data["action"] == "retry" for e in of(ctx, "child_decision"))
+    stops = [e.data for e in of(ctx, "cancel_propagated")]
+    assert [stop["scope"] for stop in stops] == [calc]
+    assert words not in stops[0]["units"]
+
+
 @pytest.mark.slow
 def test_a_child_at_max_depth_never_gets_an_unfold_candidate(root, monkeypatch):
     ctx, eng = _tri(root, monkeypatch, max_depth=1)
@@ -168,6 +208,13 @@ def test_a_child_at_max_depth_never_gets_an_unfold_candidate(root, monkeypatch):
     ev = read_events(ctx.log.path)
     assert all(e.data["chosen"] != "unfold" for e in ev if e.type == "unfold_decision" and e.unit_id != ctx.unit_id)
     assert max(e.data["depth"] for e in ev if e.type == "unit_created") == 1
+    bigger, _ = _tri(root, monkeypatch)
+    assert _after(bigger)[0] == UnitStatus.done
+    small_context = {e.data["purpose"]: e.data["prompt_tokens"] for e in of(ctx, "parent_context")
+                     if e.unit_id == ctx.unit_id}
+    big_context = {e.data["purpose"]: e.data["prompt_tokens"] for e in of(bigger, "parent_context")
+                   if e.unit_id == bigger.unit_id}
+    assert small_context and big_context == small_context
     # and the evaluator itself refuses: no depth left is a hard rule
     from kernel import mode
     from kernel.activities import ActivityGraph

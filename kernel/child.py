@@ -155,13 +155,14 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
     from kernel.functions import guarded_interface_proposal, table_of
     from kernel.guard import EscapeWatch
-    from kernel.functions import table_of
-    from kernel.tree import tree_of
+    from kernel.tree import CancelScope, tree_of
     from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
     uid = unit_id_of(parent, spec.cid)
     tree = tree_of(parent)
-    if tree.cancel.is_set():
+    if parent.cancel.is_set() or parent.cancel.children_stopped.is_set():
         return ChildResult(spec.cid, uid, UnitStatus.cancelled, "parent stopped", {})
+    if alarms.pending(parent):
+        return ChildResult(spec.cid, uid, UnitStatus.needs_human, "run paused", {})
     grounded = s5.check_charter(parent, uid, spec.charter, spec.sources)
     if parent.depth + 1 > tree.max_depth:  # the kernel's depth limit, whatever the caller asks
         parent.log.ours("guard_blocked", f"depth: {parent.unit_id} may not create children", kind="depth",
@@ -213,7 +214,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
               options={**parent.options, "goal": goal, "mode": spec.mode, "plant_gap": False},
               engines=parent.engines, gate=parent.gate, depth=parent.depth + 1, parent_unit_id=parent.unit_id,
               owns=list(spec.owns), may_unfold=parent.depth + 1 < tree.max_depth, slots=parent.slots,
-              cancel=parent.cancel, tree=tree)
+              cancel=CancelScope(parent.cancel), tree=tree)
     if parent.escalate is not None:
         ctx.escalate = guarded_interface_proposal(ctx, parent.escalate)
     tree.started(ctx)
@@ -251,7 +252,10 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         table.add_unit(uid, parent.unit_id, spec.charter, ctx.depth, ctx.may_unfold)
         status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, spec.charter)
     except NeedsHuman as nh:  # a child can't ask the human mid-run: its parent decides
-        status, detail = UnitStatus.failed, f"needs a human: {nh.questions[0]['question']}"[:300]
+        if alarms.pending(ctx):
+            status, detail = UnitStatus.needs_human, "run paused"
+        else:
+            status, detail = UnitStatus.failed, f"needs a human: {nh.questions[0]['question']}"[:300]
     except UnitStop as stop:
         status, detail = stop.status, stop.reason
     except Exception as e:  # noqa: BLE001  our bug: reported, never blamed on the child

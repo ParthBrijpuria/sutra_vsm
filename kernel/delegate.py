@@ -118,6 +118,8 @@ def packet(charter: charter_mod.Charter, t: "plan_mod.TaskSpec", ifaces: "s2.Int
              "THE WHOLE JOB (context only; other workers do the other parts):", charter.transformation, ""]
     if charter.constraints:
         lines += ["CONSTRAINTS:", *[f"- {c.text}" for c in charter.constraints], ""]
+    if charter.clarifications:
+        lines += ["CLARIFICATIONS from the user:", *[f"- {answer}" for answer in charter.clarifications], ""]
     if t.done_checks:
         lines += ["DONE CHECKS YOUR PART MUST MEET:", *[f"- {d}: {dcs[d].test_idea}" for d in t.done_checks if d in dcs],
                   ""]
@@ -204,6 +206,32 @@ class Delegation:
         self.started = time.monotonic()
         self.base_tools = config.role_config("task_worker").tools or []
         self._watch(tg)
+        saved = ctx.checkpoint.get("delegate", {})
+        if saved:
+            self.ifaces.version = saved["interfaces_version"]
+            self.ifaces.write()
+            self.attempts.update(saved["attempts"])
+            self.notes.update(saved["notes"])
+            self.kinds.update(saved["kinds"])
+            self.proposed.update(saved["proposed"])
+            self.replans = saved["replans"]
+        self.audit_round = saved.get("audit_round", 0)
+
+    @staticmethod
+    def restore_plan(ctx: "Ctx", saved: dict) -> plan_mod.TaskGraph:
+        tg = plan_mod.TaskGraph(plan_mod.Plan.model_validate(saved["plan"]), ctx.run_dir / "taskgraph.json")
+        for tid in saved["done"]:
+            tg.status[tid] = "done"
+        tg.save()
+        return tg
+
+    def checkpoint(self) -> dict:
+        plan = self.tg.plan.model_dump()
+        plan["interfaces"] = self.ifaces.as_list()
+        return {"plan": plan, "done": [tid for tid in self.tg.order() if self.tg.status[tid] == "done"],
+                "interfaces_version": self.ifaces.version, "attempts": self.attempts, "notes": self.notes,
+                "kinds": self.kinds, "proposed": self.proposed, "replans": self.replans,
+                "audit_round": self.audit_round}
 
     def _watch(self, tg: plan_mod.TaskGraph) -> None:
         """Every status change in the graph becomes a task_status event (the UI's node colours)."""
@@ -393,53 +421,71 @@ class Delegation:
 
     # -- the decision loop (step 5) --------------------------------------------------------
     def run_queue(self) -> None:
-        log, tg = self.ctx.log, self.tg
+        from kernel.unit_runner import NeedsHuman
+
         with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
             futures: dict = {}
-            while True:
-                alarms.check_pause(self.ctx)
-                s4.requirements(self.ctx, self.charter)
-                tg = self.tg
-                if self.stop is None:
-                    for tid in self.sched.ready():
-                        if self.sched.free() <= 0:
-                            break
-                        share = self._share()
-                        if share is None:
-                            if tid not in self.waiting_logged:
-                                self.waiting_logged.add(tid)
-                                tg.set(tid, "waiting")
-                                log.ours("task_waiting", f"{tid} waits: not enough budget left for a share",
-                                         reason="budget", _task_id=tid)
-                            break
-                        lane = self.sched.start(tid)
-                        tg.set(tid, "running", worker=lane)
-                        self.promised[tid] = share
-                        futures[pool.submit(self.run_task, tid, lane, share)] = tid
-                if not futures:
-                    if self.stop is not None:
-                        raise self.stop
-                    if not self.sched.unfinished():
-                        return
-                    if any(tg.status[t] == "waiting" for t in tg.order()):
-                        alarms.signal(self.ctx, "budget_exhausted", "remaining tasks cannot start",
-                                      action="queue stopped")
-                        raise UnitStopType()(UnitStatus.over_budget, "not enough budget left to start the remaining tasks")
-                    if self.fixing:  # failed fix tasks: no replan, the next audit decides (S6)
-                        return
-                    failed = [t for t in tg.order() if tg.status[t] == "failed"]
-                    if self._replan():
-                        continue
-                    alarms.signal(self.ctx, "blocked", f"task(s) {', '.join(failed)} failed",
-                                  action="queue stopped")
-                    raise UnitStopType()(UnitStatus.failed, f"task(s) {', '.join(failed)} failed; "
-                                                            f"{len(self.sched.unfinished())} task(s) not done")
-                finished, _ = wait(futures, timeout=1.0, return_when=FIRST_COMPLETED)
-                for f in sorted(finished, key=lambda f: futures[f]):  # same order every time
-                    self.promised.pop(futures.pop(f), None)
+            try:
+                self._run_queue(pool, futures)
+            except NeedsHuman:
+                for f in sorted(futures, key=lambda f: futures[f]):
                     r = f.result()
-                    self._handle(r)
-                    self._sample(f"{r.tid} {r.status}")
+                    if r.status == "done":
+                        self._handle(r)
+                for tid in self.sched.running():
+                    self.sched.finish(tid, True)
+                    self.tg.set(tid, "pending", detail="paused")
+                self.promised.clear()
+                raise
+
+    def _run_queue(self, pool, futures: dict) -> None:
+        log = self.ctx.log
+        while True:
+            alarms.check_pause(self.ctx)
+            s4.requirements(self.ctx, self.charter)
+            tg = self.tg
+            if self.stop is None:
+                for tid in self.sched.ready():
+                    if self.sched.free() <= 0:
+                        break
+                    share = self._share()
+                    if share is None:
+                        if tid not in self.waiting_logged:
+                            self.waiting_logged.add(tid)
+                            tg.set(tid, "waiting")
+                            log.ours("task_waiting", f"{tid} waits: not enough budget left for a share",
+                                     reason="budget", _task_id=tid)
+                        break
+                    lane = self.sched.start(tid)
+                    tg.set(tid, "running", worker=lane)
+                    self.promised[tid] = share
+                    futures[pool.submit(self.run_task, tid, lane, share)] = tid
+            if not futures:
+                if self.stop is not None:
+                    raise self.stop
+                if not self.sched.unfinished():
+                    return
+                if any(tg.status[t] == "waiting" for t in tg.order()):
+                    alarms.signal(self.ctx, "budget_exhausted", "remaining tasks cannot start",
+                                  action="queue stopped")
+                    raise UnitStopType()(UnitStatus.over_budget, "not enough budget left to start the remaining tasks")
+                if self.fixing:  # failed fix tasks: no replan, the next audit decides (S6)
+                    return
+                failed = [t for t in tg.order() if tg.status[t] == "failed"]
+                if self._replan():
+                    continue
+                alarms.signal(self.ctx, "blocked", f"task(s) {', '.join(failed)} failed",
+                              action="queue stopped")
+                raise UnitStopType()(UnitStatus.failed, f"task(s) {', '.join(failed)} failed; "
+                                                        f"{len(self.sched.unfinished())} task(s) not done")
+            finished, _ = wait(futures, timeout=1.0, return_when=FIRST_COMPLETED)
+            for f in sorted(finished, key=lambda f: futures[f]):  # same order every time
+                self.promised.pop(futures.pop(f), None)
+                r = f.result()
+                if r.status != "done" and alarms.pending(self.ctx):
+                    continue
+                self._handle(r)
+                self._sample(f"{r.tid} {r.status}")
 
     def _handle(self, r: TaskRun) -> None:
         log, tg = self.ctx.log, self.tg
@@ -631,10 +677,14 @@ class Delegation:
     def run(self) -> tuple[bool, list[dict], list[dict], int]:
         """Run the plan, then audit the merged result; failures become fix tasks (<= N rounds)."""
         self._sample("plan accepted")
-        self.run_queue()
+        self.fixing = self.audit_round > 0
+        try:
+            self.run_queue()
+        finally:
+            self.fixing = False
         lim = self.ctx.task.limits
         passed, checks, findings = False, [], []
-        for round_ in range(lim.integration_rounds + 1):
+        for round_ in range(self.audit_round, lim.integration_rounds + 1):
             self._verify(f"before audit {round_}")
             token = self.watch.enter(f"audit {round_}")
             try:
@@ -659,6 +709,7 @@ class Delegation:
                     self.notes[t] += f"\n\n{advice}"
                 self.tg.set(t, "pending")
             self.fixing = True
+            self.audit_round = round_ + 1
             try:
                 self.run_queue()
             finally:
