@@ -131,7 +131,7 @@ Rules (same as Stage 2):
     - execute-mode children can propose interface changes (worker status `need_change` with a proposal; once per unit; tested).
   - **Also, from the live run:** a tests-only activity now joins the group of what it tests, instead of becoming a child (test added).
   - Tests: `tests/test_unfold_audit.py` (17) and the updated `test_unfold.py` and `test_child.py`.
-  - Suite: the default run (fast subset) passes 242 in ~36 s. The full run (`-m "slow or not slow"`) passes 289 in ~135 s; the stronger checks spawn more pytest processes. More xdist workers made it slower (150 s), so the 90 s target holds only for the default run.
+  - Suite, from the main tree: the default run (fast subset) passes 241 in 25 s; the full run (`-m "slow or not slow"`) passes 289 in 69 s. Spot checks run pytest once for all children. Seven unfold tests are marked slow.
 
 ## Next
 - Step 9 again: re-run demo-02 (auto) and the larger demo (demo-05 with `--mode unfold`) once, then the report.
