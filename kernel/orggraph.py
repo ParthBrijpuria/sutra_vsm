@@ -81,9 +81,9 @@ class OrgGraph:
                 self._write()
             return meta
 
-    def restore(self, version: int, reason: str, approved_by: str = "kernel") -> dict:
+    def restore(self, version: int, reason: str, approved_by: str = "kernel", *, snapshot: dict | None = None) -> dict:
         """Roll back: the structure of an earlier structural version becomes a new version."""
-        snap = next(h["snapshot"] for h in self.history if h["version"] == version)
+        snap = snapshot if snapshot is not None else next(h["snapshot"] for h in self.history if h["version"] == version)
 
         def put_back(og: "OrgGraph") -> None:
             og.units = copy.deepcopy(snap["units_by_id"])

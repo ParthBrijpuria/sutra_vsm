@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kernel import alarms, charter as charter_mod, config, diagnosis, loadmeter, mode as mode_mod, plan as plan_mod, s2, s4
+from kernel.checkpoint import at_safe_point
 from kernel.guard import EscapeWatch, ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
@@ -355,6 +356,7 @@ class Delegation:
             raise UnitStopType()(UnitStatus.guard_blocked, self.escaped)
 
     # -- one task, in a worker thread ----------------------------------------------------
+    @at_safe_point(lambda delegation: delegation.ctx)
     def run_task(self, tid: str, lane: str, share: tuple) -> TaskRun:
         try:
             return self._run_task(tid, lane, share)
@@ -499,29 +501,13 @@ class Delegation:
                 raise
 
     def _run_queue(self, pool, futures: dict) -> None:
-        log = self.ctx.log
         while True:
             alarms.poll(self.ctx, self._handle_alarm)
             alarms.check_pause(self.ctx)
             s4.requirements(self.ctx, self.charter)
             diagnosis.poll(self.ctx)
+            self._start_ready(pool, futures)
             tg = self.tg
-            if self.stop is None:
-                for tid in self.sched.ready():
-                    if self.sched.free() <= 0:
-                        break
-                    share = self._share()
-                    if share is None:
-                        if tid not in self.waiting_logged:
-                            self.waiting_logged.add(tid)
-                            tg.set(tid, "waiting")
-                            log.ours("task_waiting", f"{tid} waits: not enough budget left for a share",
-                                     reason="budget", _task_id=tid)
-                        break
-                    lane = self.sched.start(tid)
-                    tg.set(tid, "running", worker=lane)
-                    self.promised[tid] = share
-                    futures[pool.submit(self.run_task, tid, lane, share)] = tid
             if not futures:
                 if self.stop is not None:
                     raise self.stop
@@ -550,6 +536,26 @@ class Delegation:
                     continue
                 self._handle(r)
                 self._sample(f"{r.tid} {r.status}")
+
+    @at_safe_point(lambda delegation: delegation.ctx)
+    def _start_ready(self, pool, futures):
+        if self.stop is not None:
+            return
+        for tid in self.sched.ready():
+            if self.sched.free() <= 0:
+                break
+            share = self._share()
+            if share is None:
+                if tid not in self.waiting_logged:
+                    self.waiting_logged.add(tid)
+                    self.tg.set(tid, "waiting")
+                    self.ctx.log.ours("task_waiting", f"{tid} waits: not enough budget left for a share",
+                                      reason="budget", _task_id=tid)
+                break
+            lane = self.sched.start(tid)
+            self.tg.set(tid, "running", worker=lane)
+            self.promised[tid] = share
+            futures[pool.submit(self.run_task, tid, lane, share)] = tid
 
     def _handle(self, r: TaskRun) -> None:
         log, tg = self.ctx.log, self.tg

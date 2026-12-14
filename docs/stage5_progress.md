@@ -15,3 +15,5 @@
   Signal events carry their thresholds and evidence sequence numbers.
 - **Step 3:** Sonnet diagnoses each unit's signal batch, with a per-unit call limit and local fixes within its rights.
   A recurring signal after local recovery can produce a pure restructure plan for the protocol.
+- **Step 4:** Structural plans now transfer live assignments, files, and ledger carves. Splits feed the existing child scheduler. Re-charters check the original goal, and rights changes publish through the functions table.
+- **Step 5:** The protocol checks authority and affordability before committing a version at a checkpoint. The next health window can restore the previous structure and preserve checked work. Fake-engine coverage is in `tests/test_protocol.py`.

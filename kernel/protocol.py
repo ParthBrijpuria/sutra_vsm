@@ -1,0 +1,975 @@
+"""Apply structural changes to a run at checkpoints and observe their effect."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import importlib
+import re
+import threading
+import time
+from collections import defaultdict
+from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
+from dataclasses import replace
+
+from kernel import checkpoint, config, restructure as rs, s5
+from kernel.charter import Charter
+from kernel.child import ChildSpec, REGISTRY_FILE, parent_charter, push_registry
+from kernel.contracts import Registry, build_charters, make_registry, validate_registry
+from kernel.functions import HUMAN, table_of
+from kernel.plan import TaskGraph, covers, overlap, path_problem
+from kernel.s2 import apply
+from kernel.tree import tree_of
+from sandbox.manager import snapshot_files
+
+CHECKS = []
+measure = None  # Optional score(ctx, unit_id). Lower is better.
+WINDOW_S = 2.0
+FUNCTION = {"split": "creating_children", "merge": "creating_children", "reassign": "budget_allocation",
+            "recharter": "quality_bar", "adjust_rights": None}
+_checkpoints = ContextVar("restructure_checkpoints", default=None)
+
+
+def _state(tree):
+    with tree._lock:
+        return tree.extra.setdefault("restructure_protocol", {"lock": threading.RLock(), "pending": {}, "tasks": {}})
+
+
+def _unit_spec(tree, uid):
+    parent, _, cid = uid.rpartition(".")
+    org = getattr(tree.live.get(parent), "org", None)
+    return org, cid, org.specs.get(cid) if org else None
+
+
+def _charter(tree, uid):
+    live = tree.live.get(uid)
+    sp = _unit_spec(tree, uid)[2]
+    return sp.charter if sp is not None else parent_charter(live)
+
+
+def _owner(ctx, plan):
+    tree, table = tree_of(ctx), table_of(ctx)
+    units = plan.affected or [plan.unit]
+    def lineage(uid):
+        path = []
+        while uid is not None:
+            path.append(uid)
+            uid = tree.og.units[uid]["parent"]
+        return path
+
+    common = set.intersection(*(set(lineage(uid)) for uid in units))
+    function = FUNCTION[plan.op]
+    if plan.op == "adjust_rights":
+        rights = plan.rights or {}
+        function = rights.get("function")
+        if rights.get("from") not in rs.LEVELS or rights.get("to") not in rs.LEVELS:
+            return HUMAN
+        if rs.LEVELS.index(rights["to"]) < rs.LEVELS.index(rights["from"]):
+            common.discard(plan.unit)
+    for uid in lineage(plan.unit):
+        if uid in common and table.right(uid, function) == "decide":
+            return uid
+    return HUMAN
+
+
+def validate(ctx, plan, *, decided_by=None):
+    """Return (ok, rule, detail). A policy hook can refuse a change before any transfer."""
+    tree = tree_of(ctx)
+    if plan.op not in FUNCTION or tree.og is None or plan.unit not in tree.og.units:
+        return False, "assignment", "The plan needs a unit in a running org graph."
+    for uid in plan.affected or [plan.unit]:
+        if uid not in tree.og.units or (uid not in tree.live and _unit_spec(tree, uid)[2] is None):
+            return False, "assignment", f"{uid} has no current assignment."
+    for name in ("decide", "oscillation"):
+        module = _optional_module(f"kernel.{name}")
+        if module is not None and module.check not in CHECKS:
+            module.register(CHECKS)
+    owner = _owner(ctx, plan)
+    rule, detail = "authority", f"{owner} may decide {plan.op}."
+    for check in CHECKS:
+        ok, rule, detail = check(ctx, plan)
+        if not ok:
+            return ok, rule, detail
+    if owner == HUMAN or decided_by not in (None, owner):
+        return False, "authority", f"{owner} holds the decision right for {plan.op}."
+    return True, rule, detail
+
+
+def _optional_module(name):
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as exc:
+        if exc.name != name:
+            raise
+
+
+def _score(ctx, unit):
+    if measure is not None:
+        return float(measure(ctx, unit))
+    health = _optional_module("kernel.health")
+    check = getattr(health, "check", None)
+    if check is None:
+        return None
+    from log.events import read_events
+    check(ctx)
+    # A scheduler poll may already have emitted the same signal. Read the current records so
+    # deduplication and poll cadence do not turn a known problem into a zero score.
+    cutoff = time.time() - _window()
+    signals = {health.signal_key(e.data): e.data for e in read_events(ctx.log.path)
+               if e.type == "health_signal" and e.data["unit_id"] == unit
+               and e.data["window"]["end"] >= cutoff}
+    return float(len(signals))
+
+
+def _window():
+    if measure is not None:
+        return WINDOW_S
+    return float((config.load_engines().get("health") or {}).get("window_s", WINDOW_S))
+
+
+def _evaluate_split(ctx, plan):
+    from kernel import mode, org
+    tree = tree_of(ctx)
+    source = tree.live[plan.unit]
+    charter = _charter(tree, plan.unit)
+    decision = org.decide_structure(source, charter, mode.choose("unfold", None, charter.model_dump()))
+    if decision.chosen != "unfold":
+        raise rs.PlanError(decision.reason)
+    children = decision.best["children"]
+    # Build the registry before pausing. These calls are charged to the existing unit.
+    registry, why = make_registry(source, charter, children, decision.ag, decision.coupling or {},
+                                  source.sandbox.base / "restructure" / REGISTRY_FILE)
+    if registry is None:
+        raise rs.PlanError(why)
+    specs = build_charters(source, charter, children, decision.ag, registry)
+    graph = copy.deepcopy(tree.og.to_json())
+    record = next(u for u in graph["units"] if u["unit_id"] == plan.unit)
+    record["budget"].update(carved_usd=source.ledger.budget_usd, spent_usd=source.ledger.spent_usd)
+    for sp in specs:
+        if source.owns is not None:
+            sp.owns = [p for p in sp.owns if any(covers(o, p) for o in source.owns)]
+    groups = [{**g, "owns": sp.owns, "sources": sp.sources, "charter": sp.charter.model_dump()}
+              for g, sp in zip(children, specs)]
+    result = rs.split(graph, plan.unit, groups, plan.reason)
+    result.interfaces = registry.as_list()
+    return result
+
+
+def _write(ctx, changes):
+    if not changes:
+        return
+    watches = [w for w in (ctx.box_watch, getattr(ctx.org, "watch", None),
+                           getattr(ctx.delegation, "watch", None)) if w is not None]
+    with ExitStack() as stack:
+        for watch in watches:
+            stack.enter_context(watch.lock)
+        apply(ctx.sandbox.work, changes)
+        for watch in watches:
+            watch.merged(changes)
+    _expect_files(ctx, changes)
+
+
+def _expect_files(ctx, changes):
+    cp = (_checkpoints.get() or {}).get(ctx.unit_id)
+    if cp is not None:
+        for p, contents in changes.items():
+            if contents is None:
+                cp["workspace"].pop(p, None)
+            else:
+                cp["workspace"][p] = hashlib.sha256(contents).hexdigest()
+
+
+@contextmanager
+def _paused(contexts, reason):
+    paused = []
+    token = _checkpoints.set({})
+    try:
+        for ctx in sorted(contexts, key=lambda c: (c.depth, c.unit_id)):
+            if checkpoint.is_paused(ctx):
+                if not any(p.unit_id in tree_of(ctx).path(ctx.unit_id) for p, _ in paused):
+                    raise rs.PlanError(f"{ctx.unit_id} already has a checkpoint pause")
+            cp = checkpoint.pause(ctx, reason)
+            if cp is None:
+                raise rs.PlanError(f"{ctx.unit_id} did not reach a checkpoint")
+            paused.append((ctx, cp))
+            _checkpoints.get()[ctx.unit_id] = cp
+        yield
+    finally:
+        for ctx, cp in reversed(paused):
+            checkpoint.resume(ctx, cp, reason)
+        _checkpoints.reset(token)
+
+
+def _set_charter(target, value):
+    for key in Charter.model_fields:
+        setattr(target, key, getattr(value, key))
+
+
+def _taskgraph(delegation, tasks, old):
+    ids = {t.id for t in tasks}
+    tasks = [t.model_copy(update={"depends_on": [p for p in t.depends_on if p in ids]}) for t in tasks]
+    tg = TaskGraph(old.plan.model_copy(update={"tasks": tasks}), old.path)
+    for tid in old.tasks.keys() & tg.tasks.keys():
+        tg.status[tid], tg.info[tid] = old.status[tid], dict(old.info[tid])
+    delegation.tg = delegation.sched.tg = tg
+    delegation._watch(tg)
+    tg.save()
+    return tg
+
+
+def _carve_key(sp):
+    return f"carve:{sp.cid}#{sp.attempt}"
+
+
+def _current_plan(ctx, plan):
+    """A structural snapshot records the original carve. S3 approves the actual unused share."""
+    if plan.op != "merge":
+        return plan
+    live = tree_of(ctx).live.get(plan.unit)
+    if live is None and not plan.target:
+        return plan
+    remaining = max(0, live.ledger.left_usd() or 0) if live is not None else 0
+    target = plan.target or next((m["to"] for m in plan.moves if m["kind"] == "budget"), None)
+    if target is None:
+        return plan
+    moves = [m for m in plan.moves if m["kind"] != "budget"]
+    if remaining:
+        moves.append({"kind": "budget", "item": remaining, "from": plan.unit, "to": target})
+    return replace(plan, moves=moves)
+
+
+class _Change:
+    def __init__(self, ctx, plan, owner):
+        self.ctx, self.plan, self.owner = ctx, plan, owner
+        self.tree = tree = tree_of(ctx)
+        self.state = _state(tree)
+        self.og = tree.og
+        with tree._lock:
+            self.units = dict(tree.live)
+        self.specs = {uid: _unit_spec(tree, uid) for uid in self.og.units}
+        self.ids = set(plan.affected or [plan.unit])
+        self.orgs = {org.ctx.unit_id: org for uid in self.ids if (org := self.specs[uid][0]) is not None}
+        self.affected = self.ids | {c.unit_id for org in self.orgs.values() for c in org.live.copy().values()}
+        self.undo = []
+        self.registry_updates = {}
+        self.tasks = []
+        self.files = []
+        self.local_files = {}
+        self.baseline = None
+        self.discarded = []
+
+    def contexts(self):
+        with self.tree._lock:
+            return [self.tree.live[u] for u in sorted(self.affected) if u in self.tree.live]
+
+    def score(self, *, applied=False):
+        subjects = set(self.ids)
+        if applied:
+            subjects.update(unit["unit_id"] for unit in self.plan.add)
+        scores = [_score(self.ctx, uid) for uid in sorted(subjects)]
+        return sum(scores) if scores and all(s is not None for s in scores) else None
+
+    def prepare(self):
+        plan = self.plan
+        if plan.op == "split":
+            source = self.units.get(plan.unit)
+            if source is None or not plan.add:
+                raise rs.PlanError("A split needs a live source and at least two child groups.")
+            if source.depth >= self.tree.max_depth or len(plan.add) > self.tree.units_left():
+                raise rs.PlanError("The split exceeds the run's depth or unit limit.")
+            from kernel.mode import unfold_config
+            cfg = unfold_config()
+            if len(plan.add) > int(cfg.get("max_children", 4)):
+                raise rs.PlanError("The split exceeds the child limit.")
+            if not 2 <= len(plan.add) or any(n["parent"] != plan.unit for n in plan.add):
+                raise rs.PlanError("Invalid split groups.")
+            left = source.ledger.left_usd()
+            if left is not None and sum(n["budget_usd"] for n in plan.add) > left:
+                raise rs.PlanError("The split exceeds the source's remaining budget.")
+            flat = [(n["unit_id"], p) for n in plan.add for p in n["owns"]]
+            if any(overlap(p, q) for i, (u, p) in enumerate(flat) for v, q in flat[i + 1:] if u != v):
+                raise rs.PlanError("The split groups overlap.")
+            if validate_registry(plan.interfaces, [{"cid": n["unit_id"].rsplit(".", 1)[-1],
+                                                    "activities": n["activities"]} for n in plan.add], {}):
+                raise rs.PlanError("The split registry names an invalid interface.")
+        for m in plan.moves:
+            if m["kind"] == "owns":
+                if path_problem(m["item"]) or covers(m["item"], REGISTRY_FILE):
+                    raise rs.PlanError(f"Invalid ownership transfer: {m['item']}")
+                record = self.og.units[m["from"]]
+                if m["item"] not in record["owns"]:
+                    raise rs.PlanError(f"{m['from']} no longer owns {m['item']}")
+        if plan.op == "recharter":
+            old = _charter(self.tree, plan.unit)
+            self.new_charter = Charter.model_validate({**old.model_dump(), **plan.charter})
+            sp = self.specs[plan.unit][2]
+            sources = sp.sources if sp is not None else [self.tree.goal]
+            if not s5.check_charter(self.ctx, plan.unit, self.new_charter, sources):
+                raise rs.PlanError("The new charter does not trace to the original goal.")
+            if plan.unit == self.tree.root_id and self.new_charter.goal != self.tree.goal:
+                raise rs.PlanError("Only the human may change the original goal.")
+            if self.new_charter.budget != old.budget:
+                raise rs.PlanError("A re-charter cannot change the ledger allocation.")
+            if self.new_charter.decision_rights != old.decision_rights:
+                raise rs.PlanError("Use a functions-table plan to change decision rights.")
+        if plan.op in ("split", "merge"):
+            uid = plan.unit if plan.op == "split" else self.og.units[plan.unit]["parent"]
+            if table_of(self.ctx).right(uid, "budget_allocation") == "never":
+                raise rs.PlanError(f"{uid} cannot allocate the affected carves.")
+
+    def transfer(self):
+        self._transfer_tasks()
+        plan = self.plan
+        if plan.op in ("recharter", "adjust_rights") and plan.unit in self.units:
+            unit = self.units[plan.unit]
+            self.local_files[plan.unit] = snapshot_files(unit.sandbox.work)
+        if plan.op == "split":
+            self._split()
+        elif plan.op == "merge":
+            self._merge()
+        elif plan.op == "recharter":
+            self._recharter()
+        elif plan.op == "reassign":
+            self._notify_reassignment()
+        elif plan.op == "adjust_rights":
+            rows = copy.deepcopy(table_of(self.ctx).rows)
+            row = rows[plan.unit]["rights"]
+            right = plan.rights
+            if row.get(right["function"]) != right["from"] or right["to"] not in rs.LEVELS:
+                raise rs.PlanError("The functions row changed before this proposal was applied.")
+            if right["function"] == "goal_change" and right["to"] == "decide":
+                raise rs.PlanError("Only the human may change the original goal.")
+            row[right["function"]] = right["to"]
+            self._rows(rows)
+        self._transfer_files()
+
+    def _rows(self, rows):
+        table = table_of(self.ctx)
+        old = table.rows
+        changed = {uid for uid in old.keys() | rows.keys() if old.get(uid) != rows.get(uid)}
+        table.replace_rows(rows)
+
+        def restore():
+            with table._lock:
+                table.replace_rows({**{u: r for u, r in table.rows.items() if u not in changed},
+                                    **{u: old[u] for u in changed if u in old}})
+        self.undo.append(restore)
+
+    def _split(self):
+        uid = self.plan.unit
+        source = self.units[uid]
+        parent = _charter(self.tree, uid)
+        specs = []
+        from kernel.child import limit_problems
+        from kernel.mode import unfold_config
+        cfg = unfold_config()
+        omitted = [n for n in self.plan.add if not n["budget_usd"]]
+        if omitted:
+            left = source.ledger.left_usd()
+            specified = sum(n["budget_usd"] for n in self.plan.add)
+            share = (float(cfg.get("min_child_usd", 0.5)) if left is None else
+                     round((left * (1 - cfg.get("parent_reserve", 0.2)) - specified) / len(omitted), 6))
+            if share <= 0:
+                raise rs.PlanError("No budget remains for the split's unpriced child groups.")
+            for n in omitted:
+                n["budget_usd"] = share
+                self.plan.moves.append({"kind": "budget", "item": share, "from": uid, "to": n["unit_id"]})
+        for n in self.plan.add:
+            cid = n["unit_id"].rsplit(".", 1)[-1]
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", cid):
+                raise rs.PlanError(f"Invalid child id: {cid}")
+            checks = [d for d in parent.done_checks if d.id in n["done_checks"]]
+            sources = n.get("sources") or [d.source_trace for d in checks]
+            charter = (Charter.model_validate(n["charter"]) if "charter" in n else
+                       parent.model_copy(update={"goal": "YOUR PART: " + " ... ".join(sources),
+                                                 "transformation": n["title"], "done_checks": checks}, deep=True))
+            usd = n["budget_usd"]
+            charter.budget.usd = usd
+            turns_left = source.ledger.left_turns()
+            turns = turns_left // (len(self.plan.add) + 1) if turns_left is not None else None
+            charter.budget.turns = turns
+            sp = ChildSpec(cid, charter, list(n["owns"]), usd, turns, title=n["title"], sources=sources,
+                           share_usd=usd)
+            problems = limit_problems(source, sp, {})
+            if problems or not s5.check_charter(self.ctx, n["unit_id"], charter, sources):
+                raise rs.PlanError(problems[0] if problems else f"{cid}'s sources are outside the original goal.")
+            held, refused = source.ledger.reserve(_carve_key(sp), usd, turns)
+            if refused:
+                raise rs.PlanError(refused[1])
+            self.tree.extra.setdefault("retired_units", set()).discard(n["unit_id"])
+            sp.prepaid = True
+            self.undo.append(lambda sp=sp: _release_split(self.tree, source, sp))
+            specs.append(sp)
+        pending = self.state["pending"]
+        if uid in pending:
+            raise rs.PlanError("This unfolding already has a pending structural assignment.")
+        pending[uid] = (specs, copy.deepcopy(self.plan.interfaces))
+        self.undo.append(lambda: pending.pop(uid, None))
+        registry = getattr(source.org, "registry", None)
+        old_items = registry.as_list() if registry is not None else []
+        if {i["name"] for i in old_items} & {i["name"] for i in self.plan.interfaces}:
+            raise rs.PlanError("The split duplicates an existing interface name.")
+        self.registry_updates[uid] = [*old_items, *self.plan.interfaces]
+
+    def _merge(self):
+        uid = self.plan.unit
+        org, cid, sp = self.specs[uid]
+        if org is None or sp is None:
+            raise rs.PlanError("The source needs a parent assignment.")
+        into = self.plan.target
+        if into is None:
+            into = next((m["to"] for m in self.plan.moves), self.og.units[uid]["parent"])
+        src, dst = self.units.get(uid), self.units.get(into)
+        self._merge_budget(org.ctx, src, dst, sp, self.specs[into][2])
+        if dst is not None:
+            charter = _charter(self.tree, into)
+            old = charter.model_copy(deep=True)
+            moved = {m["item"] for m in self.plan.moves if m["kind"] == "done_check"}
+            checks = {d.id: d for d in [*charter.done_checks, *sp.charter.done_checks] if d.id in moved
+                      or d in charter.done_checks}
+            charter.done_checks = list(checks.values())
+            if into != org.ctx.unit_id:
+                charter.goal += f"\n\nADDITIONAL ASSIGNMENT:\n{sp.charter.goal}"
+            self.undo.append(lambda: _set_charter(charter, old))
+        retired = self.tree.extra.setdefault("retired_units", set())
+        retired.add(uid)
+        self.undo.append(lambda: retired.discard(uid))
+        if self.baseline is not None:
+            self.tree.extra.setdefault("reviewing_retirements", set()).add(uid)
+            self.undo.append(lambda: checkpoint.release_retirements(self.tree, [uid]))
+        old_row = table_of(self.ctx).rows
+        self._rows({u: r for u, r in old_row.items() if u != uid})
+        del org.specs[cid]
+        self.undo.append(lambda: org.specs.__setitem__(cid, sp))
+        trimmed = {check: owner for check, owner in org.trimmed.items() if owner == cid}
+        for check in trimmed:
+            org.trimmed.pop(check)
+        self.undo.append(lambda: org.trimmed.update(trimmed))
+        if org.registry is not None:
+            replacement = into.rsplit(".", 1)[-1] if into != org.ctx.unit_id else None
+            updated = []
+            for item in org.registry.as_list():
+                owner = replacement if item["owner"] == cid else item["owner"]
+                users = list(dict.fromkeys(replacement if u == cid else u for u in item["users"]))
+                users = [u for u in users if u is not None and u != owner]
+                if owner is not None and users:
+                    updated.append({**item, "owner": owner, "users": users})
+            self.registry_updates[org.ctx.unit_id] = updated
+
+    def _merge_budget(self, parent, src, dst, src_spec, dst_spec):
+        if src is None:
+            return  # its carve was already settled and the remainder returned
+        source = src.ledger
+        dest = dst.ledger if dst is not None else parent.ledger
+        src_key = _carve_key(src_spec)
+        sibling = dst is not None and parent is not dst
+        dst_key = _carve_key(dst_spec) if sibling else None
+        with parent.ledger._lock, source._lock, dest._lock:
+            src_hold = parent.ledger.reserved.get(src_key)
+            dst_hold = parent.ledger.reserved.get(dst_key) if sibling else None
+            if src_hold is None or (sibling and dst_hold is None):
+                raise rs.PlanError("A live carve settled while the merge was being prepared.")
+            usd = max(0, source.left_usd() or 0)
+            turns = max(0, source.left_turns() or 0)
+            _shift_share(source, src_hold, -usd, -turns)
+            if sibling:
+                _shift_share(dest, dst_hold, usd, turns)
+            _sync_spec(src_spec, source)
+            if sibling:
+                _sync_spec(dst_spec, dest)
+
+        def restore():
+            with parent.ledger._lock, source._lock, dest._lock:
+                usable_usd = min(usd, max(0, dest.left_usd() or 0), max(0, parent.ledger.left_usd() or 0)
+                                 if dst_hold is not parent.ledger.reserved.get(dst_key) else usd)
+                usable_turns = min(turns, max(0, dest.left_turns() or 0))
+                if dst_hold is not None and dst_hold is parent.ledger.reserved.get(dst_key):
+                    _shift_share(dest, dst_hold, -usable_usd, -usable_turns)
+                    _sync_spec(dst_spec, dest)
+                if src_hold is parent.ledger.reserved.get(src_key):
+                    _shift_share(source, src_hold, usable_usd, usable_turns)
+                    _sync_spec(src_spec, source)
+        self.undo.append(restore)
+
+    def _recharter(self):
+        uid = self.plan.unit
+        charter = _charter(self.tree, uid)
+        old = charter.model_copy(deep=True)
+        live = self.units.get(uid)
+        _set_charter(charter, self.new_charter)
+        if live is not None:
+            live.notes.append(f"Updated charter: {charter.goal}")
+        self.undo.append(lambda: _set_charter(charter, old))
+
+    def _notify_reassignment(self):
+        move = self.plan.moves[0]
+        desc = move["item"]
+        if move["kind"] == "activity":
+            org = self.specs[move["from"]][0]
+            graph = getattr(getattr(org, "decision", None), "ag", None)
+            activity = next((a for a in graph.activities if a.id == desc), None) if graph is not None else None
+            if activity is not None:
+                desc = f"{activity.name}: {', '.join(activity.outputs)}"
+        for uid, message in ((move["from"], f"{move['item']} moved to {move['to']}."),
+                             (move["to"], f"Take over {move['kind']} {desc} from {move['from']}.")):
+            live = self.units.get(uid)
+            if live is not None:
+                live.notes.append(message)
+                self.undo.append(lambda live=live, message=message: live.notes.remove(message)
+                                 if message in live.notes else None)
+
+    def _transfer_tasks(self):
+        plan = self.plan
+        split_dest = {n["unit_id"]: n for n in plan.add}
+        moves = {(m["from"], m["item"]): m["to"] for m in plan.moves if m["kind"] == "task"}
+        for uid in sorted(self.ids):
+            d = getattr(self.units.get(uid), "delegation", None)
+            if d is None:
+                if any(u == uid for u, _ in moves):
+                    raise rs.PlanError(f"{uid} has no task graph.")
+                continue
+            if plan.op == "merge" and uid == plan.unit:
+                into = plan.target or next((m["to"] for m in plan.moves), self.og.units[uid]["parent"])
+                moves.update({(uid, t): into for t in d.tg.tasks})
+            if plan.op == "split" and uid == plan.unit:
+                for tid, task in d.tg.tasks.items():
+                    if d.tg.status[tid] == "done":
+                        continue
+                    matches = [u for u, n in split_dest.items()
+                               if all(any(covers(p, f) for p in n["owns"]) for f in task.owns)]
+                    if (uid, tid) not in moves:
+                        if len(matches) != 1:
+                            raise rs.PlanError(f"Split needs one group for pending task {tid}.")
+                        moves[uid, tid] = matches[0]
+            unknown = [t for u, t in moves if u == uid and t not in d.tg.tasks]
+            if unknown:
+                raise rs.PlanError(f"Unknown task {uid}/{unknown[0]}.")
+        for (uid, tid), into in moves.items():
+            src = self.units[uid].delegation
+            tg = src.tg
+            if tid in src.sched.lanes or tg.status[tid] in ("running", "checking", "rework"):
+                raise rs.PlanError(f"Task {uid}/{tid} is still running.")
+            if plan.op == "split" and tg.status[tid] == "done":
+                continue
+            for edge in [*tg.g.in_edges(tid), *tg.g.out_edges(tid)]:
+                a, b = edge
+                if tg.status[a] != "done" and tg.status[b] != "done" and moves.get((uid, a)) != moves.get((uid, b)):
+                    raise rs.PlanError(f"Dependency {a} -> {b} still crosses the proposed boundary.")
+            task = tg.tasks[tid]
+            if plan.op == "reassign":
+                transfers = [m["item"] for m in plan.moves if m["kind"] == "owns"]
+                if not all(any(covers(o, p) for o in transfers) for p in task.owns):
+                    raise rs.PlanError(f"Reassigning {tid} requires moving its owned files.")
+            self.tasks.append((src, tg, task, into))
+        for src in {src for src, _, _, _ in self.tasks}:
+            old = src.tg
+            removed = {t.id for d, _, t, _ in self.tasks if d is src}
+            _taskgraph(src, [t for t in old.plan.tasks if t.id not in removed], old)
+            self.undo.append(lambda src=src, old=old: _restore_tasks(src, old))
+        for into in {into for _, _, _, into in self.tasks}:
+            rows = [(tg, task) for _, tg, task, dst in self.tasks if dst == into]
+            d = getattr(self.units.get(into), "delegation", None)
+            if d is None:
+                pending = self.state["tasks"].setdefault(into, [])
+                pending.extend(rows)
+                self.undo.append(lambda into=into: self.state["tasks"].pop(into, None))
+            else:
+                self.undo.append(_receive_tasks(d, rows))
+
+    def _transfer_files(self):
+        by_pair = defaultdict(list)
+        for m in self.plan.moves:
+            if m["kind"] == "owns":
+                by_pair[m["from"], m["to"]].append(m["item"])
+        for (frm, to), paths in by_pair.items():
+            if self.plan.op == "split":
+                continue  # a new child starts from the split unit's current work
+            source, dest = self.units.get(frm), self.units.get(to)
+            org = self.specs[frm][0]
+            workspace = source or (org.ctx if org else None)
+            if workspace is None:
+                raise rs.PlanError(f"No workspace for {frm}.")
+            data = snapshot_files(workspace.sandbox.work)
+            start = workspace.sandbox.start_files
+            change = {p: data.get(p) for p in set(data) | set(start) if any(covers(o, p) for o in paths)}
+            if dest is not None and dest is not workspace:
+                before = snapshot_files(dest.sandbox.work)
+                conflicts = [p for p, value in change.items()
+                             if before.get(p) not in (start.get(p), value)]
+                if conflicts:
+                    raise rs.PlanError(f"Conflicting file at the destination: {conflicts[0]}")
+                self.files.append((workspace, dest, change, before, paths))
+                _write(dest, change)
+            elif dest is None:
+                sp = self.specs[to][2]
+                if sp is None:
+                    raise rs.PlanError(f"No assignment for {to}.")
+                old = sp.seed
+                sp.seed = {**old, **change}
+                self.undo.append(lambda sp=sp, old=old: setattr(sp, "seed", old))
+            if self.plan.op != "merge":
+                self._ownership(frm, paths, receiving=False)
+            elif dest is not None:
+                # The retired attempt may finish its report without re-merging these files.
+                self._ownership(frm, paths, receiving=False)
+            self._ownership(to, paths, receiving=True)
+
+    def _ownership(self, uid, paths, *, receiving):
+        live = self.units.get(uid)
+        sp = self.specs[uid][2]
+        for obj in (live, sp):
+            if obj is None or obj.owns is None:
+                continue
+            old = obj.owns
+            obj.owns = list(dict.fromkeys([*old, *paths])) if receiving else [p for p in old if p not in paths]
+            self.undo.append(lambda obj=obj, old=old: setattr(obj, "owns", old))
+        if live is not None and not receiving:
+            start = dict(live.sandbox.start_files)
+            current = snapshot_files(live.sandbox.work)
+            for p in set(start) | set(current):
+                if any(covers(o, p) for o in paths):
+                    if p in current:
+                        live.sandbox.start_files[p] = current[p]
+                    else:
+                        live.sandbox.start_files.pop(p, None)
+            self.undo.append(lambda: setattr(live.sandbox, "start_files", start))
+
+    def registries(self):
+        for uid, items in self.registry_updates.items():
+            org = getattr(self.tree.live.get(uid), "org", None)
+            if org is None or org.registry is None:
+                continue
+            old = copy.deepcopy(org.registry.as_list())
+            _publish_registry(org, items, self.plan.reason)
+            self.undo.append(lambda org=org, old=old: _publish_registry(org, old, "rollback"))
+
+    def reverse(self):
+        if hasattr(self, "applied_graph"):
+            self._retain_split_work()
+            self._retain_done_tasks()
+        for uid, before in self.local_files.items():
+            unit = self.units[uid]
+            if not unit.sandbox.work.exists() or _verified(unit, self.log_offset):
+                continue
+            now = snapshot_files(unit.sandbox.work)
+            discard = {p: before.get(p) for p in set(now) | set(before)
+                       if p != REGISTRY_FILE and now.get(p) != before.get(p)}
+            _write(unit, discard)
+            self.discarded.extend(discard)
+        for workspace, dest, changes, before, paths in reversed(self.files):
+            if not dest.sandbox.work.exists():
+                continue
+            current = snapshot_files(dest.sandbox.work)
+            now = {p: current.get(p) for p in set(current) | set(changes) if any(covers(o, p) for o in paths)}
+            changed = {p: data for p, data in now.items() if data != changes.get(p)}
+            whole = _verified(dest, self.log_offset)
+            checked = _checked_files(dest, self.log_offset)
+            retained = {p: data for p, data in changed.items() if whole or p in checked}
+            discarded = changed.keys() - retained.keys()
+            if retained and workspace.sandbox.work.exists():
+                _write(workspace, retained)
+            self.discarded.extend(discarded)
+            _write(dest, {p: before.get(p) for p in set(now) | set(changes)})
+        for undo in reversed(self.undo):
+            undo()
+
+    def _retain_split_work(self):
+        for group in self.plan.add:
+            child = self.tree.live.get(group["unit_id"])
+            parent = self.tree.live.get(group["parent"])
+            if child is None or parent is None or not child.sandbox.work.exists():
+                continue
+            whole = _verified(child, self.log_offset)
+            checked = _checked_files(child, self.log_offset)
+            before = child.sandbox.start_files
+            now = snapshot_files(child.sandbox.work)
+            changes = {p: now.get(p) for p in set(before) | set(now) if now.get(p) != before.get(p)
+                       and any(covers(o, p) for o in group["owns"])}
+            _write(parent, {p: b for p, b in changes.items() if whole or p in checked})
+            self.discarded.extend(p for p in changes if not whole and p not in checked)
+
+    def _retain_done_tasks(self):
+        if not self.tasks:
+            return
+        from log.events import read_events
+        statuses = {(e.unit_id, e.task_id): e.data["status"] for e in read_events(self.ctx.log.path)[self.log_offset:]
+                    if e.type == "task_status"}
+        for _, old, task, into in self.tasks:
+            if statuses.get((into, task.id)) == "done":
+                old.status[task.id] = "done"
+
+    def restored_graph(self):
+        """Undo structural differences while retaining progress outside the changed assignment."""
+        current = self.og._snapshot()
+        before, applied = self.before_graph, self.applied_graph
+        rows = current["units_by_id"]
+        old_rows, applied_rows = before["units_by_id"], applied["units_by_id"]
+        deleted = set(applied_rows) - set(old_rows)
+        for uid in list(rows):
+            if any(ancestor in deleted for ancestor in self.tree.path(uid)):
+                rows.pop(uid)
+        for uid, old in old_rows.items():
+            after = applied_rows.get(uid)
+            if after is None:
+                rows[uid] = copy.deepcopy(old)
+            elif uid in rows:
+                for k in old.keys() | after.keys():
+                    if old.get(k) != after.get(k) and k != "budget":
+                        if k in old:
+                            rows[uid][k] = copy.deepcopy(old[k])
+                        else:
+                            rows[uid].pop(k, None)
+            if uid in self.ids and (live := self.tree.live.get(uid)) is not None:
+                rows[uid]["budget"].update(carved_usd=live.ledger.budget_usd, spent_usd=live.ledger.spent_usd)
+        channels = [c for c in current["channels"]
+                    if c["from"] in rows and c["to"] in rows
+                    and (c not in applied["channels"] or c in before["channels"])]
+        channels.extend(c for c in before["channels"] if c not in applied["channels"] and c not in channels
+                        and c["from"] in rows and c["to"] in rows)
+        return {"units_by_id": rows, "channels": channels}
+
+
+def _sync_spec(sp, ledger):
+    sp.usd = sp.charter.budget.usd = ledger.budget_usd
+    sp.turns = sp.charter.budget.turns = ledger.budget_turns
+
+
+def _shift_share(ledger, hold, usd, turns):
+    if hold["usd"] is not None:
+        hold["usd"] = round(hold["usd"] + usd, 6)
+        ledger.budget_usd = round(ledger.budget_usd + usd, 6)
+    if hold["turns"] is not None:
+        hold["turns"] += turns
+        ledger.budget_turns += turns
+
+
+def _release_split(tree, parent, sp):
+    from kernel.child import unit_id_of
+    uid = unit_id_of(parent, sp.cid)
+    tree.extra.setdefault("retired_units", set()).add(uid)
+    child = tree.live.get(uid)
+    org = parent.org
+    if org is not None:
+        org.specs.pop(sp.cid, None)
+        org.results.pop(sp.cid, None)
+        org.completed.discard(sp.cid)
+        org.merged.pop(sp.cid, None)
+    table = table_of(parent)
+    table.replace_rows({u: row for u, row in table.rows.items() if u != uid})
+    if child is None:
+        parent.ledger.release(_carve_key(sp))
+        return
+    with parent.ledger._lock, child.ledger._lock:
+        hold = parent.ledger.reserved.get(_carve_key(sp))
+        if hold is not None:
+            _shift_share(child.ledger, hold, -max(0, child.ledger.left_usd() or 0),
+                         -max(0, child.ledger.left_turns() or 0))
+
+
+def _restore_tasks(d, old):
+    tg = d.tg
+    for tid in tg.tasks.keys() & old.tasks.keys():
+        old.status[tid], old.info[tid] = tg.status[tid], tg.info[tid]
+    d.tg = d.sched.tg = old
+    old.save()
+
+
+def _receive_tasks(d, rows):
+    old = d.tg
+    ids = {t.id for _, t in rows}
+    if len(ids) != len(rows) or ids & old.tasks.keys():
+        raise rs.PlanError("The destination already has a task with the same id.")
+    tasks = [t.model_copy(update={"depends_on": [p for p in t.depends_on if p in ids]}) for _, t in rows]
+    new = _taskgraph(d, [*old.plan.tasks, *tasks], old)
+    for source, task in rows:
+        new.status[task.id], new.info[task.id] = source.status[task.id], dict(source.info[task.id])
+    new.save()
+
+    def restore():
+        for source, task in rows:
+            if d.tg.status.get(task.id) == "done":
+                source.status[task.id], source.info[task.id] = "done", d.tg.info[task.id]
+        _restore_tasks(d, old)
+    return restore
+
+
+def _publish_registry(org, items, reason):
+    reg = org.registry
+    with reg._lock:
+        reg.items = {i["name"]: copy.deepcopy(i) for i in items}
+        reg.version += 1
+        reg.write()
+        data = reg.data()
+    org.ctx.log.ours("registry_version", f"Registry v{reg.version}: {reason}"[:120],
+                     version=reg.version, interfaces=reg.as_list(), reason=reason)
+    for child in org.live.copy().values():
+        if child.sandbox.work.exists():
+            push_registry(child, data, f"Registry v{reg.version}: {reason}")
+            _expect_files(child, {REGISTRY_FILE: data})
+
+
+def _verified(ctx, offset):
+    from log.events import read_events
+    last = next((e for e in reversed(read_events(ctx.log.path)[offset:]) if e.unit_id == ctx.unit_id and
+                 (e.type == "audit_verdict" or (e.type == "call_finished" and e.data.get("purpose") == "work"))), None)
+    return last is not None and last.type == "audit_verdict" and bool(last.data.get("passed"))
+
+
+def _checked_files(ctx, offset):
+    from log.events import read_events
+    return {p for e in read_events(ctx.log.path)[offset:]
+            if e.unit_id == ctx.unit_id and e.task_id and e.type == "merge_done" for p in e.data.get("files", [])}
+
+
+def submit(ctx, plan, *, decided_by=None) -> bool:
+    """Propose and apply one change. The next observation window may reverse it."""
+    tree = tree_of(ctx)
+    with _state(tree)["lock"]:
+        plan = _current_plan(ctx, plan)
+        ctx.log.ours("restructure_proposed", f"{plan.op}: {plan.reason}"[:120], unit_id=plan.unit,
+                     op=plan.op, reason=plan.reason, plan=plan.as_dict())
+        ok, rule, detail = validate(ctx, plan, decided_by=decided_by)
+        state = _state(tree)
+        if state.get("observation") is not None:
+            ok, rule, detail = False, "observation", "A structural change is still being measured."
+        if not ok:
+            _checked(ctx, plan, ok, rule, detail)
+            return False
+        owner = decided_by or _owner(ctx, plan)
+        change = None
+        try:
+            if plan.op == "split" and not plan.add:
+                plan = _evaluate_split(ctx, plan)
+            change = _Change(ctx, copy.deepcopy(plan), owner)
+            change.prepare()
+            _checked(ctx, plan, True, rule, detail)
+            change.baseline = change.score()
+            from log.events import read_events
+            change.log_offset = len(read_events(ctx.log.path))
+            with _paused(change.contexts(), plan.reason):
+                try:
+                    if any(tree.live.get(uid) is not change.units.get(uid) for uid in change.ids):
+                        raise rs.PlanError("An affected assignment changed while reaching its checkpoint.")
+                    change.transfer()
+                    change.registries()
+                    change.before_graph = tree.og._snapshot()
+                    change.previous_version = tree.og.structural_version
+                    budgets = {uid: {"carved_usd": u.ledger.budget_usd, "spent_usd": u.ledger.spent_usd}
+                               for uid, u in change.units.items() if uid in change.ids and uid not in plan.remove}
+                    if plan.op == "split":
+                        budgets[plan.unit]["carved_usd"] = change.units[plan.unit].ledger.left_usd()
+                    rs.apply_to_graph(tree.og, change.plan, owner, registries=change.registry_updates.items(),
+                                      budgets=budgets)
+                    change.applied_graph = tree.og._snapshot()
+                except BaseException:
+                    change.reverse()
+                    raise
+        except (rs.PlanError, ValueError) as exc:
+            _checked(ctx, plan, False, "safe_change", str(exc))
+            return False
+        change.due = time.monotonic() + _window()
+        plan = change.plan
+        if change.baseline is not None:
+            state["observation"] = change
+        applied_at = time.time()
+        if (oscillation := _optional_module("kernel.oscillation")) is not None:
+            oscillation.record(ctx, plan, applied_at)
+        ctx.log.ours("restructure_applied", f"{plan.op}: {plan.reason}"[:120], unit_id=plan.unit, op=plan.op,
+                     reason=plan.reason, approved_by=owner, version=tree.og.structural_version,
+                     plan=plan.as_dict(), applied_at=applied_at)
+        return True
+
+
+# The Stage 5 diagnosis dispatcher uses this entry point.
+protocol_submit = submit
+
+
+def _checked(ctx, plan, ok, rule, detail):
+    ctx.log.ours("restructure_checked", f"{plan.op}: {rule}"[:120], unit_id=plan.unit, op=plan.op,
+                 passed=ok, ok=ok, rule=rule, detail=detail, reason=plan.reason)
+
+
+def observe(ctx, *, force=False) -> bool:
+    """Take the next health sample. Return True if it made a rollback necessary."""
+    tree = tree_of(ctx)
+    state = _state(tree)
+    with state["lock"]:
+        change = state.get("observation")
+        if change is None:
+            return False
+        final = force and (ctx.unit_id == tree.root_id or ctx.unit_id == change.plan.unit)
+        if not final and time.monotonic() < change.due:
+            return False
+        score = change.score(applied=True)
+        if score is None or score <= change.baseline:
+            state.pop("observation")
+            checkpoint.release_retirements(tree, change.plan.remove)
+            return False
+        reason = f"health worsened from {change.baseline:g} to {score:g}"
+        with _paused(change.contexts(), reason):
+            change.reverse()
+            # Initial unfolding and routine runtime samples may be newer than the last structural
+            # version. Restore the actual structure at the checkpoint, including those units.
+            tree.og.restore(change.previous_version, reason, change.owner, snapshot=change.restored_graph())
+        state.pop("observation")
+        ctx.log.ours("restructure_rolled_back", reason, unit_id=change.plan.unit, op=change.plan.op,
+                     reason=reason, previous=change.baseline, score=score, version=tree.og.structural_version,
+                     discarded=sorted(set(change.discarded)))
+        return True
+
+
+def pending_specs(ctx, org):
+    """Hand the prepared split to the existing unfolding scheduler."""
+    assignment = _state(tree_of(ctx))["pending"].pop(ctx.unit_id, None)
+    if assignment is None:
+        return []
+    specs, items = assignment
+    if org.registry is None:
+        org.registry = Registry(items, ctx.run_dir / REGISTRY_FILE)
+    return specs
+
+
+def attach_tasks(ctx, charter):
+    """Build a normal delegation for tasks moved into a unit without a task graph."""
+    state = _state(tree_of(ctx))
+    if ctx.unit_id not in state["tasks"] or ctx.delegation is not None:
+        return None
+    from kernel import plan
+    from kernel.delegate import Delegation
+    from kernel.unit_runner import _audit
+    rows = state["tasks"].pop(ctx.unit_id)
+    tg = TaskGraph(plan.Plan(tasks=[], interfaces=[], layout="Existing workspace"), ctx.run_dir / "taskgraph.json")
+    ctx.delegation = Delegation(ctx, charter, tg, _audit)
+    _receive_tasks(ctx.delegation, rows)
+    return ctx.delegation
+
+
+def run_pending(ctx, charter):
+    """At the next audit boundary, run work moved into an execute-mode unit."""
+    tree = tree_of(ctx)
+    state = _state(tree)
+    checkpoint.wait_until_resumed(ctx)
+    if ctx.unit_id in tree.extra.get("retired_units", ()):
+        from kernel.unit import UnitStatus
+        from kernel.unit_runner import UnitStop
+        raise UnitStop(UnitStatus.cancelled, "unit merged at a checkpoint")
+    if delegation := attach_tasks(ctx, charter):
+        delegation.run_queue()
+    if ctx.unit_id in state["pending"] and ctx.org is None:
+        from concurrent.futures import ThreadPoolExecutor
+        from kernel.guard import EscapeWatch
+        from kernel.mode import Decision
+        from kernel.org import Unfolding
+        from kernel.unit import UnitStatus
+        from kernel.unit_runner import UnitStop, _audit
+        org = ctx.org = Unfolding(ctx, charter, Decision("unfold", "restructure", [], {}, "unfold"), _audit)
+        specs = pending_specs(ctx, org)
+        org.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
+                                {REGISTRY_FILE: org.registry.matches_file}, skip=("children/",))
+        ctx.box_watch = None
+        ctx.escalate = org.propose
+        with ThreadPoolExecutor(max_workers=len(specs)) as pool:
+            if org._run_children(specs, pool):
+                raise UnitStop(UnitStatus.failed, "a structural split's child failed")
+    return charter

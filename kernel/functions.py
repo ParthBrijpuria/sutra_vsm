@@ -105,7 +105,13 @@ class FunctionsTable:
             row = {"parent": parent_id, "depth": depth, "rights": rights, "unmapped": unmapped}
             if row == self.rows.get(unit_id):
                 return
-            rows = {**self.rows, unit_id: row}
+            self.replace_rows({**self.rows, unit_id: row})
+
+    def replace_rows(self, rows: dict) -> None:
+        """Publish a functions-table change through the existing file and event path."""
+        with self._lock:
+            if rows == self.rows:
+                return
             version = self.version + 1
             data = {"version": version, "rows": self._flatten(rows)}
             if self.path is not None:
