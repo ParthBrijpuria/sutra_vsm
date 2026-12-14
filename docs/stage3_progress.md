@@ -14,8 +14,23 @@ Rules (same as Stage 2):
   - Parallel Codex workers share one CODEX_HOME. Claude stays the default.
   - The escape watch's reach is unchanged. Stage 3 reuses it for children (see step 1).
 
+- **Step 1:** plumbing.
+  - `kernel/orggraph.py`: a versioned `orggraph.json` with an `orggraph_version` callback.
+  - `kernel/child.py` `run_child`:
+    - the budget is carved from the parent ledger (a reservation); the child's own ledger enforces it, and unspent money returns at settle;
+    - the child runs in its own sandbox, started from the parent's work;
+    - its slice is enforced as Edit rules on its lone worker, plus an ownership diff at the end (the registry counts as outside the slice);
+    - a depth guard (MAX_DEPTH 1; asking for unfold → `guard_blocked` kind=depth);
+    - a shared cancel flag (`UnitStatus.cancelled`), a shared usage gate and a run-wide worker semaphore.
+  - `EventLog.for_unit` (child events carry unit_id and parent_unit_id).
+  - `after_charter()` is split out of `_drive`, so root and children share it.
+  - `fold_unit` folds one unit, plus `children` and `org` (the UI contract, documented in `fold_org`).
+  - All Stage 3 event names are fixed in `log/events.py`.
+  - Tests: `tests/test_child.py` (8).
+  - Fixed a timing-dependent usage-limit test. Full suite: 235 passed in 86 s.
+
 ## Next
-- Step 1: org graph, child units, event names.
+- Step 2: activity modeller.
 
 ## Open issues
 - (none yet)

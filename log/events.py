@@ -35,6 +35,10 @@ OUR_EVENTS = {
     "work_mode_chosen", "plan_proposed", "plan_accepted", "replan", "task_started", "task_finished", "task_check",
     "task_rework", "task_blocked", "task_waiting", "read_outside_packet", "merge_done", "merge_conflict",
     "interface_proposed", "interface_decided", "integration_round", "load_sample", "task_status", "task_requeued",
+    # Stage 3: one level of unfolding (docs/stage3_plan.md). Names fixed in step 1: the UI builds on them.
+    "unit_created", "unit_status", "budget_carved", "budget_returned", "orggraph_version",
+    "activities_proposed", "activities_accepted", "drivers_set", "unfold_decision", "registry_version",
+    "interface_notified", "commitment_sample", "renegotiation", "child_report", "spot_check",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -49,8 +53,13 @@ VSM_OF = {
     "task_status": "S3",
     "report_mismatch": "S3",
     "task_requeued": "S2",
+    "unit_created": "S3", "unit_status": "S3", "budget_carved": "S3", "budget_returned": "S3",
+    "orggraph_version": "S3", "activities_proposed": "S4", "activities_accepted": "S4", "drivers_set": "S4",
+    "unfold_decision": "S3", "registry_version": "S2", "interface_notified": "S2", "commitment_sample": "S3",
+    "renegotiation": "S3", "child_report": "S1", "spot_check": "S3*",
 }
-PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2"}
+PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
+               "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3"}
 # Agent event types produced by the adapters' translators.
 AGENT_EVENTS = {"session_started", "message", "thinking", "tool_call", "tool_result",
                 "permission_denied", "limit_info", "final", "notice", "other"}
@@ -98,11 +107,12 @@ class EventLog:
         self._seq = sum(1 for _ in open(self.path, encoding="utf-8")) if self.path.exists() else 0
 
     def _write(self, src: str, type_: str, summary: str, data: dict, *, turn: int = 0,
-               call_id: str | None = None, task_id: str | None = None, worker: str | None = None) -> Event:
+               call_id: str | None = None, task_id: str | None = None, worker: str | None = None,
+               unit_id: str | None = None, parent_unit_id: str | None = None) -> Event:
         with self._lock:
             ev = Event(seq=self._seq, run_id=self.run_id, engine=self.engine, src=src, type=type_,
-                       time=now_iso(), turn=turn, summary=summary, data=data, unit_id=self.unit_id,
-                       call_id=call_id, task_id=task_id, worker=worker)
+                       time=now_iso(), turn=turn, summary=summary, data=data, unit_id=unit_id or self.unit_id,
+                       parent_unit_id=parent_unit_id, call_id=call_id, task_id=task_id, worker=worker)
             self._seq += 1
             with open(self.path, "a", encoding="utf-8", newline="\n") as f:
                 f.write(ev.model_dump_json() + "\n")
@@ -124,6 +134,23 @@ class EventLog:
 
     def for_call(self, call_id: str, task_id: str | None = None, worker: str | None = None) -> "CallLog":
         return CallLog(self, call_id, task_id, worker)
+
+    def for_unit(self, unit_id: str, parent_unit_id: str | None) -> "UnitLog":
+        """Stage 3: a child unit writes to the same run log (one writer), stamped with its own unit."""
+        return UnitLog(self, unit_id, parent_unit_id)
+
+
+class UnitLog(EventLog):
+    """One unit's view of the run log. Same file, same lock, same sequence; every line carries
+    this unit's id and its parent's."""
+
+    def __init__(self, root: EventLog, unit_id: str, parent_unit_id: str | None):
+        self.root, self.unit_id, self.parent_unit_id = root, unit_id, parent_unit_id
+        self.path, self.run_id, self.engine, self.listeners = root.path, root.run_id, root.engine, root.listeners
+
+    def _write(self, src, type_, summary, data, **kw) -> Event:
+        return self.root._write(src, type_, summary, data, unit_id=self.unit_id, parent_unit_id=self.parent_unit_id,
+                                **kw)
 
 
 class CallLog:

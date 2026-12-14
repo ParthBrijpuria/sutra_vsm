@@ -26,9 +26,12 @@ class UnitStatus(str, Enum):
     usage_limited = "usage_limited"
     auth_error = "auth_error"
     infra_error = "infra_error"
+    cancelled = "cancelled"  # Stage 3: its parent stopped
 
 
-Purpose = Literal["charter", "work", "review", "plan", "task", "decide"]  # Stage 2 adds plan, task, decide
+# Stage 2 adds plan, task, decide; Stage 3 adds activities, drivers, contract, registry, renegotiate
+Purpose = Literal["charter", "work", "review", "plan", "task", "decide", "activities", "drivers", "contract",
+                  "registry", "renegotiate"]
 
 
 class Call(BaseModel):

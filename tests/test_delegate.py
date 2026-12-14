@@ -362,12 +362,16 @@ def test_no_budget_for_a_share_means_waiting_then_over_budget(denv):
 
 
 def test_a_usage_limit_lets_running_tasks_finish_and_starts_nothing_new(denv):
+    import threading
     import time
+    t2_running = threading.Event()
 
     def t1(spec, n, emit):
+        t2_running.wait(10)  # hit the limit only once T2 is surely running (no timing luck under load)
         return {"status": "done", "summary": "x"}, Status.usage_limited
 
     def t2(spec, n, emit):
+        t2_running.set()
         time.sleep(0.5)  # still running when T1 hits the limit
         return honest_task_worker()(spec, n, emit)
     out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1, "T2": t2})))

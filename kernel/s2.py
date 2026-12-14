@@ -38,12 +38,17 @@ DECISION_SCHEMA = {
 def worker_tools(task: TaskSpec, base_tools: list[str]) -> list[str]:
     """The role's read/test tools plus Edit rules for exactly the owned files (an Edit rule
     covers Write too). Never a bare Edit/Write: everything else stays read-only."""
+    base = [t for t in base_tools if t not in ("Edit", "Write")]
+    return [*base, *edit_rules(task.owns)]
+
+
+def edit_rules(owns: list[str]) -> list[str]:
+    """Edit permission rules for exactly these files/folders (an Edit rule covers Write too)."""
     rules = []
-    for o in task.owns:
+    for o in owns:
         n = norm_path(o)
         rules.append(f"Edit(./{n.rstrip('/')}/**)" if is_folder(n) else f"Edit(./{n})")
-    base = [t for t in base_tools if t not in ("Edit", "Write")]
-    return [*base, *dict.fromkeys(rules)]
+    return list(dict.fromkeys(rules))
 
 
 def owned(task: TaskSpec, path: str) -> bool:

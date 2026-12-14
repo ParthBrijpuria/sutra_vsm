@@ -37,10 +37,18 @@ def normalize_charter(c: dict | None) -> dict | None:
     return c
 
 
-def fold_unit(events: list[Event]) -> dict | None:
-    start = next((e for e in events if e.type == "unit_started"), None)
+def fold_unit(events: list[Event], unit_id: str | None = None) -> dict | None:
+    """Fold one unit. With Stage 3 a run log holds the root and its children: by default the
+    root (the first unit started) is folded, each child is folded into `children`, and the
+    root's unfold events into `org`."""
+    start = next((e for e in events if e.type == "unit_started" and (unit_id is None or
+                                                                       (e.data.get("unit_id") or e.unit_id) == unit_id)),
+                 None)
     if start is None:
         return None
+    uid = start.data.get("unit_id") or start.unit_id
+    everything = events
+    events = [e for e in events if e.unit_id in (uid, None)]
     unit: dict = {
         "unit_id": start.data.get("unit_id") or start.unit_id, "parent_unit_id": start.data.get("parent_unit_id"),
         "goal": start.data.get("goal"), "budget": start.data.get("budget") or {},
@@ -187,7 +195,86 @@ def fold_unit(events: list[Event]) -> dict | None:
             unit["status"] = "running"
     from kernel.loadmeter import compute as load_compute
     unit["load"] = load_compute(events)
+    kids = [e.data.get("unit_id") for e in events if e.type == "unit_created"]
+    unit["children"] = [c for k in dict.fromkeys(kids) if (c := fold_unit(everything, k)) is not None]
+    unit["org"] = fold_org(events) if kids or any(e.type == "unfold_decision" for e in events) else None
     spent = [c.get("cost_usd") for c in unit["calls"] if c.get("cost_usd") is not None]
     unit["spent_usd"] = round(sum(spent), 6) if spent else 0.0
     unit["spent_turns"] = sum(c.get("turns") or 0 for c in unit["calls"])
     return unit
+
+
+def fold_org(events: list[Event]) -> dict:
+    """Stage 3: the root's unfold story (the UI contract; keys are only ever added).
+    orggraph      the latest org graph {version, units, channels}
+    activities    the accepted activity graph; activity_proposals each modeller answer
+    drivers       {drivers: [...], coupling: {...}}
+    decision      unfold_decision data: candidates (rules, terms, score), chosen, reason
+    registry      {version, interfaces, history, proposals, notified}
+    commitments   unit_id -> [samples]; renegotiations [...]
+    children      unit_id -> {title, owns, attempts, carved, spent, returned, status, report, trust}
+    spot_checks   [...]; integration [...]"""
+    org: dict = {"orggraph": None, "activities": None, "activity_proposals": [], "drivers": None, "decision": None,
+                 "registry": {"version": 0, "interfaces": [], "history": [], "proposals": [], "notified": []},
+                 "commitments": {}, "renegotiations": [], "children": {}, "spot_checks": [], "integration": []}
+    kids = org["children"]
+
+    def kid(uid):
+        return kids.setdefault(uid, {"unit_id": uid, "title": None, "owns": [], "attempts": 0, "carved_usd": 0.0,
+                                     "spent_usd": 0.0, "returned_usd": 0.0, "status": "running", "report": None,
+                                     "trust": "normal"})
+    for e in events:
+        d = e.data
+        if e.type == "orggraph_version":
+            org["orggraph"] = d.get("orggraph")
+        elif e.type == "activities_proposed":
+            org["activity_proposals"].append({"round": d.get("round"), "errors": d.get("errors") or [],
+                                              "count": len(d.get("activities") or [])})
+        elif e.type == "activities_accepted":
+            org["activities"] = d.get("activities")
+        elif e.type == "drivers_set":
+            org["drivers"] = {"drivers": d.get("drivers") or [], "coupling": d.get("coupling") or {}}
+        elif e.type == "unfold_decision":
+            org["decision"] = {k: d.get(k) for k in ("candidates", "chosen", "reason", "inputs", "requested")}
+        elif e.type == "registry_version":
+            r = org["registry"]
+            r.update(version=d.get("version"), interfaces=d.get("interfaces") or [])
+            r["history"].append({"version": d.get("version"), "reason": d.get("reason"), "time": e.time})
+        elif e.type == "interface_proposed" and d.get("from_unit"):
+            org["registry"]["proposals"].append({"unit_id": d.get("from_unit"), "interface": d.get("interface"),
+                                                 "proposal": d.get("proposal"), "accept": None, "reason": None})
+        elif e.type == "interface_decided" and d.get("from_unit"):
+            p = next((p for p in reversed(org["registry"]["proposals"]) if p["accept"] is None
+                      and p["interface"] == d.get("interface")), None)
+            if p:
+                p.update(accept=d.get("accept"), reason=d.get("reason"))
+        elif e.type == "interface_notified":
+            org["registry"]["notified"].append({k: d.get(k) for k in ("interface", "version", "units")})
+        elif e.type == "unit_created":
+            k = kid(d.get("unit_id"))
+            k.update(title=d.get("title"), owns=d.get("owns") or [], attempts=d.get("attempt") or 1)
+        elif e.type == "budget_carved":
+            k = kid(d.get("unit_id"))
+            k["carved_usd"] = round(k["carved_usd"] + (d.get("usd") or 0.0), 6)
+        elif e.type == "budget_returned":
+            k = kid(d.get("unit_id"))
+            k["spent_usd"] = round(k["spent_usd"] + (d.get("spent") or 0.0), 6)
+            k["returned_usd"] = round(k["returned_usd"] + (d.get("returned") or 0.0), 6)
+        elif e.type == "renegotiation":
+            org["renegotiations"].append({k: d.get(k) for k in ("unit_id", "action", "usd", "reason", "source")})
+            if d.get("action") in ("extend", "move") and d.get("usd"):
+                k = kid(d.get("unit_id"))
+                k["carved_usd"] = round(k["carved_usd"] + d["usd"], 6)
+        elif e.type == "commitment_sample":
+            org["commitments"].setdefault(d.get("unit_id"), []).append(
+                {k: d.get(k) for k in ("t_s", "done", "total", "progress", "spent_usd", "carved_usd", "spend", "drift")})
+        elif e.type == "child_report":
+            k = kid(d.get("unit_id"))
+            k.update(status=d.get("status"), report=d.get("report"))
+        elif e.type == "spot_check":
+            org["spot_checks"].append({k: d.get(k) for k in ("unit_id", "passed", "claimed", "detail", "tests")})
+            if not d.get("passed"):
+                kid(d.get("unit_id"))["trust"] = "low"
+        elif e.type == "integration_round" and d.get("fix_units") is not None:
+            org["integration"].append({"round": d.get("round"), "fix_units": d.get("fix_units")})
+    return org

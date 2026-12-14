@@ -151,10 +151,11 @@ class EscapeWatch:
     RAW_LOG = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.")
 
     def __init__(self, work: Path, run_dir: Path, logs_dir: Path, run_id: str,
-                 kernel_files: dict[str, Callable[[Path], bool]] | None = None):
+                 kernel_files: dict[str, Callable[[Path], bool]] | None = None, skip: tuple[str, ...] = ()):
         from sandbox.manager import snapshot_files
         self.work, self.run_dir = Path(work), Path(run_dir)
         self.kernel_files = kernel_files or {}  # run-dir file name -> does this content match?
+        self.skip = skip  # run-dir folders kept by someone else (Stage 3: children/ has the children's own)
         self.manifest = snapshot_files(self.work)
         self.run_files = self._run_snapshot()
         self.log_paths = [Path(logs_dir) / f"{run_id}.events.jsonl", Path(logs_dir) / run_id]
@@ -195,7 +196,8 @@ class EscapeWatch:
 
     def _run_snapshot(self) -> dict[str, bytes]:
         from sandbox.manager import snapshot_files
-        return {p: b for p, b in snapshot_files(self.run_dir).items() if p not in self.kernel_files}
+        return {p: b for p, b in snapshot_files(self.run_dir).items()
+                if p not in self.kernel_files and not p.startswith(self.skip)}
 
     def _log_marks(self, old: dict) -> tuple[dict, list[str]]:
         import hashlib

@@ -215,7 +215,9 @@ class Delegation:
             chunk = f.read()
         end = chunk.rfind(b"\n") + 1  # a line still being written waits for next time
         self._log_pos += end
-        self._events += [Event.model_validate_json(line) for line in chunk[:end].splitlines() if line.strip()]
+        uid = self.ctx.unit_id  # Stage 3: the run log holds every unit; the meter is per unit
+        self._events += [e for line in chunk[:end].splitlines() if line.strip()
+                         if (e := Event.model_validate_json(line)).unit_id in (uid, None)]
         return self._events
 
     def _sample(self, trigger: str) -> None:

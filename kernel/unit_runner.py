@@ -45,6 +45,7 @@ WORKER_SCHEMA = {
     },
     "required": ["status", "summary", "claims"],
 }
+MAX_DEPTH = 1  # Stage 3: the root may create children; children may not (kernel-enforced)
 # Engine statuses that end the unit at once (not the worker's fault, or a hard limit).
 STOP_ON = {Status.over_budget: UnitStatus.over_budget, Status.timed_out: UnitStatus.timed_out,
            Status.usage_limited: UnitStatus.usage_limited, Status.auth_error: UnitStatus.auth_error,
@@ -91,6 +92,16 @@ class Ctx:
     clarifications: list[str] = field(default_factory=list)
     paused: dict | None = None  # {"round", "call_id"} while a worker waits for a human answer
     delegation: object = None  # Stage 2: the Delegation of a delegate-mode run
+    # Stage 3: units nest one level. A child has depth 1, its slice (owns), may_unfold False
+    # (kernel-enforced), and shares the parent's cancel flag, usage gate and worker slots.
+    depth: int = 0
+    parent_unit_id: str | None = None
+    owns: list[str] | None = None  # a child's paths: its workers' Edit rules never go beyond them
+    may_unfold: bool = True
+    slots: object = None  # threading.Semaphore: one cap on workers across all units of the run
+    cancel: threading.Event = field(default_factory=threading.Event)
+    escalate: Callable | None = None  # a child's interface proposal goes up to the parent
+    org: object = None  # Stage 3: the Unfolding of an unfold-mode run
 
     gate: UsageGate = field(default_factory=UsageGate)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -112,6 +123,8 @@ class Ctx:
         replaces the role's allow-list (a task worker's per-file Edit rules); `capture` receives
         the call's own events."""
         tag = {"_task_id": task_id, "_worker": worker}
+        if self.cancel.is_set():
+            raise UnitStop(UnitStatus.cancelled, "cancelled: the parent unit stopped")
         if not self.gate.is_open():
             self.log.ours("guard_blocked", f"usage: refused the {purpose} call · usage limit hit earlier",
                           kind="usage", reason=self.gate.reason, refused=purpose, **tag)
@@ -142,6 +155,9 @@ class Ctx:
                            max_turns=max_turns, timeout_s=timeout, json_schema=schema,
                            resume_session=resume.session_id if resume else None,
                            deny_read=config.protected_paths())
+            if self.owns is not None and purpose == "work" and tools is None:  # a child's lone worker: its slice
+                from kernel.s2 import edit_rules
+                spec.tools = [t for t in (rc.tools or []) if t not in ("Edit", "Write")] + edit_rules(self.owns)
             call.raw_log = str(eng.log_path(self.run_id, call.call_id))  # each call has its own raw log
         except Exception:
             self.ledger.release(call_id)
@@ -155,7 +171,11 @@ class Ctx:
                   permission=eng.permission_summary(spec))
         self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
         try:
-            result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
+            if self.slots is not None and purpose in ("work", "task"):
+                with self.slots:  # the run-wide worker cap (Stage 3: children share it)
+                    result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
+            else:
+                result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
         except BaseException:
             self.ledger.release(call.call_id)
             self.guard.after_call([], workdir, call.call_id)
@@ -250,6 +270,10 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
 
 def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
     """Step 1 of Stage 2: execute or delegate, by a rule in code (kernel/mode.py)."""
+    if ctx.options.get("mode") == "unfold" and not ctx.may_unfold:
+        ctx.log.ours("guard_blocked", f"depth: {ctx.unit_id} may not unfold (depth limit {MAX_DEPTH})", kind="depth",
+                     reason=f"a unit at depth {ctx.depth} can't create children (Stage 3 allows one level)")
+        raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {ctx.unit_id} may not unfold")
     choice = mode_mod.choose(ctx.options.get("mode") or "auto", ctx.task.size, charter.model_dump(),
                              ctx.task.limits.delegate_min_checks)
     tg = None
@@ -458,6 +482,50 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
     return _drive(ctx)
 
 
+def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
+    """Choose the mode, do the work, audit it. Shared by the root unit and (Stage 3) children.
+    Returns (status, detail, passed, checks, findings, rounds, worker)."""
+    choice, plan = _choose_mode(ctx, charter)
+    if choice.mode == "unfold":  # Stage 3: children with their own charters; the parent integrates
+        from kernel import org
+        ctx.org = org.Unfolding(ctx, charter, plan, _audit)
+        passed, checks, findings, rounds = ctx.org.run()
+        return (UnitStatus.done if passed else UnitStatus.failed,
+                None if passed else f"the integration audit still fails after {rounds} fix round(s)",
+                passed, checks, findings, rounds, None)
+    if choice.mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
+        ctx.delegation = delegate.Delegation(ctx, charter, plan, _audit)
+        passed, checks, findings, rounds = ctx.delegation.run()
+        return (UnitStatus.done if passed else UnitStatus.failed,
+                None if passed else f"the whole-result audit still fails after {rounds} fix round(s)",
+                passed, checks, findings, rounds, None)
+    work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
+    if ctx.options.get("plant_gap"):
+        _plant_gap(ctx, charter)
+    return _execute_rounds(ctx, charter, 0, work_call, worker)
+
+
+def _execute_rounds(ctx: Ctx, charter: charter_mod.Charter, first: int, work_call: Call, worker: dict | None
+                    ) -> tuple:
+    """Stage 1: audit, rework at most N rounds."""
+    status, detail, passed, checks, findings, rounds = UnitStatus.failed, None, None, [], [], first
+    for round_ in range(first, ctx.task.limits.max_rework + 1):
+        rounds = round_
+        _ask_if_stuck(worker, round_, work_call)
+        passed, checks, findings = _audit(ctx, charter, round_)
+        if passed:
+            status = UnitStatus.done
+            break
+        if round_ == ctx.task.limits.max_rework:
+            status, detail = UnitStatus.failed, f"audit still failing after {round_} rework round(s)"
+            break
+        ctx.log.ours("rework_sent", f"round {round_ + 1}: {len([c for c in checks if not c['passed']])} failed "
+                                    f"checks, {len(findings)} findings", round=round_ + 1,
+                     failed_checks=[c["name"] for c in checks if not c["passed"]], findings=findings)
+        work_call, worker = _work(ctx, audit.rework_prompt(round_ + 1, checks, findings), round_ + 1, work_call)
+    return status, detail, passed, checks, findings, rounds, worker
+
+
 def _drive(ctx: Ctx) -> Outcome:
     log, sandbox, task, opts = ctx.log, ctx.sandbox, ctx.task, ctx.options
     status = UnitStatus.infra_error
@@ -488,34 +556,11 @@ def _drive(ctx: Ctx) -> Outcome:
             prev = next(c for c in ctx.calls if c.call_id == paused["call_id"])
             first = paused["round"]
             work_call, worker = _work(ctx, _answer_prompt(ctx.clarifications[-1]), first, prev)
+            status, detail, passed, checks, findings, rounds, worker = _execute_rounds(ctx, charter, first, work_call,
+                                                                                      worker)
         else:
             charter = _charter(ctx)
-            choice, tg = _choose_mode(ctx, charter)
-            if choice.mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
-                ctx.delegation = delegate.Delegation(ctx, charter, tg, _audit)
-                passed, checks, findings, rounds = ctx.delegation.run()
-                status = UnitStatus.done if passed else UnitStatus.failed
-                detail = None if passed else f"the whole-result audit still fails after {rounds} fix round(s)"
-                first = None  # the execute loop below doesn't run
-            else:
-                work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
-                if opts.get("plant_gap"):
-                    _plant_gap(ctx, charter)
-        for round_ in (range(first, task.limits.max_rework + 1) if first is not None else ()):
-            rounds = round_
-            _ask_if_stuck(worker, round_, work_call)
-            passed, checks, findings = _audit(ctx, charter, round_)
-            if passed:
-                status = UnitStatus.done
-                break
-            if round_ == task.limits.max_rework:
-                status = UnitStatus.failed
-                detail = f"audit still failing after {round_} rework round(s)"
-                break
-            log.ours("rework_sent", f"round {round_ + 1}: {len([c for c in checks if not c['passed']])} failed "
-                                    f"checks, {len(findings)} findings", round=round_ + 1,
-                     failed_checks=[c["name"] for c in checks if not c["passed"]], findings=findings)
-            work_call, worker = _work(ctx, audit.rework_prompt(round_ + 1, checks, findings), round_ + 1, work_call)
+            status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, charter)
     except NeedsHuman as nh:
         status, questions = UnitStatus.needs_human, nh.questions
         detail = f"{len(questions)} open question(s)"
