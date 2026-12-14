@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kernel import alarms, charter as charter_mod, config, diagnosis, loadmeter, mode as mode_mod, plan as plan_mod, s2, s4
-from kernel.checkpoint import at_safe_point
+from kernel.checkpoint import at_safe_point, safe_point
 from kernel.guard import EscapeWatch, ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
@@ -356,7 +356,6 @@ class Delegation:
             raise UnitStopType()(UnitStatus.guard_blocked, self.escaped)
 
     # -- one task, in a worker thread ----------------------------------------------------
-    @at_safe_point(lambda delegation: delegation.ctx)
     def run_task(self, tid: str, lane: str, share: tuple) -> TaskRun:
         try:
             return self._run_task(tid, lane, share)
@@ -451,7 +450,7 @@ class Delegation:
                      "; ".join(f"{c['name']} {c['detail']}" for c in checks if not c["passed"])[:100],
                      passed=ok, checks=checks, round=round_, **tag)
             if ok:
-                with self.merge_lock:
+                with safe_point(ctx, finishing=True), self.merge_lock:
                     self._verify(f"before {tid}'s copy-back", tag)
                     copied, conflicts = s2.copy_back(ws, ctx.sandbox.work, t, synced, after)
                     if conflicts:

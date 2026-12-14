@@ -17,6 +17,7 @@ a read-only copy of the interface registry. The parent copies back its owned cha
 from __future__ import annotations
 
 import json
+from base64 import b64decode, b64encode
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -49,6 +50,17 @@ class ChildSpec:
     seed: dict = field(default_factory=dict)  # a narrowed retry starts from the failed attempt's owned files
     share_usd: float | None = None  # its first carve: a retry never gets more (audit S5)
     prepaid: bool = False  # a structural split reserved this share at its checkpoint
+
+    def checkpoint(self) -> dict:
+        return {**vars(self), "charter": self.charter.model_dump(),
+                "seed": {p: b64encode(b).decode("ascii") if b is not None else None for p, b in self.seed.items()}}
+
+    @classmethod
+    def restore(cls, saved: dict, clarifications: list[str]) -> ChildSpec:
+        charter = charter_mod.Charter.model_validate(saved["charter"])
+        charter.clarifications = list(clarifications)
+        seed = {p: b64decode(b) if b is not None else None for p, b in saved.get("seed", {}).items()}
+        return cls(**{**saved, "charter": charter, "seed": seed})
 
 
 @dataclass
@@ -167,7 +179,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     from kernel.guard import EscapeWatch
     from kernel import checkpoint
     from kernel.tree import CancelScope, tree_of
-    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
+    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _save_pause, _structure, after_charter
     uid = unit_id_of(parent, spec.cid)
     tree = tree_of(parent)
     checkpoint.wait_until_resumed(parent)
@@ -257,6 +269,12 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         if spec.seed:  # a narrowed retry: the failed attempt's owned files (they count as its changes)
             from kernel.s2 import apply
             apply(box.work, {p: b for p, b in spec.seed.items() if _owned(spec.owns, p)})
+        with tree._lock:
+            saved = tree.extra.get("paused_children", {}).pop(uid, None)
+        if saved is not None:
+            ctx.checkpoint = saved["checkpoint"]
+            box.restore_work(run_dir.parent / f"attempt-{saved['attempt']}" / "paused_work")
+        ctx.clarifications = list(parent.clarifications)
         ctx.box_watch = EscapeWatch(box.work, run_dir, parent.log.path.parent, parent.run_id, skip=("",))
         ctx.ws = box.base / "ws"
         parent.log.ours("unit_created", f"{uid} · {spec.title} · owns {', '.join(spec.owns)}"[:120], unit_id=uid,
@@ -289,6 +307,11 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     checkpoint.wait_until_resumed(ctx)
     partial: dict = {}
     try:
+        if status == UnitStatus.needs_human and (ctx.org is not None or ctx.delegation is not None):
+            _save_pause(ctx)
+            with tree._lock:
+                tree.extra.setdefault("paused_children", {})[uid] = {"attempt": spec.attempt,
+                                                                      "checkpoint": ctx.checkpoint}
         now = snapshot_files(box.work) if box.work.exists() else {}
         start = box.start_files
         start_owned = {p: b for p, b in start.items() if _owned(spec.owns, p)}

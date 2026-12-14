@@ -76,6 +76,17 @@ COMMIT_DEFAULTS = {"poll_s": 2.0, "renegotiate_spend": 0.6, "renegotiate_drift":
 PARENT = "parent"  # fix_targets' key for failures no child owns
 
 
+def run_graph(ctx, saved=None):
+    from kernel.orggraph import OrgGraph
+    root_log = getattr(ctx.log, "root", None) or ctx.log
+    return OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
+                    on_change=lambda v, data, meta=None: root_log.ours(
+                        "orggraph_version", f"org graph v{v}" + (f" · {meta['op']}: {meta['reason']}"[:100]
+                                                                 if meta else ""),
+                        version=v, orggraph=data, **(meta or {})),
+                    saved=saved)
+
+
 class Unfolding:
     """One unfold run at the root: contracts first, children in parallel, the parent integrates.
     Decisions (merge, retry/absorb/fail, renegotiate, fix routing) all happen in the thread calling
@@ -83,7 +94,6 @@ class Unfolding:
 
     def __init__(self, ctx: "Ctx", charter: "Charter", decision: mode_mod.Decision, audit_fn):
         import threading
-        from kernel.orggraph import OrgGraph
         self.ctx, self.charter, self.decision, self.audit_fn = ctx, charter, decision, audit_fn
         self.cfg = {**COMMIT_DEFAULTS, **mode_mod.unfold_config()}
         self.merge_lock = threading.RLock()
@@ -112,13 +122,7 @@ class Unfolding:
         from kernel.tree import tree_of
         self.tree = tree_of(ctx)
         if self.tree.og is None:  # one org graph per run: a nested unfolding adds to it (Stage 4)
-            root_log = getattr(ctx.log, "root", None) or ctx.log
-            self.tree.og = OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
-                                    on_change=lambda v, data, meta=None: root_log.ours(
-                                        "orggraph_version", f"org graph v{v}" + (f" · {meta['op']}: {meta['reason']}"[:100]
-                                                                                 if meta else ""),
-                                        version=v, orggraph=data, **(meta or {})),
-                                    saved=ctx.checkpoint.get("unfold", {}).get("orggraph"))
+            self.tree.og = run_graph(ctx, ctx.checkpoint.get("unfold", {}).get("orggraph"))
         elif ctx.unit_id not in self.tree.og.units:
             self.tree.og.add(ctx.unit_id, parent=ctx.parent_unit_id, depth=ctx.depth, title=ctx.unit_id)
         self.og = self.tree.og
@@ -127,8 +131,7 @@ class Unfolding:
         if not self.specs:
             return {}
         # Unfinished attempts restart from the parent's merged workspace.
-        specs = {cid: {**{k: v for k, v in vars(sp).items() if k != "seed"}, "charter": sp.charter.model_dump()}
-                 for cid, sp in self.specs.items()}
+        specs = {cid: sp.checkpoint() for cid, sp in self.specs.items()}
         return {"decision": self.decision.as_event(), "orggraph": {**self.og.to_json(), "history": self.og.history}, "specs": specs,
                 "registry": self.registry.as_list(), "registry_version": self.registry.version,
                 "completed": {cid: next((bool(c["passed"]) for c in self.results[cid].report.get("checks", [])
@@ -139,7 +142,6 @@ class Unfolding:
                 "audit_round": self.audit_round}
 
     def _restore(self, saved: dict) -> list:
-        from kernel.charter import Charter
         from kernel.child import ChildResult, ChildSpec, REGISTRY_FILE
         from kernel.contracts import Registry
         from kernel.unit import UnitStatus
@@ -154,8 +156,7 @@ class Unfolding:
         self.audit_round = saved["audit_round"]
         todo = []
         for cid, spec in saved["specs"].items():
-            charter = Charter.model_validate(spec["charter"]).model_copy(update={"clarifications": ctx.clarifications})
-            sp = self.specs[cid] = ChildSpec(**{**spec, "charter": charter})
+            sp = self.specs[cid] = ChildSpec.restore(spec, ctx.clarifications)
             if cid in saved["completed"]:
                 self.completed.add(cid)
                 checks = [{"name": "done_checks", "passed": saved["completed"][cid]}]
@@ -306,6 +307,7 @@ class Unfolding:
         failed = []
         try:
             while True:
+                alarms.check_pause(self.ctx)
                 for sp in protocol.pending_specs(self.ctx, self):
                     futures[self._submit(pool, sp)] = sp.cid
                 protocol.observe(self.ctx, force=not futures)

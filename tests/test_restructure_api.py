@@ -5,13 +5,18 @@ from __future__ import annotations
 import json
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import pytest
 
-from kernel import checkpoint, restructure as rs
+from kernel import alarms, checkpoint, restructure as rs
 from kernel.functions import table_of
 from kernel.orggraph import OrgGraph
-from kernel.unit_runner import WORKER_SCHEMA
+from kernel.ledger import Ledger
+from kernel.tree import CancelScope, tree_of
+from kernel.unit import UnitStatus
+from kernel.unit_runner import WORKER_SCHEMA, NeedsHuman, UnitStop
 from log.events import read_events
 from tests.delegate_fakes import default_handlers, write_files
 from tests.stage3_fakes import root  # noqa: F401  (fixture)
@@ -115,3 +120,90 @@ def test_a_pause_waits_for_a_safe_point_and_a_resume_loses_nothing(root):
     assert calls == [0, 1] and ctx.ledger.spent_usd > spent and not ctx.ledger.reserved
     ev = [e for e in read_events(ctx.log.path) if e.type in ("unit_paused", "unit_resumed")]
     assert [e.type for e in ev] == ["unit_paused", "unit_resumed"] and ev[0].data["safe"] and ev[1].data["lost"] == []
+
+
+class ObservedSlots(threading.Semaphore):
+    def __init__(self):
+        super().__init__(1)
+        self.queued = threading.Event()
+
+    def __enter__(self):
+        self.queued.set()
+        return self.acquire()
+
+
+def work(ctx):
+    return ctx.call("work", "worker", "go", schema=WORKER_SCHEMA, workdir=ctx.sandbox.work)
+
+
+@pytest.mark.parametrize("stop", ["cancel", "human", "retire"])
+def test_a_call_queued_for_a_slot_rechecks_admission(root, stop):
+    ctx, engine = root()
+    tree = tree_of(ctx)
+    ctx.slots = ObservedSlots()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        ctx.slots.acquire()
+        try:
+            queued = pool.submit(work, ctx)
+            assert ctx.slots.queued.wait(10)
+            if stop == "cancel":
+                ctx.cancel.set()
+            elif stop == "human":
+                alarms.ask_human(ctx, "Continue?", source="alarm")
+            else:
+                with tree._lock:
+                    tree.extra["retired_units"] = {ctx.unit_id}
+        finally:
+            ctx.slots.release()
+        with pytest.raises(NeedsHuman if stop == "human" else UnitStop) as stopped:
+            queued.result(timeout=10)
+    if stop != "human":
+        assert stopped.value.status == UnitStatus.cancelled
+    assert not engine.counts.get("worker_result") and not ctx.ledger.reserved
+    assert all(e.type != "call_started" for e in read_events(ctx.log.path))
+
+
+def test_a_pause_returns_when_running_calls_finish_not_queued_ones(root):
+    started, release = threading.Event(), threading.Event()
+
+    def worker(spec, n, emit):
+        if n == 0:
+            started.set()
+            assert release.wait(10)
+        return {"status": "done", "summary": "ok", "claims": []}
+
+    ctx, _ = root(default_handlers(worker_result=worker))
+    tree = tree_of(ctx)
+    uid = f"{ctx.unit_id}.child"
+    assert tree.admit(ctx.unit_id, uid, 1) is None
+    ctx.slots = ObservedSlots()
+    child = replace(ctx, unit_id=uid, parent_unit_id=ctx.unit_id, depth=1,
+                    ledger=Ledger(1, 20, 600), log=ctx.log.for_unit(uid, ctx.unit_id),
+                    cancel=CancelScope(ctx.cancel), calls=[])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        running = pool.submit(work, child)
+        cp = None
+        try:
+            assert started.wait(10)
+            ctx.slots.queued.clear()
+            queued = pool.submit(work, ctx)
+            assert ctx.slots.queued.wait(10)
+            cp = checkpoint.pause(ctx, "split", timeout_s=0.25)
+            # The existing descendant must finish. The other queued call does not extend the pause.
+            assert cp is None
+            with ThreadPoolExecutor(max_workers=1) as pauser:
+                pause = pauser.submit(checkpoint.pause, ctx, "split", timeout_s=5)
+                for _ in range(100):
+                    if checkpoint.is_paused(ctx):
+                        break
+                    time.sleep(0.01)
+                assert checkpoint.is_paused(ctx)
+                release.set()
+                cp = pause.result(timeout=5)
+            assert cp is not None and not queued.done()
+        finally:
+            release.set()
+            if cp is not None:
+                checkpoint.resume(ctx, cp)
+        running.result(timeout=10)
+        queued.result(timeout=10)
