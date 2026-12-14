@@ -47,6 +47,7 @@ def root(tmp_path, monkeypatch):
                   run_dir=run_dir, options={"goal": GOAL, "mode": "auto", "check": False}, depth=depth)
         ctx.engines["claude"] = eng
         log.ours("unit_started", "root", unit_id=log.unit_id, parent_unit_id=None, goal=GOAL, budget={})
+        (run_dir / "charter.json").write_text(kit_charter().model_dump_json(), encoding="utf-8")  # the limits read it
         made.append(box)
         return ctx, eng
     yield make

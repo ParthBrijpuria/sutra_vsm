@@ -33,7 +33,8 @@ def text_charter() -> Charter:
 
 
 def spec(usd=0.8, owns=("kit/text.py", "tests/test_text.py"), mode="execute"):
-    return ChildSpec("c1", text_charter(), list(owns), usd, 30, title="text", mode=mode)
+    return ChildSpec("c1", text_charter(), list(owns), usd, 30, title="text", mode=mode,
+                     sources=[CHARTER["done_checks"][1]["source_trace"]])
 
 
 def worker_writes(files):
@@ -71,7 +72,10 @@ def test_carved_budget_is_held_then_what_is_not_spent_goes_back(parent):
     assert "Edit(./kit/text.py)" in work.tools and "Edit" not in work.tools and "Write" not in work.tools
 
 
-def test_a_child_can_not_spend_past_its_carve_out(parent):
+def test_a_child_can_not_spend_past_its_carve_out(parent, monkeypatch):
+    from kernel import mode as mode_mod
+    cfg = mode_mod.unfold_config()
+    monkeypatch.setattr(mode_mod, "unfold_config", lambda: {**cfg, "min_child_usd": 0.01})  # the ledger, not B2
     ctx, _ = parent(default_handlers(worker_result=worker_writes(FILES["T2"])))
     r = run_child(ctx, spec(usd=0.055))  # the worker costs 0.05: nothing useful is left for the review
     assert r.status == UnitStatus.over_budget

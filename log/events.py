@@ -39,6 +39,8 @@ OUR_EVENTS = {
     "unit_created", "unit_status", "budget_carved", "budget_returned", "orggraph_version",
     "activities_proposed", "activities_accepted", "drivers_set", "unfold_decision", "registry_version",
     "interface_notified", "commitment_sample", "renegotiation", "child_report", "spot_check",
+    # Stage 3 audit fixes: the parent's choice after a failed child, a child's overshoot, the parent's own fixes
+    "child_decision", "over_carve", "parent_fix",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -57,6 +59,7 @@ VSM_OF = {
     "orggraph_version": "S3", "activities_proposed": "S4", "activities_accepted": "S4", "drivers_set": "S4",
     "unfold_decision": "S3", "registry_version": "S2", "interface_notified": "S2", "commitment_sample": "S3",
     "renegotiation": "S3", "child_report": "S1", "spot_check": "S3*",
+    "child_decision": "S3", "over_carve": "S3", "parent_fix": "S3*",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
                "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3"}

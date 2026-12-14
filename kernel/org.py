@@ -55,18 +55,22 @@ RENEGOTIATION_SCHEMA = {
     "type": "object",
     "properties": {"action": {"type": "string", "enum": ["extend", "trim", "none"]},
                    "usd": {"type": "number", "description": "extend: how much more money it needs"},
+                   "drop_done_checks": {"type": "array", "items": {"type": "string"},
+                                        "description": "trim: the done check ids it no longer has to deliver "
+                                                       "(the parent takes them over)"},
                    "reason": {"type": "string"}},
     "required": ["action", "reason"],
 }
-# The tracker's knobs (engines.yaml unfold: may override them).
+# The tracker's and the failure rule's knobs (engines.yaml unfold: may override them).
 COMMIT_DEFAULTS = {"poll_s": 2.0, "renegotiate_spend": 0.6, "renegotiate_drift": 0.4, "max_extend_frac": 0.5,
-                   "max_workers_total": 4, "child_retries": 1}
+                   "stall_s": 600.0, "max_workers_total": 4, "child_retries": 1, "absorb_max_checks": 1}
+PARENT = "parent"  # fix_targets' key for failures no child owns
 
 
 class Unfolding:
     """One unfold run at the root: contracts first, children in parallel, the parent integrates.
-    Decisions (merge, retry, renegotiate, fix routing) all happen in the thread calling run();
-    child threads only run children."""
+    Decisions (merge, retry/absorb/fail, renegotiate, fix routing) all happen in the thread calling
+    run(); child threads only run children (and send interface proposals up)."""
 
     def __init__(self, ctx: "Ctx", charter: "Charter", decision: mode_mod.Decision, audit_fn):
         import threading
@@ -77,14 +81,33 @@ class Unfolding:
         self.live: dict = {}  # cid -> the child's Ctx while it runs
         self.specs: dict = {}  # cid -> its latest ChildSpec
         self.results: dict = {}  # cid -> its latest ChildResult
+        self.merged: dict[str, set] = {}  # cid -> every path merged for it (all attempts)
         self.renegotiated: set[str] = set()
-        self.recheck: set[str] = set()  # children whose interface changed under them: spot-checked at the end
+        self.recheck: set[str] = set()  # children whose interface changed under them
+        self.trimmed: dict[str, str] = {}  # done check id -> the child it was trimmed from
+        self.absorbed: set[str] = set()  # failed children whose part the parent finished
+        self.parent_paths: set[str] = set()
         self.last_sample: dict = {}
+        self.last_change: dict = {}  # cid -> monotonic time its progress or spend last moved
         self.registry = None
         self.escaped: str | None = None
+        self.n = 0  # numbering for scratch copies
         self.og = OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
                            on_change=lambda v, data: ctx.log.ours("orggraph_version", f"org graph v{v}", version=v,
                                                                   orggraph=data))
+
+    def uid(self, cid: str) -> str:
+        return f"{self.ctx.unit_id}.{cid}"
+
+    def stop_all(self) -> None:
+        """Stop every unit of the run now: the shared cancel flag, and the running processes of
+        every live child are killed (not just refused at their next call)."""
+        self.ctx.cancel.set()
+        for c in list(self.live.values()):
+            try:
+                c.sandbox.executor().kill_all()
+            except Exception:  # noqa: BLE001  best effort: the flag still stops them at the next call
+                pass
 
     # -- step 5: contracts first -----------------------------------------------------------
     def _contracts(self) -> list:
@@ -98,18 +121,19 @@ class Unfolding:
             return [], why
         specs = contracts.build_charters(ctx, self.charter, children, self.decision.ag, self.registry)
         for sp, c in zip(specs, children):
-            uid = f"{ctx.unit_id}.{sp.cid}"
-            self.og.add(uid, parent=ctx.unit_id, depth=ctx.depth + 1, title=sp.title, owns=sp.owns,
+            self.og.add(self.uid(sp.cid), parent=ctx.unit_id, depth=ctx.depth + 1, title=sp.title, owns=sp.owns,
                         done_checks=[d.id for d in sp.charter.done_checks], activities=c["activities"])
         for i in self.registry.items.values():
             for u in i["users"]:
-                self.og.link(f"{ctx.unit_id}.{i['owner']}", f"{ctx.unit_id}.{u}", f"interface:{i['name']}")
+                self.og.link(self.uid(i["owner"]), self.uid(u), f"interface:{i['name']}")
         return specs, None
 
     # -- S2 upward: a child's proposal to change a shared interface --------------------------
     def propose(self, from_unit: str, task_id: str | None, proposal: dict) -> tuple[bool, str, dict | None]:
-        """Code checks, then one parent call. Accepted: version bump, siblings notified."""
+        """Code checks, then one parent call. Accepted: version bump; the siblings involved get the
+        new registry pushed into their sandboxes, a note on their next call, and a re-check."""
         from kernel import s2
+        from kernel.child import push_registry
         ctx, reg = self.ctx, self.registry
         name = (proposal or {}).get("interface", "")
         cid = from_unit.rsplit(".", 1)[-1]
@@ -134,10 +158,21 @@ class Unfolding:
             reg.change(name, d.get("signature"), d.get("notes"))
             ctx.log.ours("registry_version", f"registry v{reg.version} · {name} changed (from {from_unit})",
                          version=reg.version, interfaces=reg.as_list(), reason=f"accepted proposal from {from_unit}")
-            others = [f"{ctx.unit_id}.{u}" for u in [item["owner"], *item["users"]] if u != cid]
-            self.recheck |= {u.rsplit(".", 1)[-1] for u in others}
-            ctx.log.ours("interface_notified", f"{name} v{reg.version}: notified {', '.join(others) or 'nobody'}",
-                         interface=name, version=reg.version, units=others)
+            others = [u for u in [item["owner"], *item["users"]] if u != cid]
+            self.recheck |= set(others)
+            now, data = reg.items[name], reg.data()
+            pushed = []
+            for u in others:
+                live = self.live.get(u)
+                if live is not None:
+                    push_registry(live, data, f"Interface {name} changed (registry v{reg.version}, proposed by "
+                                              f"{from_unit}): {now['signature']} | {now.get('notes', '')}. Re-check "
+                                              "your part against it.")
+                    pushed.append(self.uid(u))
+            ctx.log.ours("interface_notified", f"{name} v{reg.version}: notified "
+                                               f"{', '.join(self.uid(u) for u in others) or 'nobody'}"
+                                               f"{' (pushed into ' + ', '.join(pushed) + ')' if pushed else ''}"[:120],
+                         interface=name, version=reg.version, units=[self.uid(u) for u in others], pushed=pushed)
         ctx.log.ours("interface_decided", f"parent: {name} {'ACCEPTED' if accept else 'REJECTED'} · "
                                           f"{d.get('reason') or ''}"[:120], interface=name, accept=accept,
                      decision="accepted" if accept else "rejected", reason=d.get("reason"), from_unit=from_unit,
@@ -146,26 +181,40 @@ class Unfolding:
 
     # -- step 6: children in parallel ---------------------------------------------------------
     def _carve_shares(self, specs: list) -> None:
+        from kernel.unit import UnitStatus
+        from kernel.unit_runner import UnitStop
         led = self.ctx.ledger
         k = max(1, len(specs))
         usd, turns = led.left_usd(), led.left_turns()
         for sp in specs:
             sp.usd = round(usd * (1 - self.cfg["parent_reserve"]) / k, 4) if usd is not None else None
             sp.turns = int(turns * (1 - self.cfg["parent_reserve"]) / k) if turns is not None else None
+            sp.share_usd = sp.usd
             sp.charter.budget.usd, sp.charter.budget.turns = sp.usd, sp.turns
+        low = [sp for sp in specs if sp.usd is not None and sp.usd < self.cfg["min_child_usd"]]
+        if low:  # the contract calls spent money since the evaluator checked: check again, before any carve
+            self.ctx.log.ours("guard_blocked", f"limits: ${low[0].usd} per child is below the minimum "
+                                               f"${self.cfg['min_child_usd']}", kind="limits",
+                              reason="not enough money left after the contracts for the children's minimum")
+            raise UnitStop(UnitStatus.failed, f"unfold: ${low[0].usd} per child after the contracts is below the "
+                                              f"minimum ${self.cfg['min_child_usd']}")
+
+    def _submit(self, pool, sp):
+        import time
+        from kernel.child import run_child
+        self.specs[sp.cid] = sp
+        self.last_change[sp.cid] = time.monotonic()
+        carved = self.og.units[self.uid(sp.cid)]["budget"]["carved_usd"] or 0
+        self.og.update(self.uid(sp.cid), status="running", attempts=sp.attempt, mode=sp.mode,
+                       done_checks=[d.id for d in sp.charter.done_checks],
+                       budget={"carved_usd": round(carved + (sp.usd or 0), 6)})
+        return pool.submit(run_child, self.ctx, sp, self.registry.data(), self.live)
 
     def _run_children(self, specs: list, pool) -> list:
-        """Run these children; merge each as it finishes; retry a failed one once; renegotiate drift.
-        Returns the cids that failed for good."""
+        """Run these children; merge each as it finishes; a failed one: retry, absorb or fail (a
+        code rule); renegotiate drift or a stall. Returns the cids that failed for good."""
         from concurrent.futures import FIRST_COMPLETED, wait
-        from kernel.child import run_child
-        ctx = self.ctx
-        futures = {}
-        for sp in specs:
-            self.specs[sp.cid] = sp
-            self.og.update(f"{ctx.unit_id}.{sp.cid}", status="running", attempts=sp.attempt, mode=sp.mode,
-                           budget={"carved_usd": sp.usd})
-            futures[pool.submit(run_child, ctx, sp, self.registry.data(), self.live)] = sp.cid
+        futures = {self._submit(pool, sp): sp.cid for sp in specs}
         failed = []
         while futures:
             done, _ = wait(futures, timeout=self.cfg["poll_s"], return_when=FIRST_COMPLETED)
@@ -179,69 +228,105 @@ class Unfolding:
                 self._sample(cid, r)
                 retry = self._handle(r)
                 if retry is not None:
-                    self.specs[cid] = retry
-                    self.og.update(f"{ctx.unit_id}.{cid}", status="running", attempts=retry.attempt, mode=retry.mode)
-                    futures[pool.submit(run_child, ctx, retry, self.registry.data(), self.live)] = cid
-                elif r.status.value != "done":
+                    futures[self._submit(pool, retry)] = cid
+                elif r.status.value != "done" and cid not in self.absorbed:
                     failed.append(cid)
             self._commitments()
         return failed
 
     def _handle(self, r):
-        """Merge a done child; a failed one gets one retry (narrowed: one worker, the failure as a
-        note, a fresh carve), else it fails for good. Returns the retry spec or None."""
+        """Merge a done child. A failed one: the rule in _failure_rule. Returns a retry spec or None."""
         from kernel.unit import UnitStatus
         ctx = self.ctx
         uid = r.unit_id
         self.results[r.cid] = r
         ctx.log.ours("child_report", f"{uid}: {r.status.value} · ${r.spent_usd:.4f}" +
                      (f" · {r.detail}" if r.detail else "")[:100], unit_id=uid, status=r.status.value,
-                     detail=r.detail, report={k: r.report.get(k) for k in ("status", "summary", "checks", "open_issues",
-                                                                            "changed_files", "spend", "work_mode")})
+                     detail=r.detail, over_usd=r.over_usd,
+                     report={k: r.report.get(k) for k in ("status", "summary", "checks", "open_issues",
+                                                           "changed_files", "spend", "work_mode")})
         self.og.update(uid, status=r.status.value, budget={"spent_usd": round(
             self.og.units[uid]["budget"]["spent_usd"] + r.spent_usd, 6)})
         if r.status == UnitStatus.done:
             self._merge(r)
             return None
-        sp = self.specs[r.cid]
-        stop_now = r.status in (UnitStatus.usage_limited, UnitStatus.auth_error, UnitStatus.cancelled,
-                                UnitStatus.guard_blocked) or ctx.cancel.is_set()
-        if stop_now or sp.attempt > self.cfg["child_retries"]:
+        if self.ctx.cancel.is_set():
             return None
-        retry = self._respec(sp, f"Your previous attempt ended {r.status.value}: {r.detail or ''}. "
-                                 "Do the same part again, carefully, as one worker.", mode="execute")
-        left = ctx.ledger.left_usd()
-        if left is not None and (retry.usd or 0) < self.cfg["min_child_usd"]:
-            return None
-        return retry
+        action, why, dcs = self._failure_rule(r)
+        ctx.log.ours("child_decision", f"{uid}: {action} · {why}"[:120], unit_id=uid, action=action, reason=why,
+                     done_checks=dcs, attempt=self.specs[r.cid].attempt)
+        if action == "retry":
+            sp = self.specs[r.cid]
+            note = (f"Your previous attempt ended {r.status.value}: {r.detail or ''}. Your files from it are in "
+                    f"place. Finish only what failed: {', '.join(dcs)}.")
+            return self._respec(sp, note, mode="execute", done_checks=dcs, seed=r.partial, cap=sp.share_usd)
+        if action == "absorb":
+            self.absorbed.add(r.cid)
+            ok = self._parent_fix([f"done check {d}: sub-unit {uid} failed it twice" for d in dcs],
+                                  list(self.specs[r.cid].owns), seed=r.partial, why=f"absorb {uid}")
+            if not ok:
+                self.absorbed.discard(r.cid)
+            else:
+                self.og.update(uid, status="absorbed")
+        return None
 
-    def _respec(self, sp, note: str, mode: str):
+    def _failure_rule(self, r) -> tuple[str, str, list[str]]:
+        """retry | absorb | fail, by code: stops that aren't the child's work fail at once; the
+        first failure is retried narrowed to its failing done checks; a second failure is absorbed
+        by the parent when it is small (<= absorb_max_checks) and the money is there; else fail."""
+        from kernel.unit import UnitStatus
+        sp = self.specs[r.cid]
+        if r.status in (UnitStatus.usage_limited, UnitStatus.auth_error, UnitStatus.cancelled,
+                        UnitStatus.guard_blocked):
+            return "fail", f"{r.status.value} isn't retried", []
+        mine = [d.id for d in sp.charter.done_checks]
+        dc = next((c for c in r.checks if c.get("name") == "done_checks"), None) or {}
+        bad = [d for d in mine if d in (dc.get("missing") or []) + (dc.get("failing") or []) +
+               (dc.get("skipped") or []) + (dc.get("hollow") or [])]
+        failing = bad or mine  # not known which (it stopped before an audit, or another check failed): all
+        left = self.ctx.ledger.left_usd()
+        money = left is None or left * (1 - self.cfg["parent_reserve"]) >= self.cfg["min_child_usd"]
+        if sp.attempt <= self.cfg["child_retries"] and money:
+            return "retry", f"first failure; retry narrowed to {len(failing)} of {len(mine)} done check(s)", failing
+        if len(failing) <= self.cfg["absorb_max_checks"] and money:
+            return "absorb", f"failed again on {', '.join(failing)}: small enough for the parent", failing
+        return "fail", ("no money for another attempt" if not money else
+                        f"failed again on {len(failing)} done check(s): too much for the parent"), failing
+
+    def _respec(self, sp, note: str, mode: str, done_checks: list[str] | None = None, seed: dict | None = None,
+                cap: float | None = None):
         from kernel.child import ChildSpec
         ch = sp.charter.model_copy(deep=True)
         base = ch.goal.split("\n\nNOTE FROM THE PARENT UNIT:\n")[0]
         ch.goal = f"{base}\n\nNOTE FROM THE PARENT UNIT:\n{note}"
-        led = self.ctx.ledger  # a retry or fix run gets the free money less the parent's reserve
+        if done_checks:
+            ch.done_checks = [d for d in ch.done_checks if d.id in done_checks] or ch.done_checks
+        led = self.ctx.ledger  # the free money less the parent's reserve, never more than its first share
         usd = round(led.left_usd() * (1 - self.cfg["parent_reserve"]), 4) if led.left_usd() is not None else None
+        if usd is not None and cap is not None:
+            usd = min(usd, cap)
         turns = int(led.left_turns() * (1 - self.cfg["parent_reserve"])) if led.left_turns() is not None else None
         ch.budget.usd, ch.budget.turns = usd, turns
         return ChildSpec(sp.cid, ch, sp.owns, usd, turns, title=sp.title, mode=mode, note=note,
-                         attempt=sp.attempt + 1)
+                         attempt=sp.attempt + 1, sources=list(sp.sources), seed=dict(seed or {}),
+                         share_usd=sp.share_usd)
 
     def _merge(self, r) -> None:
         """Copy a done child's owned changes into the parent's work, under the manifest."""
+        from kernel.s2 import apply
+        from sandbox.manager import snapshot_files
         ctx = self.ctx
         with self.merge_lock:
             self._verify(f"before merging {r.unit_id}")
-            from sandbox.manager import snapshot_files
             now = snapshot_files(ctx.sandbox.work)
             conflicts = [p for p in r.changes if now.get(p) != r.start.get(p)]
             if conflicts:  # disjoint slices make this a bug: loud, nothing copied
                 ctx.log.ours("merge_conflict", f"BUG: {r.unit_id}'s files changed in the parent meanwhile: "
                                                f"{conflicts[0]}"[:120], files=conflicts, unit_id=r.unit_id)
                 return
-            from kernel.s2 import apply
             apply(ctx.sandbox.work, r.changes)
             self.watch.merged(r.changes)
+            self.merged.setdefault(r.cid, set()).update(r.changes)
         ctx.log.ours("merge_done", f"{r.unit_id}: {len(r.changes)} file(s) merged into the parent",
                      files=sorted(r.changes), unit_id=r.unit_id)
 
@@ -254,16 +339,17 @@ class Unfolding:
             problems = self.watch.problems()
             if not problems:
                 return
-            who = sorted({f"{self.ctx.unit_id}.{c}" for c in self.live} | set(self.watch.suspects()))
+            who = sorted({self.uid(c) for c in self.live} | set(self.watch.suspects()))
             self.escaped = (f"files changed that only the parent may change ({where}): {problems[0]}; "
                             f"running then: {', '.join(who) or 'nothing'}")
             self.ctx.log.ours("guard_blocked", f"escape ({where}): {problems[0]}"[:120], kind="escape",
                               reason=self.escaped, problems=problems, running=who)
-            self.ctx.cancel.set()
+            self.stop_all()
             raise UnitStop(UnitStatus.guard_blocked, self.escaped)
 
     # -- S3 commitments --------------------------------------------------------------------
     def _sample(self, cid: str, r=None) -> dict | None:
+        import time
         from kernel.child import progress
         c = self.live.get(cid)
         if r is not None:
@@ -280,7 +366,8 @@ class Unfolding:
         if self.last_sample.get(cid) == key:
             return None
         self.last_sample[cid] = key
-        data = {"unit_id": f"{self.ctx.unit_id}.{cid}", "done": done, "total": total, "progress": prog,
+        self.last_change[cid] = time.monotonic()
+        data = {"unit_id": self.uid(cid), "done": done, "total": total, "progress": prog,
                 "spent_usd": round(spent, 6), "carved_usd": carved, "spend": spend, "drift": round(spend - prog, 3),
                 "t_s": round(self.ctx.ledger.elapsed_s(), 1)}
         self.ctx.log.ours("commitment_sample", f"{data['unit_id']}: {done}/{total} done · {int(spend * 100)}% of "
@@ -288,36 +375,74 @@ class Unfolding:
         return data
 
     def _commitments(self) -> None:
+        """Drift (spending ahead of progress) or a stall (nothing moved for stall_s) triggers one
+        renegotiation per child."""
+        import time
+        from kernel.child import progress
         for cid in sorted(self.live):
             data = self._sample(cid)
-            if data is None or cid in self.renegotiated:
+            if cid in self.renegotiated:
                 continue
-            if data["spend"] >= self.cfg["renegotiate_spend"] and data["drift"] >= self.cfg["renegotiate_drift"]:
+            if data is not None and data["spend"] >= self.cfg["renegotiate_spend"] \
+                    and data["drift"] >= self.cfg["renegotiate_drift"]:
                 self.renegotiated.add(cid)  # at most once per child per run
-                self._renegotiate(cid, data)
+                self._renegotiate(cid, data, "drift")
+                continue
+            quiet = time.monotonic() - self.last_change.get(cid, time.monotonic())
+            c = self.live.get(cid)
+            if data is None and c is not None and quiet >= self.cfg["stall_s"]:
+                done, total = progress(c)
+                carved = c.ledger.budget_usd or 0
+                stall = {"unit_id": self.uid(cid), "done": done, "total": total,
+                         "progress": round(done / total, 3) if total else 0.0,
+                         "spent_usd": round(c.ledger.spent_usd, 6), "carved_usd": carved,
+                         "spend": round(c.ledger.spent_usd / carved, 3) if carved else 0.0, "drift": 0.0,
+                         "stalled_s": round(quiet, 1)}
+                self.renegotiated.add(cid)
+                self._renegotiate(cid, stall, "stall")
 
-    def _renegotiate(self, cid: str, data: dict) -> None:
+    def _renegotiate(self, cid: str, data: dict, trigger: str) -> None:
         ctx = self.ctx
         c = self.live.get(cid)
         if c is None:
             return
-        prompt = (f"Sub-unit {data['unit_id']} ({self.specs[cid].title}) has spent {int(data['spend'] * 100)}% of its "
-                  f"${data['carved_usd']} but finished {data['done']}/{data['total']} of its tasks. The parent has "
-                  f"${ctx.ledger.left_usd()} unreserved. Choose: extend (give it more money: say how much), trim "
-                  "(it must make do: its scope stays, no new money), or none.")
+        sp = self.specs[cid]
+        mine = [d.id for d in sp.charter.done_checks]
+        what = (f"has spent {int(data['spend'] * 100)}% of its ${data['carved_usd']} but finished "
+                f"{data['done']}/{data['total']} of its tasks" if trigger == "drift" else
+                f"has made no progress and spent nothing for {data.get('stalled_s')} s "
+                f"({data['done']}/{data['total']} tasks, ${data['spent_usd']} of ${data['carved_usd']})")
+        prompt = (f"Sub-unit {data['unit_id']} ({sp.title}) {what}. Its done checks: {', '.join(mine)}. The parent "
+                  f"has ${ctx.ledger.left_usd()} unreserved. Choose: extend (give it more money: say how much), "
+                  "trim (name done checks it no longer has to deliver; the parent takes them over), or none.")
         _call, res = ctx.call("renegotiate", "parent", prompt, schema=RENEGOTIATION_SCHEMA, workdir=ctx.sandbox.work)
         d = res.structured if isinstance(res.structured, dict) else {}
         action, want = d.get("action") or "none", float(d.get("usd") or 0.0)
-        moved, source = 0.0, None
+        moved, source, dropped = 0.0, None, []
         if action == "extend" and want > 0:
-            want = min(want, self.cfg["max_extend_frac"] * (self.specs[cid].usd or 0))
+            want = min(want, self.cfg["max_extend_frac"] * (sp.usd or 0))
             moved, source = self._move_budget(cid, want)
             if moved <= 0:
                 action = "none"
-        ctx.log.ours("renegotiation", f"{data['unit_id']}: {action}" + (f" +${moved} from {source}" if moved else "") +
-                     f" · {d.get('reason') or ''}"[:100], unit_id=data["unit_id"],
-                     action="move" if moved and source != "parent" else action, usd=moved or None,
-                     reason=d.get("reason"), source=source, trigger=data)
+        elif action == "trim":
+            dropped = [x for x in (d.get("drop_done_checks") or []) if x in mine]
+            if not dropped or len(dropped) >= len(mine):  # a child keeps at least one done check
+                action, dropped = "none", []
+            else:  # the child's live audit reads this charter: it stops checking them
+                sp.charter.done_checks = [x for x in sp.charter.done_checks if x.id not in dropped]
+                for x in dropped:
+                    self.trimmed[x] = cid
+                self.og.update(self.uid(cid), done_checks=[x.id for x in sp.charter.done_checks])
+                with c._lock:
+                    c.notes.append(f"The parent took over done check(s) {', '.join(dropped)}: you no longer "
+                                   "deliver them. Finish the rest.")
+        elif action == "extend":
+            action = "none"
+        ctx.log.ours("renegotiation", f"{data['unit_id']}: {action}" + (f" +${moved} from {source}" if moved else "")
+                     + (f" · dropped {', '.join(dropped)}" if dropped else "") + f" · {d.get('reason') or ''}"[:100],
+                     unit_id=data["unit_id"], action="move" if moved and source != "parent" else action,
+                     usd=moved or None, reason=d.get("reason"), source=source, trigger=trigger, sample=data,
+                     dropped=dropped)
 
     def _move_budget(self, cid: str, usd: float) -> tuple[float, str | None]:
         """From the parent's free money, else from the sibling with the most unspent. The parent's
@@ -339,45 +464,58 @@ class Unfolding:
                     led.grow(f"carve:{sid}#{self.specs[sid].attempt}", -usd)
                     led.grow(key, usd)
                     child.ledger.grow_budget(usd)
-                    return round(usd, 6), f"{self.ctx.unit_id}.{sid}"
+                    return round(usd, 6), self.uid(sid)
         return 0.0, None
 
     # -- step 7: integration ---------------------------------------------------------------
-    def _spot_checks(self) -> None:
-        """S3*: re-run a sample of each child's checks from scratch on the merged result."""
-        from kernel.audit import is_test_file
+    def _spot_checks(self, only: set[str] | None = None) -> None:
+        """S3*: re-run each done child's done checks from scratch on the merged result, with the
+        Stage 2 done-check runner (hollow tests caught), and compare with what the child reported."""
+        from kernel import audit
         from sandbox.manager import safe_pytest
         ctx = self.ctx
+        todo = [cid for cid in sorted(self.results) if self.results[cid].status.value == "done"
+                and (only is None or cid in only)]
+        if not todo:
+            return
         with self.merge_lock:
-            copy = ctx.sandbox.copy_work("spot")
-        for cid in sorted(self.results):
+            self.n += 1
+            n = self.n
+            copy = ctx.sandbox.copy_work(f"spot-{n}")
+        tests = safe_pytest(copy, ["."], ctx.sandbox.base / f"spot-{n}-scratch", name="spot")  # once, for all
+        for cid in todo:
             r = self.results[cid]
-            if r.status.value != "done":
-                continue
-            tests = sorted(p for p in r.changes if is_test_file(p) and p.endswith(".py") and r.changes[p] is not None)
-            if not tests:
-                res = {"passed": 0, "total": 0, "failed": 0, "errors": 0, "exit_code": None}
-            else:
-                res = safe_pytest(copy, tests, ctx.sandbox.base / f"spot-{cid}", name=f"spot_{cid}")
-            ok = bool(tests) and res["exit_code"] is not None and res["passed"] > 0 and not res["failed"] \
-                and not res["errors"]
-            uid = f"{ctx.unit_id}.{cid}"
-            detail = (f"{res['passed']}/{res['total']} of its tests pass from scratch" if tests
-                      else "it reported done but merged no tests of its own")
+            sp = self.specs[cid]
+            changed = sorted(self.merged.get(cid) or [])
+            dc = audit.done_check_status(tests, copy, ctx.sandbox.base / f"spot-{n}-{cid}", sp.charter, changed)
+            claimed = next((c for c in (r.report.get("checks") or []) if c.get("name") == "done_checks"), None)
+            claimed_ok = bool(claimed and claimed.get("passed"))
+            ok = dc["passed"] and claimed_ok
+            uid = self.uid(cid)
+            ids = [d.id for d in sp.charter.done_checks]
+            detail = f"its done checks {', '.join(ids)} pass on the merged result" if dc["passed"] else dc["detail"]
+            if dc["passed"] and not claimed_ok:
+                detail = "the merged result passes, but its own report doesn't show its done checks passing"
             ctx.log.ours("spot_check", f"{uid}: {'pass' if ok else 'MISMATCH'} · {detail}"[:120], unit_id=uid,
-                         passed=ok, claimed="done", detail=detail, tests=tests, recheck=cid in self.recheck)
+                         passed=ok, claimed="done", detail=detail, done_checks=ids, missing=dc["missing"],
+                         failing=dc["failing"], hollow=dc["hollow"], skipped=dc["skipped"],
+                         recheck=cid in self.recheck, attempt=sp.attempt)
             if not ok:
                 ctx.log.ours("report_mismatch", f"{uid} reported done; spot check: {detail}"[:120], kind="spot_check",
                              claimed="done", actual=detail, unit_id=uid)
                 self.og.update(uid, trust="low")
 
     def fix_targets(self, checks: list[dict], findings: list[dict]) -> dict[str, list[str]]:
-        """Which child owns each failure: the file it names, else the done check's child, else the
-        child with the most done checks (cross-cutting work goes to the biggest part)."""
+        """Who fixes each failure: the child owning the file it names, else the child owning the
+        done check; a done check the parent took over, or a file no child owns, goes to the parent
+        (an execute worker with Edit rules for exactly those paths: self.parent_paths)."""
+        import re
+        from kernel.child import REGISTRY_FILE
+        from kernel.plan import covers
         specs = self.specs
         dc_owner = {d.id: cid for cid, sp in specs.items() for d in sp.charter.done_checks}
-        fallback = max(specs, key=lambda c: len(specs[c].charter.done_checks))
         out: dict[str, list[str]] = {}
+        self.parent_paths = set()
 
         def owners_in(text: str) -> list[str]:
             hits = []
@@ -389,23 +527,91 @@ class Unfolding:
                         hits.append(cid)
                         break
             return hits
+
+        def unowned_in(text: str) -> list[str]:
+            found = {m.lstrip("./") for m in re.findall(r"[\w./-]+\.[A-Za-z]{1,5}\b", text)}
+            return sorted(p for p in found if p and p != REGISTRY_FILE
+                          and ("/" in p or (self.ctx.sandbox.work / p).exists())
+                          and not any(covers(o, p) for sp in specs.values() for o in sp.owns))
+
+        def route(text: str, dcid: str | None, line: str) -> None:
+            if dcid in self.trimmed:
+                out.setdefault(PARENT, []).append(line)
+                self.parent_paths |= set(specs[self.trimmed[dcid]].owns)
+                return
+            owners = owners_in(text)
+            if owners:
+                for cid in owners:
+                    out.setdefault(cid, []).append(line)
+                return
+            if dcid in dc_owner:
+                out.setdefault(dc_owner[dcid], []).append(line)
+                return
+            paths = unowned_in(text)
+            if paths:
+                out.setdefault(PARENT, []).append(line)
+                self.parent_paths |= set(paths)
+                return
+            biggest = max(specs, key=lambda c: len(specs[c].charter.done_checks))  # nothing else to go on
+            out.setdefault(biggest, []).append(line)
         for c in checks:
             if c["passed"]:
                 continue
-            text = f"{c.get('detail', '')}\n{c.get('output_tail', '')}"
             if c["name"] == "done_checks":
                 for kind in ("missing", "failing", "skipped", "hollow"):
-                    for dc in c.get(kind) or []:
-                        out.setdefault(dc_owner.get(dc, fallback), []).append(f"done check {dc}: {kind}")
+                    for dcid in c.get(kind) or []:
+                        route("", dcid, f"done check {dcid}: {kind}")
                 continue
-            for cid in owners_in(text) or [fallback]:
-                out.setdefault(cid, []).append(f"{c['name']}: {c['detail']}")
+            route(f"{c.get('detail', '')}\n{c.get('output_tail', '')}", None, f"{c['name']}: {c['detail']}")
         for f in findings:
             if f.get("severity") == "high":
-                text = f"{f.get('what', '')} {f.get('evidence', '')}"
-                for cid in owners_in(text) or [dc_owner.get(f.get("done_check"), fallback)]:
-                    out.setdefault(cid, []).append(f"review: {f.get('what', '')} ({f.get('evidence', '')})")
+                route(f"{f.get('what', '')} {f.get('evidence', '')}", f.get("done_check") or None,
+                      f"review: {f.get('what', '')} ({f.get('evidence', '')})")
         return out
+
+    def _parent_fix(self, problems: list[str], paths: list[str], seed: dict | None = None, why: str = "") -> bool:
+        """The parent's own execute worker, for work no child owns (or a failed child's, absorbed):
+        it works in a copy with Edit rules for exactly `paths`; the kernel copies back only those."""
+        from kernel import config, s2
+        from kernel.guard import ownership_violations
+        from kernel.plan import covers
+        from kernel.unit_runner import WORKER_SCHEMA
+        from sandbox.manager import snapshot_files
+        ctx = self.ctx
+        if not paths:
+            return False
+
+        def mine(p: str) -> bool:
+            return any(covers(o, p) for o in paths)
+        with self.merge_lock:
+            self._verify(f"before the parent's fix ({why})")
+            self.n += 1
+            ws = ctx.sandbox.copy_work(f"parent-fix-{self.n}")
+            before = snapshot_files(ctx.sandbox.work)
+        if seed:
+            s2.apply(ws, {p: b for p, b in seed.items() if mine(p)})
+        start = snapshot_files(ws)
+        base = [t for t in (config.role_config("worker").tools or []) if t not in ("Edit", "Write")]
+        prompt = ("You are the parent unit, fixing work no sub-unit owns. Problems:\n" +
+                  "\n".join(f"- {p}" for p in problems) + f"\n\nYou may change only: {', '.join(sorted(paths))}.\n\n"
+                  f"The whole goal, for context:\n{self.charter.goal}\n\nFix them and run the tests.")
+        _call, res = ctx.call("work", "worker", prompt, schema=WORKER_SCHEMA, workdir=ws,
+                              tools=base + s2.edit_rules(sorted(paths)))
+        after = snapshot_files(ws)
+        viol = ownership_violations(start, after, sorted(paths))
+        changes = {p: after.get(p) for p in set(after) | set(before) if mine(p) and after.get(p) != before.get(p)}
+        if viol:
+            ctx.log.ours("guard_blocked", f"slice (parent fix): {viol[0]}"[:120], kind="slice",
+                         reason="the parent's fix worker changed files outside its paths", problems=viol)
+            changes = {}
+        with self.merge_lock:
+            self._verify(f"after the parent's fix ({why})")
+            s2.apply(ctx.sandbox.work, changes)
+            self.watch.merged(changes)
+        ctx.log.ours("parent_fix", f"parent fix ({why}): {len(changes)} file(s) in {', '.join(sorted(paths))}"[:120],
+                     problems=problems, paths=sorted(paths), files=sorted(changes), reason=why,
+                     status=res.structured.get("status") if isinstance(res.structured, dict) else None)
+        return bool(changes)
 
     def run(self) -> tuple[bool, list[dict], list[dict], int]:
         import threading
@@ -423,16 +629,15 @@ class Unfolding:
                                  skip=("children/",))
         ctx.escalate = self.propose
         ctx.slots = threading.Semaphore(int(self.cfg["max_workers_total"]))
-        self._carve_shares(specs)
         lim = ctx.task.limits
         passed, checks, findings, rounds = False, [], [], 0
         with ThreadPoolExecutor(max_workers=max(1, len(specs))) as pool:
             try:
+                self._carve_shares(specs)
                 failed = self._run_children(specs, pool)
                 if failed:
-                    ctx.cancel.set()
-                    raise UnitStop(UnitStatus.failed, f"child unit(s) {', '.join(failed)} failed after "
-                                                      f"{self.cfg['child_retries']} retry: "
+                    self.stop_all()
+                    raise UnitStop(UnitStatus.failed, f"child unit(s) {', '.join(failed)} failed: "
                                                       f"{self.results[failed[0]].detail or ''}"[:300])
                 self._spot_checks()
                 for round_ in range(lim.integration_rounds + 1):
@@ -443,20 +648,29 @@ class Unfolding:
                     if passed or round_ == lim.integration_rounds:
                         break
                     targets = self.fix_targets(checks, findings)
-                    ctx.log.ours("integration_round", f"round {round_ + 1}: fix runs for "
+                    ctx.log.ours("integration_round", f"round {round_ + 1}: fixes for "
                                                       f"{', '.join(targets)}"[:120], round=round_ + 1,
-                                 fix_units=[{"unit_id": f"{ctx.unit_id}.{c}", "problems": p} for c, p in targets.items()])
+                                 fix_units=[{"unit_id": ctx.unit_id if c == PARENT else self.uid(c), "problems": p,
+                                             **({"paths": sorted(self.parent_paths)} if c == PARENT else {})}
+                                            for c, p in targets.items()])
+                    if PARENT in targets:
+                        self._parent_fix(targets.pop(PARENT), sorted(self.parent_paths), why=f"round {round_ + 1}")
+                    self.cfg["child_retries"] = 0  # a fix run that fails isn't retried or absorbed:
+                    self.cfg["absorb_max_checks"] = 0  # the next audit decides
                     fixes = [self._respec(self.specs[c], "The parent's whole-result audit failed on your part:\n" +
                                           "\n".join(f"- {x}" for x in p) + "\nFix it in your own paths and run "
-                                          "the tests.", mode="execute") for c, p in targets.items()]
-                    for sp in fixes:
-                        sp.usd = round((ctx.ledger.left_usd() or 0) * (1 - self.cfg["parent_reserve"]) / len(fixes), 4) \
-                            if ctx.ledger.left_usd() is not None else None
+                                          "the tests.", mode="execute", cap=self.specs[c].share_usd)
+                             for c, p in targets.items()]
+                    for sp in fixes:  # the free money split between them, none above its first share
+                        if ctx.ledger.left_usd() is not None:
+                            sp.usd = round(ctx.ledger.left_usd() * (1 - self.cfg["parent_reserve"]) / len(fixes), 4)
+                            sp.usd = min(sp.usd, sp.share_usd) if sp.share_usd is not None else sp.usd
                         sp.charter.budget.usd = sp.usd
-                    self.cfg["child_retries"] = 0  # a fix run that fails isn't retried: the next audit decides
-                    self._run_children(fixes, pool)
+                    if fixes:
+                        self._run_children(fixes, pool)
+                        self._spot_checks(only={sp.cid for sp in fixes})  # fix runs are spot-checked too
             except BaseException as e:
-                ctx.cancel.set()  # stopping the parent stops its children
+                self.stop_all()  # stopping the parent stops its children, processes included
                 st = getattr(e, "status", None)
                 self.og.update(ctx.unit_id, status=st.value if st is not None else "failed")
                 raise
@@ -474,5 +688,6 @@ class Unfolding:
                              if u["parent"] == self.ctx.unit_id],
                 "registry": {"version": self.registry.version if self.registry else 0,
                              "interfaces": self.registry.as_list() if self.registry else []},
-                "renegotiated": sorted(self.renegotiated),
+                "renegotiated": sorted(self.renegotiated), "absorbed": sorted(self.absorbed),
+                "trimmed": dict(self.trimmed),
                 "load": loadmeter.org_load(events, self.ctx.unit_id, self.decision.inputs)}

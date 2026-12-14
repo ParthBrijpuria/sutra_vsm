@@ -134,7 +134,7 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
         problems = ground(ch, c, parent, ag, owns)
         if problems:
             raise ValueError(f"{cid}'s charter doesn't trace to the parent: {problems[0]}")
-        specs.append(ChildSpec(cid, ch, owns, c.get("budget_usd"), None, title=c["title"]))
+        specs.append(ChildSpec(cid, ch, owns, c.get("budget_usd"), None, title=c["title"], sources=sources))
     return specs
 
 

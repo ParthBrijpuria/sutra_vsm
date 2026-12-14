@@ -13,8 +13,13 @@ from tests.stage3_fakes import DUO_FILES, duo_charter, duo_handlers, duo_worker,
 
 
 def _run(ctx, charter=None):
+    """Every unfold run here ends with the budget conserved: nothing held, never past the budget."""
     ctx.options["mode"] = "unfold"
-    return after_charter(ctx, charter or duo_charter())
+    try:
+        return after_charter(ctx, charter or duo_charter())
+    finally:
+        assert not ctx.ledger.reserved, ctx.ledger.reserved
+        assert ctx.ledger.spent_usd <= ctx.ledger.budget_usd + 1e-9
 
 
 def test_an_unfolded_run_builds_both_parts_in_children_and_integrates(root):
@@ -50,23 +55,58 @@ def test_an_unfolded_run_builds_both_parts_in_children_and_integrates(root):
     assert s["load"]["work_tokens"] > 0 and s["load"]["management_to_work"] is not None
 
 
-@pytest.mark.slow
-def test_a_child_that_fails_is_retried_once_then_the_parent_fails_within_the_bound(root):
-    bad = {**DUO_FILES, "words": {"words/__init__.py": "", "words/text.py": "def slug(s):\n    return s\n",
-                                  "tests/test_text.py": DUO_FILES["words"]["tests/test_text.py"]}}
-    import pytest
+BAD_WORDS = {**DUO_FILES, "words": {"words/__init__.py": "", "words/text.py": "def slug(s):\n    return s\n",
+                                     "tests/test_text.py": DUO_FILES["words"]["tests/test_text.py"]}}
 
+
+@pytest.mark.slow
+def test_a_failing_child_is_retried_once_narrowed_then_fails_within_the_bound(root, monkeypatch):
+    from kernel import org
     from kernel.unit_runner import UnitStop
-    ctx, eng = root(duo_handlers(worker_result=duo_worker(bad)), budget=3.0)
+    monkeypatch.setitem(org.COMMIT_DEFAULTS, "absorb_max_checks", 0)  # nothing small enough to absorb
+    ctx, eng = root(duo_handlers(worker_result=duo_worker(BAD_WORDS)), budget=3.0)
     with pytest.raises(UnitStop) as stop:
         _run(ctx)
     status, detail = stop.value.status, stop.value.reason
     ev = read_events(ctx.log.path)
-    reports = [e.data for e in ev if e.type == "child_report"]
-    words = [r for r in reports if r["unit_id"].endswith(".c2")]
+    words = [e.data for e in ev if e.type == "child_report" and e.data["unit_id"].endswith(".c2")]
     assert len(words) == 2 and all(r["status"] != "done" for r in words)  # first try + one retry, no more
+    assert [e.data["action"] for e in ev if e.type == "child_decision"] == ["retry", "fail"]
+    retry = [e.data for e in ev if e.type == "unit_created" and e.data["unit_id"].endswith(".c2")][1]
+    assert [d["id"] for d in retry["charter"]["done_checks"]] == ["dc2"] and "Finish only what failed: dc2" in \
+        retry["charter"]["goal"]
+    first = next(e.data["usd"] for e in ev if e.type == "budget_carved" and e.data["unit_id"].endswith(".c2"))
+    again = [e.data["usd"] for e in ev if e.type == "budget_carved" and e.data["unit_id"].endswith(".c2")][1]
+    assert again <= first  # a retry never gets more than its first share
     assert status == UnitStatus.failed and "c2" in detail
-    assert not ctx.ledger.reserved  # everything carved came back
+    _conserved(ctx, 3.0)
+
+
+@pytest.mark.slow
+def test_a_child_failing_twice_on_one_done_check_is_absorbed_by_the_parent(root):
+    from tests.delegate_fakes import write_files
+
+    def worker(spec, n, emit):
+        if "fixing work no sub-unit owns" in spec.prompt:  # the parent's own worker (absorb): it gets it right
+            from pathlib import Path
+            write_files(Path(spec.workdir), {"words/text.py": DUO_FILES["words"]["words/text.py"]})
+            return {"status": "done", "summary": "fixed slug", "claims": ["slug"]}
+        return duo_worker(BAD_WORDS)(spec, n, emit)
+    ctx, eng = root(duo_handlers(worker_result=worker), budget=4.0)
+    status, detail, *_ = _run(ctx)
+    assert status == UnitStatus.done, detail
+    ev = read_events(ctx.log.path)
+    assert [e.data["action"] for e in ev if e.type == "child_decision"] == ["retry", "absorb"]
+    fix = next(e.data for e in ev if e.type == "parent_fix")
+    assert "words/text.py" in fix["files"] and set(fix["paths"]) >= {"words/text.py"}
+    assert ctx.org.summary()["absorbed"] == ["c2"]
+    _conserved(ctx, 4.0)
+
+
+def _conserved(ctx, budget):
+    """Budget conservation: nothing held at the end, and the run never spent more than it had."""
+    assert not ctx.ledger.reserved
+    assert ctx.ledger.spent_usd <= budget + 1e-9
 
 
 @pytest.mark.slow
@@ -272,6 +312,7 @@ def test_fix_targets_route_by_file_then_done_check():
     from kernel.child import ChildSpec
     from kernel.org import Unfolding
     u = Unfolding.__new__(Unfolding)
+    u.trimmed = {}
     ch = duo_charter()
     c1 = ch.model_copy(update={"done_checks": [ch.done_checks[0]]})
     c2 = ch.model_copy(update={"done_checks": [ch.done_checks[1]]})

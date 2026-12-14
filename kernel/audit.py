@@ -88,6 +88,31 @@ def hollow_tests(copy_dir, scratch, changed: list[str], dc_ids: list[str]) -> li
     return hollow
 
 
+def done_check_status(tests: dict, copy_dir, scratch, charter: Charter, changed: list[str]) -> dict:
+    """The done_checks check from one pytest result: every done check needs a passing test_<id>
+    that depends on the deliverable (hollow tests caught). Stage 3's spot checks reuse it."""
+    missing, failing, skipped = [], [], []
+    for dc in charter.done_checks:
+        mine = [c for c in tests["cases"] if re.search(rf"(^|::|\.)test_{dc.id}(_|$|\[)", c["name"], re.I)]
+        if not mine:
+            missing.append(dc.id)
+        elif all(c["outcome"] == "skipped" for c in mine):
+            skipped.append(dc.id)
+        elif any(c["outcome"] != "passed" for c in mine):
+            failing.append(dc.id)
+    passing = [dc.id for dc in charter.done_checks if dc.id not in missing + failing + skipped]
+    hollow = hollow_tests(copy_dir, scratch, changed, passing) if passing else []
+    bad = missing or failing or skipped or hollow
+    return {"name": "done_checks", "passed": not bad,
+            "detail": "all done checks have passing tests that depend on the deliverable" if not bad else
+            ("; ".join(x for x in (f"no test for {', '.join(missing)}" if missing else "",
+                                  f"failing tests for {', '.join(failing)}" if failing else "",
+                                  f"only skipped tests for {', '.join(skipped)}" if skipped else "",
+                                  f"tests for {', '.join(hollow)} still pass with the deliverable emptied, "
+                                  f"so they don't test it" if hollow else "") if x)),
+            "missing": missing, "failing": failing, "skipped": skipped, "hollow": hollow}
+
+
 def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list[dict]:
     """Return [{name, passed, detail, ...}] for the four code checks."""
     out: list[dict] = []
@@ -104,26 +129,7 @@ def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list
                 "counts": {k: tests[k] for k in ("total", "passed", "failed", "errors", "skipped")},
                 "output_tail": tests["output_tail"][-1500:] if not ok else ""})
 
-    missing, failing, skipped = [], [], []
-    for dc in charter.done_checks:
-        mine = [c for c in tests["cases"] if re.search(rf"(^|::|\.)test_{dc.id}(_|$|\[)", c["name"], re.I)]
-        if not mine:
-            missing.append(dc.id)
-        elif all(c["outcome"] == "skipped" for c in mine):
-            skipped.append(dc.id)
-        elif any(c["outcome"] != "passed" for c in mine):
-            failing.append(dc.id)
-    passing = [dc.id for dc in charter.done_checks if dc.id not in missing + failing + skipped]
-    hollow = hollow_tests(copy_dir, scratch, changed, passing) if passing else []
-    bad = missing or failing or skipped or hollow
-    out.append({"name": "done_checks", "passed": not bad,
-                "detail": "all done checks have passing tests that depend on the deliverable" if not bad else
-                ("; ".join(x for x in (f"no test for {', '.join(missing)}" if missing else "",
-                                      f"failing tests for {', '.join(failing)}" if failing else "",
-                                      f"only skipped tests for {', '.join(skipped)}" if skipped else "",
-                                      f"tests for {', '.join(hollow)} still pass with the deliverable emptied, "
-                                      f"so they don't test it" if hollow else "") if x)),
-                "missing": missing, "failing": failing, "skipped": skipped, "hollow": hollow})
+    out.append(done_check_status(tests, copy_dir, scratch, charter, changed))
 
     mods = sorted({m for p in changed if (m := _module_name(p))})
     errors = {m: e for m, e in import_check(copy_dir, mods).items() if e}

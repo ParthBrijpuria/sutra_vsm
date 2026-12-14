@@ -192,6 +192,7 @@ class LocalExecutor:
     def __init__(self, limits: Limits | None = None):
         self.limits = limits or Limits()
         self._jobs: list = []
+        self._procs: list = []  # Stage 3: so a cancelled unit's running processes can be killed
         self._jobs_lock = threading.Lock()  # Stage 2: several workers start processes at once
 
     def start(self, argv: list[str], env: dict[str, str], cwd: str, stdin_text: str | None = None) -> LocalProc:
@@ -215,7 +216,22 @@ class LocalExecutor:
             job = None
             popen = subprocess.Popen(argv, cwd=cwd, env=full_env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
-        return LocalProc(popen, job, stdin_text)
+        proc = LocalProc(popen, job, stdin_text)
+        with self._jobs_lock:
+            self._procs = [p for p in self._procs if p.popen.poll() is None] + [proc]
+        return proc
+
+    def kill_all(self) -> int:
+        """Stage 3: hard-kill every process this executor started that is still running (a
+        cancelled child's in-flight agent call and whatever it spawned). Returns how many."""
+        with self._jobs_lock:
+            procs = [p for p in self._procs if p.popen.poll() is None]
+        for p in procs:
+            try:
+                p.signal(_signal.SIGKILL if hasattr(_signal, "SIGKILL") else 9)
+            except (OSError, ProcessLookupError):
+                pass
+        return len(procs)
 
     def close(self) -> None:
         with self._jobs_lock:

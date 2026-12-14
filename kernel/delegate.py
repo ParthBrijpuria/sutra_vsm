@@ -191,6 +191,9 @@ class Delegation:
         self.fixing = False  # inside an integration round: a failed fix task doesn't replan (S6)
         self.stop: Exception | None = None
         self.escaped: str | None = None
+        if getattr(ctx, "box_watch", None) is not None:  # a child: its box is clean, then this watch takes over
+            ctx.check_box("before delegating")
+            ctx.box_watch = None
         self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
                                  {"taskgraph.json": lambda f: self.tg.matches_file(f),
                                   s2.INTERFACES_FILE: lambda f: self.ifaces.matches_file(f)})

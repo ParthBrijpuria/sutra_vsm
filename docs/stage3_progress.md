@@ -94,8 +94,47 @@ Rules (same as Stage 2):
     - Per-attempt overspend isn't visible in the child totals; the UI reads `budget_returned` for it.
     - Retry attempts reuse audit round numbers (they are per attempt).
 
+- **Step 9, first live pass (before the audit fixes; it doesn't count as evidence):**
+  - demo-02 (auto): execute, no split, no activity-model call. Hidden tests 8/8, $0.27. Run 02558906.
+  - demo-06 (`--mode unfold`): the evaluator rejected every unfold candidate and ran delegate, which failed its integration audit after 2 rounds ($1.36, run 0216b9f7).
+    - Why it couldn't split: the 2-child grouping made a child of the tests-only activity, which fails S1 "decisions of its own". A README shared by the ledger and web activities merged the rest into one group.
+    - The modeller also read demo-06's change request (multi-currency) into the activities.
+
+- **Audit fixes (independent static review of steps 0–8, up to 7960277).** Developed in a worktree while the live run finished.
+  - **B1, sibling sandbox writes:**
+    - A child's lone worker now runs in a workspace copy (`ws`). The kernel copies the worker's own changes back into the child's work folder, which an EscapeWatch (`ctx.box_watch`) holds to a manifest.
+    - The box is checked before and after each work call, before each copy-back and at the end. Any other write (a sibling's code included) is `guard_blocked` kind=escape and is never merged or retried.
+    - A delegating child checks its box, then hands over to its Delegation's own watch.
+    - Test: the c1 worker writes into c2's real box path while c2's call runs → caught, nothing of c2 merged, decision `fail`.
+    - Remaining reach: a write into a sibling's *workspace* copy during that sibling's own call can't be told apart from the sibling's work. That is the same reach as Stage 2's task workspaces; the OS sandbox is the real fix.
+  - **B2, hard limits are kernel checks:** `child.limit_problems` runs in `run_child` before any carve. Each breach is `guard_blocked` kind=limits:
+    - done checks not a proper, non-empty part of the parent's;
+    - a source trace not grounded in the parent's goal, or the traces together covering more than 90% of the goal's words (a one-character change no longer passes);
+    - usd below `min_child_usd`;
+    - `max_children` already running;
+    - a slice that includes the registry.
+    - Unfold also re-checks the minimum after the contract calls, before any carve.
+    - One test each, plus a valid child passing.
+  - **S1, spot checks:** they rerun each done child's charter done checks on the merged result with the Stage 2 runner (`audit.done_check_status`, hollow detection), with one pytest run for all children. They compare with the child's own report: if the merged result fails, or the report doesn't show its done checks passing, that is `report_mismatch` and low trust. They repeat for fix runs after each round. Test: a hollow test on the merged result is caught.
+  - **S2, registry push:** an accepted change writes the new registry into each running affected sibling's box. The kernel write is recorded in its watches and start files, and a note is queued for its next call. Notified siblings are marked for re-check (their spot check). Test with a live sibling.
+  - **S3, cross-cutting fixes:** a failure naming files no child owns goes to the parent's own execute worker, with Edit rules for exactly those paths. It works in a copy; the kernel copies back only those paths, under the parent's watch (`parent_fix`). Only a failure with nothing to go on still goes to the biggest child.
+  - **S4, overshoot:** `budget_returned` now carries `over_usd`, and `returned` is never negative. An overshoot logs `over_carve` and is charged to the parent's reserve. If that leaves the parent below zero, `stop_all` cancels every unit and kills their running processes. Tests: a moderate overshoot is paid from the reserve with spent ≤ budget; a large one stops everything and no call starts afterwards. Every unfold test now asserts nothing is held and spent ≤ budget.
+  - **S5, failure rule (code):**
+    - Usage, auth, cancel and guard stops fail at once.
+    - The first failure is retried, narrowed to the failing done checks. The retry starts from the failed attempt's owned files, and its carve is capped at the first share.
+    - A second failure is absorbed by the parent's own worker when it is ≤ `absorb_max_checks` (1) done checks and money is left; otherwise it fails.
+    - Each choice is logged as `child_decision`. Tests for retry→fail and retry→absorb.
+  - **S6, renegotiation:** a stall (nothing moved for `stall_s`, default 600 s) triggers it too. `trim` drops the named done checks from the running child's charter, which its live audit reads. It notes the child and logs the drop, and the parent owns those checks at integration (fixes route to the parent worker). Test.
+  - **Minor:**
+    - registry paths are refused in slices (B2);
+    - `stop_all` kills live children's processes (`LocalExecutor.kill_all`, tested with a real sleeping process);
+    - execute-mode children can propose interface changes (worker status `need_change` with a proposal; once per unit; tested).
+  - **Also, from the live run:** a tests-only activity now joins the group of what it tests, instead of becoming a child (test added).
+  - Tests: `tests/test_unfold_audit.py` (17) and the updated `test_unfold.py` and `test_child.py`.
+  - Suite: the default run (fast subset) passes 242 in ~36 s. The full run (`-m "slow or not slow"`) passes 289 in ~135 s; the stronger checks spawn more pytest processes. More xdist workers made it slower (150 s), so the 90 s target holds only for the default run.
+
 ## Next
-- Step 9: live demos (demo-02 auto, demo-06 unfold), then the report.
+- Step 9 again: re-run demo-02 (auto) and the larger demo (demo-05 with `--mode unfold`) once, then the report.
 
 ## Open issues
 - Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.

@@ -31,17 +31,21 @@ from kernel.tasks import GOAL_TASK_ID, Task, goal_task, load_task, load_task_dir
 from kernel.unit import Call, UnitStatus
 from log import store
 from log.events import Event, EventLog
-from sandbox.manager import Limits, LocalSandbox
+from sandbox.manager import Limits, LocalSandbox, snapshot_files
 
 WORKER_SCHEMA = {
     "title": "worker_result",
     "type": "object",
     "properties": {
-        "status": {"type": "string", "enum": ["done", "failed", "need_help"]},
+        "status": {"type": "string", "enum": ["done", "failed", "need_help", "need_change"]},
         "summary": {"type": "string", "description": "2-3 lines: what you did and how you checked it"},
         "claims": {"type": "array", "items": {"type": "string"}, "description": "things you claim to have done"},
         "question": {"type": "string", "description": "only with status need_help: the one decision you need "
                                                       "from the user, as a clear question"},
+        "proposal": {"type": "object", "description": "only with status need_change (a sub-unit): the shared "
+                                                      "interface you need changed",
+                     "properties": {"interface": {"type": "string"}, "change": {"type": "string"},
+                                    "why": {"type": "string"}}},
     },
     "required": ["status", "summary", "claims"],
 }
@@ -102,9 +106,48 @@ class Ctx:
     cancel: threading.Event = field(default_factory=threading.Event)
     escalate: Callable | None = None  # a child's interface proposal goes up to the parent
     org: object = None  # Stage 3: the Unfolding of an unfold-mode run
+    # Stage 3 (audit B1): a child's lone worker runs in `ws`, a copy; the kernel copies its changes
+    # back into the child's work folder, which an EscapeWatch (`box_watch`) holds to a manifest.
+    # Any other write into the work folder (a sibling's code, say) is caught at the next check.
+    box_watch: object = None
+    ws: Path | None = None
+    notes: list = field(default_factory=list)  # the parent's notes for the next work/task call (S2)
 
     gate: UsageGate = field(default_factory=UsageGate)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    # -- Stage 3: a child's boxed work folder ----------------------------------------------
+    def check_box(self, where: str) -> None:
+        """The child's work folder must match the kernel's manifest (B1)."""
+        problems = self.box_watch.problems() if self.box_watch is not None else []
+        if problems:
+            self.log.ours("guard_blocked", f"escape ({self.unit_id}, {where}): {problems[0]}"[:120], kind="escape",
+                          reason=f"{self.unit_id}'s work folder changed outside the kernel's copy-back ({where})",
+                          problems=problems)
+            raise UnitStop(UnitStatus.guard_blocked, f"its work folder changed outside the kernel ({where}): "
+                                                     f"{problems[0]}"[:300])
+
+    def _ws_sync(self) -> Path:
+        """Make the worker's copy equal to the work folder (keeps its path: resumed sessions)."""
+        from kernel.s2 import apply
+        work_now = snapshot_files(self.sandbox.work)
+        ws_now = snapshot_files(self.ws) if self.ws.exists() else {}
+        self.ws.mkdir(parents=True, exist_ok=True)
+        apply(self.ws, {p: work_now.get(p) for p in set(work_now) | set(ws_now) if work_now.get(p) != ws_now.get(p)})
+        return self.ws
+
+    def _ws_copy_back(self, before: dict, after: dict) -> None:
+        from kernel.s2 import apply
+        from sandbox.manager import CONFIG_NAMES
+        from pathlib import PurePosixPath
+        changes = {p: after.get(p) for p in set(before) | set(after) if before.get(p) != after.get(p)
+                   and not any(part in CONFIG_NAMES for part in PurePosixPath(p).parts)}
+        if not changes:
+            return
+        with self.box_watch.lock:
+            self.check_box("before the copy-back")
+            apply(self.sandbox.work, changes)
+            self.box_watch.merged(changes)
 
     def _engine(self, name: str):
         with self._lock:
@@ -123,6 +166,15 @@ class Ctx:
         replaces the role's allow-list (a task worker's per-file Edit rules); `capture` receives
         the call's own events."""
         tag = {"_task_id": task_id, "_worker": worker}
+        if self.notes and purpose in ("work", "task"):
+            with self._lock:
+                pending, self.notes = self.notes, []
+            prompt += "\n\nNOTE FROM THE PARENT UNIT (sent while you worked):\n" + "\n".join(f"- {n}" for n in pending)
+        boxed = self.box_watch is not None and purpose == "work"
+        if boxed:
+            self.check_box(f"before the {purpose} call")
+            workdir = self._ws_sync()
+            ws_before = snapshot_files(workdir)
         if self.cancel.is_set():
             raise UnitStop(UnitStatus.cancelled, "cancelled: the parent unit stopped")
         if not self.gate.is_open():
@@ -180,6 +232,8 @@ class Ctx:
             self.ledger.release(call.call_id)
             self.guard.after_call([], workdir, call.call_id)
             raise
+        if boxed:  # copy the worker's changes back (from what IT changed, so the parent's pushes survive)
+            self._ws_copy_back(ws_before, snapshot_files(workdir))
         call.status, call.session_id, call.model = result.status.value, result.session_id, result.model or rc.model
         call.cost_usd, call.tokens, call.turns, call.duration_s = (result.cost_usd, result.tokens, result.turns,
                                                                    result.duration_s)
@@ -196,6 +250,10 @@ class Ctx:
         if capture is not None:
             capture.extend(clog.events)
 
+        if self.cancel.is_set():  # the parent stopped while this call ran (its processes were killed)
+            raise UnitStop(UnitStatus.cancelled, "cancelled: the parent unit stopped")
+        if boxed:
+            self.check_box(f"after the {purpose} call")
         problems = self.guard.after_call(clog.events, workdir, call.call_id)
         if problems:
             who = f" ({' · '.join(x for x in (worker, task_id) if x)})" if worker or task_id else ""
@@ -303,6 +361,15 @@ def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call
                  else f"no structured result ({res.status.value})",
                  round=round_, call_id=call.call_id, **(worker or {"status": None, "summary": res.result_text,
                                                                   "claims": []}))
+    if (worker or {}).get("status") == "need_change" and ctx.escalate is not None and not ctx.options.get("_proposed"):
+        # Stage 3: an execute-mode child asks its parent to change a shared interface (once per unit)
+        ctx.options["_proposed"] = True
+        ok, reason, now = ctx.escalate(ctx.unit_id, None, worker.get("proposal") or {})
+        msg = (f"The parent unit ACCEPTED the interface change: {now.get('signature')} | {now.get('notes', '')}. "
+               "The registry copy is updated. Finish your part with it." if ok else
+               f"The parent unit REJECTED the interface change: {reason}. Keep the registry's interface and "
+               "finish your part with it.")
+        call, worker = _work(ctx, msg, round_, call)
     return call, worker
 
 

@@ -43,6 +43,9 @@ class ChildSpec:
     mode: str = "auto"  # execute | delegate | auto (Stage 2 rule); "unfold" is refused
     note: str | None = None  # a retry's or a fix round's instructions from the parent
     attempt: int = 1
+    sources: list[str] = field(default_factory=list)  # its activities' quotes of the parent's goal
+    seed: dict = field(default_factory=dict)  # a narrowed retry starts from the failed attempt's owned files
+    share_usd: float | None = None  # its first carve: a retry never gets more (audit S5)
 
 
 @dataclass
@@ -56,6 +59,9 @@ class ChildResult:
     start: dict = field(default_factory=dict)  # the parent's files the child started from (owned ones)
     spent_usd: float = 0.0
     progress: tuple[int, int] = (0, 1)
+    partial: dict = field(default_factory=dict)  # its owned changes even when it failed (a retry's seed)
+    checks: list = field(default_factory=list)  # its last audit's code checks (which done checks failed)
+    over_usd: float = 0.0  # what it spent past its carve (an engine overshoot), charged to the parent
 
 
 def unit_id_of(parent: "Ctx", cid: str) -> str:
@@ -72,14 +78,90 @@ def carve(parent: "Ctx", spec: ChildSpec) -> tuple[dict | None, str | None]:
     return held, None
 
 
+def _words(text: str) -> list[str]:
+    import re
+    return re.findall(r"[a-z0-9_]+", text.lower())
+
+
+def parent_charter(parent: "Ctx") -> charter_mod.Charter | None:
+    org = getattr(parent, "org", None)
+    if org is not None and getattr(org, "charter", None) is not None:
+        return org.charter
+    f = parent.run_dir / "charter.json"
+    return charter_mod.Charter.model_validate_json(f.read_text(encoding="utf-8")) if f.is_file() else None
+
+
+def limit_problems(parent: "Ctx", spec: ChildSpec, live: dict | None) -> list[str]:
+    """The kernel's own check of the unfold hard limits, before any money moves (audit B2).
+    The evaluator scores candidates with the same limits; this makes them limits."""
+    from kernel import mode as mode_mod
+    cfg = {"min_child_usd": 0.5, "max_children": 4, "max_source_cover": 0.9, **mode_mod.unfold_config()}
+    pc = parent_charter(parent)
+    if pc is None:
+        return ["no parent charter to check the child against"]
+    out = []
+    mine = {d.id for d in spec.charter.done_checks}
+    theirs = {d.id for d in pc.done_checks}
+    if not mine or not mine < theirs:  # a proper, non-empty part of the parent's done checks
+        out.append(f"done checks {sorted(mine) or 'none'} aren't a proper part of the parent's {sorted(theirs)}")
+    if not spec.sources:
+        out.append("no source traces")
+    else:
+        bad = [s for s in spec.sources if not charter_mod.is_grounded(s, [pc.goal])]
+        if bad:
+            out.append(f"source trace isn't in the parent's goal: {bad[0][:80]!r}")
+        goal = set(_words(pc.goal))
+        cover = len(goal & {w for s in spec.sources for w in _words(s)}) / max(1, len(goal))
+        if cover > cfg["max_source_cover"]:
+            out.append(f"its source traces cover {cover:.0%} of the parent's goal (max {cfg['max_source_cover']:.0%})"
+                       ": not strictly smaller")
+    if spec.usd is not None and spec.usd < cfg["min_child_usd"] - 1e-9:
+        out.append(f"budget ${spec.usd} is below the minimum per child ${cfg['min_child_usd']}")
+    others = sorted(c for c in (live or {}) if c != spec.cid)
+    if len(others) >= cfg["max_children"]:
+        out.append(f"{len(others)} children already running (max {cfg['max_children']})")
+    if any(covers(o, REGISTRY_FILE) for o in spec.owns):
+        out.append(f"its paths include the registry {REGISTRY_FILE}")
+    return out
+
+
+def push_registry(child: "Ctx", data: bytes, note: str) -> None:
+    """A new registry version reaches a running child: its copy, its watches and its next call (S2)."""
+    box = child.sandbox
+    watches = [w for w in (child.box_watch, getattr(child.delegation, "watch", None)) if w is not None]
+    locks = [w.lock for w in watches]
+    for lk in locks:
+        lk.acquire()
+    try:
+        f = box.work / REGISTRY_FILE
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+        box.start_files[REGISTRY_FILE] = data  # the slice check compares against this
+        for w in watches:
+            w.merged({REGISTRY_FILE: data})
+    finally:
+        for lk in reversed(locks):
+            lk.release()
+    with child._lock:
+        child.notes.append(note)
+
+
 def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, live: dict | None = None) -> ChildResult:
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
+    from kernel.guard import EscapeWatch
     from kernel.unit_runner import MAX_DEPTH, Ctx, NeedsHuman, UnitStop, after_charter
     uid = unit_id_of(parent, spec.cid)
     if parent.depth >= MAX_DEPTH:  # the kernel's depth limit, whatever the caller asks
         parent.log.ours("guard_blocked", f"depth: {parent.unit_id} may not create children", kind="depth",
                         reason=f"a unit at depth {parent.depth} can't create children (limit {MAX_DEPTH})")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {parent.unit_id} may not create children")
+    limits = limit_problems(parent, spec, live)
+    if limits:
+        parent.log.ours("guard_blocked", f"limits ({uid}): {limits[0]}"[:120], kind="limits", unit_id=uid,
+                        reason=f"{uid} breaks the unfold limits", problems=limits)
+        why = "; ".join(limits)[:300]
+        rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": limits}
+        return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"limits: {why}", rep)
     held, why = carve(parent, spec)
     if held is None:
         rep = {"unit_id": uid, "status": UnitStatus.over_budget.value, "open_issues": [why]}
@@ -111,6 +193,11 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
             (box.work / REGISTRY_FILE).write_bytes(registry)
             box.start_files = snapshot_files(box.work)
         start_owned = {p: b for p, b in box.start_files.items() if _owned(spec.owns, p)}
+        if spec.seed:  # a narrowed retry: the failed attempt's owned files (they count as its changes)
+            from kernel.s2 import apply
+            apply(box.work, {p: b for p, b in spec.seed.items() if _owned(spec.owns, p)})
+        ctx.box_watch = EscapeWatch(box.work, run_dir, parent.log.path.parent, parent.run_id, skip=("",))
+        ctx.ws = box.base / "ws"
         parent.log.ours("unit_created", f"{uid} · {spec.title} · owns {', '.join(spec.owns)}"[:120], unit_id=uid,
                         parent_unit_id=parent.unit_id, depth=ctx.depth, title=spec.title, owns=spec.owns,
                         charter=spec.charter.model_dump(), budget={"usd": held["usd"], "turns": held["turns"]},
@@ -129,17 +216,30 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     except Exception as e:  # noqa: BLE001  our bug: reported, never blamed on the child
         status, detail = UnitStatus.infra_error, f"kernel error in child: {e!r}"
         log.ours("infra_error", detail[:120], detail=detail)
+    partial: dict = {}
     try:
         now = snapshot_files(box.work) if box.work.exists() else {}
         start = box.start_files
+        escaped = None
+        if now and ctx.box_watch is not None and status != UnitStatus.guard_blocked:
+            try:  # after `now`: a write that lands in between is caught too (a false alarm at worst)
+                ctx.check_box("at the end")
+            except UnitStop as stop:
+                escaped = stop.reason
         viol = ownership_violations(start, now, spec.owns) if now else []
-        if viol:
+        if escaped:
+            status, detail = UnitStatus.guard_blocked, escaped
+        elif viol:
             log.ours("guard_blocked", f"slice ({uid}): {viol[0]}"[:120], kind="slice",
                      reason=f"{uid} changed files outside its slice", problems=viol)
             status, detail = UnitStatus.guard_blocked, f"changed files outside its slice: {', '.join(viol)[:200]}"
-        elif status == UnitStatus.done:
+        elif status != UnitStatus.guard_blocked:
             paths = {p for p in (*now, *start) if _owned(spec.owns, p)}
-            changes = {p: now.get(p) for p in sorted(paths) if now.get(p) != start.get(p)}
+            owned_diff = {p: now.get(p) for p in sorted(paths) if now.get(p) != start.get(p)}
+            if status == UnitStatus.done:
+                changes = owned_diff
+            else:
+                partial = owned_diff
         rep = report_mod.build(unit_id=uid, run_id=parent.run_id, status=status,
                                charter=spec.charter.model_dump(), checks=checks, findings=findings,
                                verdict_passed=passed, rounds=rounds, ledger=ledger.summary(), worker=worker,
@@ -153,14 +253,27 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     finally:
         entry = parent.ledger.settle(f"carve:{spec.cid}#{spec.attempt}", "child", ledger.spent_usd, ledger.tokens,
                                      ledger.spent_turns)
-        returned = round(ledger.budget_usd - ledger.spent_usd, 6) if ledger.budget_usd is not None else None
-        parent.log.ours("budget_returned", f"{uid}: spent ${ledger.spent_usd:.4f}, returned ${returned}",
+        over = round(max(0.0, ledger.spent_usd - ledger.budget_usd), 6) if ledger.budget_usd is not None else 0.0
+        returned = round(max(0.0, ledger.budget_usd - ledger.spent_usd), 6) if ledger.budget_usd is not None else None
+        parent.log.ours("budget_returned", f"{uid}: spent ${ledger.spent_usd:.4f}, returned ${returned}"
+                        + (f", over its carve by ${over}" if over else ""),
                         unit_id=uid, carved=ledger.budget_usd, spent=ledger.spent_usd, returned=returned,
-                        spent_turns=ledger.spent_turns, ledger=entry)
+                        over_usd=over, spent_turns=ledger.spent_turns, ledger=entry)
+        if over:  # an engine went past its cap: the parent's reserve pays; if that is gone, everything stops
+            left = parent.ledger.left_usd()
+            out = left is not None and left < 0
+            parent.log.ours("over_carve", f"{uid} overshot its carve by ${over}: charged to the parent's reserve"
+                            + (" · reserve exhausted: stopping the run" if out else f" (${left} left)"),
+                            unit_id=uid, over_usd=over, parent_left_usd=left, stopped=out)
+            if out:
+                parent.log.ours("guard_blocked", f"budget: the parent's reserve is spent (${left})", kind="budget",
+                                reason="a child's overshoot used up the parent's reserve: every unit stops")
+                stop_all = getattr(getattr(parent, "org", None), "stop_all", None)
+                stop_all() if stop_all else parent.cancel.set()
         box.delete()
     done, total = progress(ctx)
     return ChildResult(spec.cid, uid, status, detail, rep, changes, start_owned, ledger.spent_usd,
-                       (total, total) if status == UnitStatus.done else (done, total))
+                       (total, total) if status == UnitStatus.done else (done, total), partial, checks, over)
 
 
 def progress(ctx: "Ctx") -> tuple[int, int]:

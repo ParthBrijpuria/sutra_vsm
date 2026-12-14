@@ -91,3 +91,15 @@ def test_ties_go_to_the_simpler_structure_and_failing_candidates_never_win():
     assert mode.pick([c("unfold", 1.0, k=3), c("unfold", 1.0, k=2), c("execute", 0)])["children"] == [{}] * 2
     assert mode.pick([c("unfold", 9.0, passed=False), c("execute", 0)])["kind"] == "execute"
     assert mode.pick([c("delegate", 0.1), c("execute", 2.0)], requested="delegate")["kind"] == "delegate"
+
+
+def test_a_tests_only_activity_joins_what_it_tests_not_a_child_of_its_own():
+    """Found in the live demo-06 run: a tests-only activity became a child that could never pass S1."""
+    acts = [act("A1", "api", ["dc1"], ["sharing/api.py"], uncertainty="high"),
+            act("A2", "web", ["dc2"], ["web/index.html", "web/src/app.ts"], deps=["A1"], skills=["typescript"],
+                uncertainty="high"),
+            act("A3", "api tests", ["dc3"], ["tests/"], deps=["A1"], uncertainty="high")]
+    ag = ActivityGraph.model_validate({"activities": acts})
+    rows, coupling = rows_for(ag)
+    groups = mode.candidate_groupings(ag, rows, coupling, 4)
+    assert groups and all(sorted(map(sorted, g)) == [["A1", "A3"], ["A2"]] for g in groups)

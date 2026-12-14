@@ -167,8 +167,26 @@ def candidate_groupings(ag, rows: list[dict], coupling: dict, max_children: int)
     def same_tech(a, b):
         return same_place(a, b) or by[a.id]["labels"]["technology"] == by[b.id]["labels"]["technology"]
     g2 = _groups_by(acts, by, same_tech)
+    deps = {a.id: list(a.depends_on) for a in acts}
+
+    def attach_arealess(groups):
+        """An activity with no area of its own (only tests) isn't a part of the world: it joins
+        the group of what it tests (its dependency, else its most linked activity). Found live:
+        demo-06's tests-only activity became a child of its own, which could never pass S1."""
+        groups = [list(x) for x in groups]
+        for g in [g for g in groups if all(not by[a]["environment"]["areas"] for a in g)]:
+            if len(groups) < 2 or g not in groups:
+                continue
+            others = [h for h in groups if h is not g]
+            target = next((h for d in (x for a in g for x in deps[a]) for h in others if d in h), None)
+            if target is None:
+                target = max(others, key=lambda h: sum(1 for l in links if {l["a"], l["b"]} & set(g)
+                                                        and {l["a"], l["b"]} & set(h)))
+            target += g
+            groups.remove(g)
+        return groups
     out = []
-    for g in (g1, g2):
+    for g in (attach_arealess(g1), attach_arealess(g2)):
         g = [list(x) for x in g]
         while len(g) > max_children:  # merge the two most linked groups
             best = max(((i, j) for i in range(len(g)) for j in range(i + 1, len(g))),
