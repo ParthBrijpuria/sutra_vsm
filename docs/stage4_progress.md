@@ -24,3 +24,14 @@ Rules (same as Stage 3):
   - A child's Stage 2 pre-check uses its own charter, not the task's size.
   - Event names for the whole stage are fixed in `log/events.py`: `cancel_propagated`, `parent_context`, `alarm_*`, `s4_*`, `s5_decision`, `functions_table`.
   - Tests: `tests/test_recursion.py` covers depth, the unit cap and the retry count, the live cap, the nested carve, cancel reaching grandchildren, and paths. The Stage 3 depth tests now use `max_depth` 1.
+
+- **Step 2:** lazy recursion.
+  - A child decides only once it runs. Its Stage 2 pre-check uses its own charter, so a small slice executes with no model call.
+  - A child that is a candidate runs the Stage 3 pipeline on its own slice:
+    - The activity modeller sees `YOUR SLICE` (its paths), the shared interfaces it provides or uses, and the files that are really there.
+    - The drivers measure areas relative to its slice (`drivers.slice_base`: one level below the deepest folder its paths share, so `calc/add/` and `calc/mul/` are two parts inside a `calc` child).
+    - The evaluator has the same rules, plus the hard limits from step 1 (depth left, units left, inside its own slice).
+  - A child that unfolds becomes a parent with the same Unfolding: contracts first, its own registry, commitments, integration and spot checks. Its children's test folders nest inside its own (`tests/c1/c2/`).
+  - The kernel's unfold limits also refuse a nested child whose paths leave its parent's slice.
+  - Fake fixture `tests/stage4_fakes.py` `trio`: the root splits `calc/` | `words/`, and the calc child, from its own model, splits `calc/add/` | `calc/mul/`. The load threshold is lowered for the fake (test calibration; the rules are the real ones).
+  - Tests: a child with a decoupled slice unfolds a second level, integrates, and the root's ledger books every call exactly once (conservation over 3 levels); a small slice executes without modelling; at max depth no unfold candidate passes ("depth left" is a hard rule).

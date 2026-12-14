@@ -123,6 +123,10 @@ def limit_problems(parent: "Ctx", spec: ChildSpec, live: dict | None) -> list[st
         out.append(f"{len(others)} children already running (max {cfg['max_children']})")
     if any(covers(o, REGISTRY_FILE) for o in spec.owns):
         out.append(f"its paths include the registry {REGISTRY_FILE}")
+    if parent.owns is not None:  # Stage 4: a nested unit splits only its parent's own slice
+        outside = [o for o in spec.owns if not _owned(parent.owns, o)]
+        if outside:
+            out.append(f"its paths {outside[:3]} are outside its parent's slice {parent.owns}")
     return out
 
 

@@ -50,15 +50,41 @@ DOC_DIRS = {"docs", "doc"}
 DOC_SUFFIXES = (".md", ".rst", ".txt")
 
 
-def area(path: str) -> str | None:
+def area(path: str, base: list[str] | None = None) -> str | None:
     """The part of the world a path is in: its top folder. Tests and docs don't count: every part
-    has some (found live: demo-05's README note and demo-06's tests became children of their own)."""
-    parts = PurePosixPath(norm_path(path).rstrip("/")).parts
+    has some (found live: demo-05's README note and demo-06's tests became children of their own).
+    Stage 4: inside a unit's own slice (`base`, its owned folders) the area is one level below the
+    folder it owns: a child that owns `calc/` sees `calc/add/` and `calc/mul/` as two parts."""
+    p = norm_path(path)
+    for b in sorted((norm_path(x) for x in base or [] if x.endswith("/")), key=len, reverse=True):
+        if p.startswith(b) and p != b:
+            inner = area(p[len(b):])
+            return None if inner is None else b if inner == "./" else b + inner
+    parts = PurePosixPath(p.rstrip("/")).parts
     if not parts or parts[0] in TEST_DIRS or PurePosixPath(parts[-1]).name.startswith("test_"):
         return None
     if parts[0] in DOC_DIRS or (len(parts) == 1 and parts[0].lower().endswith(DOC_SUFFIXES)):
         return None
-    return parts[0] + "/" if len(parts) > 1 or norm_path(path).endswith("/") else "./"
+    return parts[0] + "/" if len(parts) > 1 or p.endswith("/") else "./"
+
+
+def slice_base(owns: list[str] | None) -> list[str] | None:
+    """Stage 4: the folder a unit's own work sits in (the deepest folder all its non-test, non-doc
+    paths share), so areas inside its slice are one level below it. None at the root or when the
+    slice spans several top folders."""
+    if not owns:
+        return None
+    folders = [PurePosixPath(norm_path(o).rstrip("/")) if o.endswith("/") else PurePosixPath(norm_path(o)).parent
+               for o in owns if area(o) is not None]
+    if not folders:
+        return None
+    common = folders[0].parts
+    for f in folders[1:]:
+        n = 0
+        while n < min(len(common), len(f.parts)) and common[n] == f.parts[n]:
+            n += 1
+        common = common[:n]
+    return ["/".join(common) + "/"] if common else None
 
 
 def links(ag: ActivityGraph) -> list[dict]:
@@ -79,16 +105,16 @@ def links(ag: ActivityGraph) -> list[dict]:
     return out
 
 
-def compute(ag: ActivityGraph) -> tuple[list[dict], dict]:
-    """The code drivers: (per-activity rows, graph coupling)."""
+def compute(ag: ActivityGraph, base: list[str] | None = None) -> tuple[list[dict], dict]:
+    """The code drivers: (per-activity rows, graph coupling). `base`: a child's own folders."""
     lk = links(ag)
     rows = []
     for a in ag.activities:
-        areas = sorted({x for p in a.touches if (x := area(p))})
+        areas = sorted({x for p in a.touches if (x := area(p, base))})
         mine = [l for l in lk if a.id in (l["a"], l["b"])]
         others = sorted({l["b"] if l["a"] == a.id else l["a"] for l in mine})
         same_env = sorted(o.id for o in ag.activities if o.id != a.id and
-                          ({x for p in o.touches if (x := area(p))} & set(areas) or
+                          ({x for p in o.touches if (x := area(p, base))} & set(areas) or
                            set(map(str.lower, o.services)) & set(map(str.lower, a.services))))
         rows.append({"id": a.id, "name": a.name, "environment": {"areas": areas, "services": a.services,
                                                                   "shared_with": same_env},
@@ -129,7 +155,7 @@ def label_prompt(ag: ActivityGraph) -> str:
 
 def assess(ctx: "Ctx", ag: ActivityGraph) -> tuple[list[dict], dict]:
     """Code drivers + one Haiku labelling call; logs drivers_set and writes drivers.json."""
-    rows, coupling = compute(ag)
+    rows, coupling = compute(ag, slice_base(ctx.owns))
     fallback = default_labels(ag)
     got: dict[str, dict] = {}
     try:

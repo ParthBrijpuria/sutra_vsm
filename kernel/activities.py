@@ -107,7 +107,7 @@ def parse(structured) -> tuple[ActivityGraph | None, list[str]]:
         return None, [f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors()[:12]]
 
 
-def prompt(charter: Charter, files: list[str]) -> str:
+def prompt(charter: Charter, files: list[str], owns: list[str] | None = None, registry: str | None = None) -> str:
     lines = ["Model the ACTIVITIES this job needs. You don't write code and you don't assign people; you "
              "describe the work.", "", "GOAL (the user's words):", charter.goal, "",
              "TRANSFORMATION:", charter.transformation, "",
@@ -115,6 +115,11 @@ def prompt(charter: Charter, files: list[str]) -> str:
              *[f"- {d.id}: {d.test_idea}" for d in charter.done_checks], ""]
     if charter.constraints:
         lines += ["CONSTRAINTS:", *[f"- {c.text}" for c in charter.constraints], ""]
+    if owns is not None:  # Stage 4: a child models its own slice, from what is really there
+        lines += ["YOUR SLICE (the only paths you may create or change; model only work inside them):",
+                  *[f"- {o}" for o in owns], ""]
+        if registry:
+            lines += ["SHARED INTERFACES YOU PROVIDE OR USE (read-only):", registry[:3000], ""]
     lines += ["FILES IN THE FOLDER NOW:", *([f"- {f}" for f in files] or ["(empty)"]), "",
               "RULES (code checks them; a graph that breaks one is sent back once):",
               "- An activity is a coherent piece of work with its own outputs: coarser than a task. Most jobs have "
@@ -137,8 +142,11 @@ def model(ctx: "Ctx", charter: Charter) -> tuple[ActivityGraph | None, str | Non
     """One modeller call, code validation, at most one repair. (graph, None) or (None, why)."""
     from kernel.delegate import folder_files
     work = ctx.sandbox.work
-    call, res = ctx.call("activities", "activity_modeller", prompt(charter, folder_files(work)), schema=schema(),
-                         workdir=work)
+    from kernel.child import REGISTRY_FILE
+    reg = work / REGISTRY_FILE
+    registry = reg.read_text(encoding="utf-8", errors="replace") if ctx.owns is not None and reg.is_file() else None
+    call, res = ctx.call("activities", "activity_modeller", prompt(charter, folder_files(work), ctx.owns, registry),
+                         schema=schema(), workdir=work)
     ag, errors = parse(res.structured)
     if ag is not None:
         errors = validate(ag, charter)

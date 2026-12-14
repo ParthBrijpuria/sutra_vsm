@@ -93,3 +93,78 @@ def test_paths_and_depths_are_recorded_for_nested_units(root):
     assert tree.admit("u.c1", "u.c1.c2", 2) is None
     assert tree.path("u.c1.c2") == [ctx.unit_id, "u.c1", "u.c1.c2"]
     assert tree.admit("u.c1.c2", "u.c1.c2.c1", 4)[0] == "depth"
+
+
+# --- step 2: lazy recursion (fake 3-level run) ------------------------------------------------
+
+def _tri(root, monkeypatch, budget=8.0, max_depth=3, **handlers):
+    from tests.stage4_fakes import deep_config, tri_handlers
+    deep_config(monkeypatch)
+    ctx, eng = root(tri_handlers(**handlers), budget=budget)
+    ctx.task.limits.delegate_min_checks = 2  # the fake charters are tiny
+    ctx.tree = RunTree(ctx, {"max_depth": max_depth})
+    return ctx, eng
+
+
+def _after(ctx):
+    from kernel.unit_runner import after_charter
+    from tests.stage4_fakes import tri_charter
+    try:
+        return after_charter(ctx, tri_charter())
+    finally:
+        assert not ctx.ledger.reserved, ctx.ledger.reserved
+        assert ctx.ledger.spent_usd <= ctx.ledger.budget_usd + 1e-9
+
+
+def test_a_child_that_finds_a_decoupled_slice_unfolds_a_second_level(root, monkeypatch):
+    ctx, eng = _tri(root, monkeypatch)
+    status, detail, *_ = _after(ctx)
+    assert status == UnitStatus.done, detail
+    ev = read_events(ctx.log.path)
+    made = {e.data["unit_id"]: e.data for e in ev if e.type == "unit_created"}
+    u = ctx.unit_id
+    assert {f"{u}.c1", f"{u}.c2", f"{u}.c1.c1", f"{u}.c1.c2"} <= set(made)
+    assert made[f"{u}.c1.c2"]["depth"] == 2 and made[f"{u}.c1.c2"]["path"] == [u, f"{u}.c1", f"{u}.c1.c2"]
+    # the calc child decided on its own slice: its own activity model and evaluator
+    dec = {e.unit_id: e.data for e in ev if e.type == "unfold_decision"}
+    assert dec[f"{u}.c1"]["chosen"] == "unfold" and dec[f"{u}.c1"]["inputs"]["depth_left"] == 2
+    grand = {c["cid"]: c["owns"] for c in next(c for c in dec[f"{u}.c1"]["candidates"] if c.get("chosen"))["children"]}
+    assert any("calc/add/ops.py" in o for o in grand["c1"]) and any("calc/mul/ops.py" in o for o in grand["c2"])
+    work = ctx.sandbox.work
+    for f in ("calc/add/ops.py", "calc/mul/ops.py", "words/text.py"):
+        assert (work / f).is_file(), f
+    # one run-wide org graph holds all three levels
+    og = ctx.org.og
+    assert og.units[f"{u}.c1.c1"]["parent"] == f"{u}.c1" and og.units[f"{u}.c1.c1"]["depth"] == 2
+    # conservation across 3 levels: every carve settles; each parent books what its children spent
+    ret = [e.data for e in ev if e.type == "budget_returned"]
+    assert all(abs(r["carved"] - r["spent"] - r["returned"]) < 1e-6 or r["over_usd"] for r in ret)
+    total_calls = sum(e.data.get("cost_usd") or 0 for e in ev if e.type == "call_finished")
+    assert abs(ctx.ledger.spent_usd - total_calls) < 1e-6  # every call's cost lands once in the root's ledger
+    # the same run: the words child has a small slice, so it executes without modelling
+    words = f"{ctx.unit_id}.c2"
+    assert all(not e.data["inputs"]["activity_model"] for e in ev if e.type == "unfold_decision" and e.unit_id == words)
+    assert not [e for e in ev if e.type == "call_started" and e.unit_id == words and e.data.get("purpose") == "activities"]
+    mode = next(e.data for e in ev if e.type == "work_mode_chosen" and e.unit_id == words)
+    assert mode["mode"] == "execute"
+
+
+@pytest.mark.slow
+def test_a_child_at_max_depth_never_gets_an_unfold_candidate(root, monkeypatch):
+    ctx, eng = _tri(root, monkeypatch, max_depth=1)
+    status, detail, *_ = _after(ctx)
+    assert status == UnitStatus.done, detail
+    ev = read_events(ctx.log.path)
+    assert all(e.data["chosen"] != "unfold" for e in ev if e.type == "unfold_decision" and e.unit_id != ctx.unit_id)
+    assert max(e.data["depth"] for e in ev if e.type == "unit_created") == 1
+    # and the evaluator itself refuses: no depth left is a hard rule
+    from kernel import mode
+    from kernel.activities import ActivityGraph
+    from tests.stage4_fakes import tri_activities, tri_charter
+    from tests.test_evaluator import rows_for
+    ag = ActivityGraph.model_validate(tri_activities(type("S", (), {"prompt": ""}), 0, None))
+    rows, coupling = rows_for(ag)
+    d = mode.evaluate(ag, rows, coupling, tri_charter().model_dump(), 8.0, mode.unfold_config(), "unfold",
+                      depth_left=0)
+    assert d.chosen != "unfold" and all(any(r["rule"] == "depth left" and not r["passed"] for r in c["rules"])
+                                        for c in d.candidates if c["kind"] == "unfold")

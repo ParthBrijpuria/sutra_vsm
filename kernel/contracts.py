@@ -59,10 +59,11 @@ REGISTRY_SCHEMA = {
 # Child charters
 # ---------------------------------------------------------------------------
 
-def child_owns(child: dict, siblings: list[dict]) -> list[str]:
-    """Its activities' paths, plus a test folder of its own when no sibling owns that area."""
+def child_owns(child: dict, siblings: list[dict], tests_base: str = "tests/") -> list[str]:
+    """Its activities' paths, plus a test folder of its own when no sibling owns that area. Stage 4:
+    a nested unit's test folder sits inside its parent's (`tests/c1/c2/`), so it stays in the slice."""
     owns = list(child["owns"])
-    mine = f"tests/{child['cid']}/"
+    mine = f"{tests_base}{child['cid']}/"
     if not any(overlap(mine, o) for s in siblings for o in s["owns"]) and not any(overlap(mine, o) for o in owns):
         owns.append(mine)
     return owns
@@ -91,7 +92,8 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
     for c in children:
         cid = c["cid"]
         siblings = [s for s in children if s is not c]
-        owns = child_owns(c, siblings)
+        base = next((o for o in (ctx.owns or []) if o.startswith("tests/") and o.endswith("/")), "tests/")
+        owns = child_owns(c, siblings, base)
         w = wording.get(cid) or {}
         sources = [acts[a].source_trace for a in c["activities"]]
         part = " ... ".join(sources)
@@ -150,7 +152,8 @@ def ground(ch: Charter, c: dict, parent: Charter, ag: "ActivityGraph", owns: lis
             out.append(f"activity {a} doesn't quote the parent's goal")
     touched = {norm_path(t) for a in c["activities"] for t in acts[a].touches}
     out += [f"path {o} isn't one of its activities'" for o in owns
-            if norm_path(o) not in touched and not (is_folder(o) and norm_path(o) == f"tests/{c['cid']}/")]
+            if norm_path(o) not in touched and not (is_folder(o) and norm_path(o).startswith("tests/")
+                                                    and norm_path(o).endswith(f"/{c['cid']}/"))]
     return out
 
 
