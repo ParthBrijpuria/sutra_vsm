@@ -6,7 +6,7 @@ import threading
 import time
 from types import SimpleNamespace
 
-from kernel import alarms, config, decide, loadmeter, oscillation, restructure as rs
+from kernel import alarms, config, decide, diagnosis, health, loadmeter, oscillation, restructure as rs
 from kernel.functions import table_of
 from kernel.orggraph import OrgGraph
 from kernel.tree import tree_of
@@ -74,6 +74,23 @@ def test_run_restructuring_budget_counts_changes_and_management_spend(root, monk
     assert load["restructuring"] == loadmeter.org_load(events, ctx.unit_id)["restructuring"] == expected
     assert load["manager"]["cost_usd"] == expected["cost_usd"]
     assert oscillation.check(ctx, _split(ctx, og))[:2] == (False, "restructure_budget")
+
+
+def test_diagnosis_spends_the_run_restructuring_budget(root, monkeypatch):
+    settings = config.load_engines()
+    max_usd = 0.08
+    limits = {**settings["restructure"], "max_usd": max_usd}
+    monkeypatch.setattr(config, "load_engines", lambda: {**settings, "restructure": limits})
+    ctx, engine = root(cost={"health_diagnosis": max_usd})
+    for _ in range(settings["health"]["audit_failures"]):
+        ctx.log.ours("audit_verdict", passed=False)
+    signals = health.check(ctx)
+    assert diagnosis.diagnose(ctx, signals)["applied"]
+    assert loadmeter.restructuring(read_events(ctx.log.path)) == {"calls": 1, "tokens": 1050, "cost_usd": max_usd}
+    assert ctx.calls[-1].role == ctx.calls[-1].purpose == "diagnosis"
+    assert engine.specs[-1].max_budget_usd == max_usd
+    assert diagnosis.diagnose(ctx, signals) == {}
+    assert engine.counts["health_diagnosis"] == 1
 
 
 def test_an_in_rights_change_skips_the_parent(root):

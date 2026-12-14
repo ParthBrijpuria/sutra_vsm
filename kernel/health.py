@@ -108,20 +108,28 @@ def _budget_gap(events: list[Event], start: float, cfg: dict) -> tuple[float, li
         evidence if spend >= cfg["min_spend_share"] and fresh else [])
 
 
-def _quiet_decisions(events: list[Event], recent: list[Event], decisions: list[Event],
-                     start: float) -> tuple[int, list[Event]]:
+def _quiet_decisions(events: list[Event], recent_work: list[Event], decisions: list[Event],
+                     start: float, managing: bool) -> tuple[int, list[Event]]:
     began = next((e for e in reversed(events) if e.type == "unit_started"), None)
-    work = [e for e in recent if e.type == "task_started"
-            or (e.type in {"task_finished", "worker_result"} and e.data.get("status") == "done")]
-    if began is None or _timestamp(began) > start or not work:
+    if began is None or _timestamp(began) > start:
         return 0, []
-    if any(e.type == "unit_finished" and e.seq > began.seq for e in events):
+    attempt = [e for e in events if e.seq > began.seq]
+    if any(e.type == "unit_finished" for e in attempt):
         return 0, []
-    samples = [e for e in events if e.type == "load_sample" and e.seq >= began.seq]
+    if not managing:
+        plan = next((e for e in reversed(attempt) if e.type == "plan_accepted"), None)
+        graph = ((plan.data.get("taskgraph") or {}).get("graph") or {}) if plan else {}
+        if not graph.get("nodes"):
+            return 0, []
+    work = [e for e in recent_work if e.seq > began.seq and (
+        e.type == "task_started" or (e.type in {"task_finished", "worker_result"} and e.data.get("status") == "done"))]
+    if not work:
+        return 0, []
+    samples = [e for e in attempt if e.type == "load_sample"]
     before = next((e for e in reversed(samples) if _timestamp(e) < start), None)
     baseline = before.data["decisions"] if before else 0
     sample_count = samples[-1].data["decisions"] - baseline if samples else 0
-    return max(sample_count, len(decisions)), [began, *samples[-1:], *work[-1:], *decisions]
+    return max(sample_count, len(decisions)), [began, *samples[-1:], max(work, key=lambda e: e.seq), *decisions]
 
 
 def _escalation(event: Event) -> bool:
@@ -141,6 +149,8 @@ def check(ctx: Ctx) -> list[dict]:
         state["polled"][ctx.unit_id] = now
         span = cfg["window_s"]
         start = now - span
+        quiet_span = 2 * span
+        quiet_start = now - quiet_span
         new = [e for e in state["tail"].read_new() if e.src == "ours" and e.type in OBSERVATIONS]
         state["events"].extend(new)
         for event in new:
@@ -148,6 +158,10 @@ def check(ctx: Ctx) -> list[dict]:
                 key = signal_key(event.data)
                 state["emitted"][key] = max(event.data["window"]["end"], state["emitted"].get(key, 0))
         subjects = {ctx.unit_id, *(uid for uid, u in tree.units.items() if u["parent"] == ctx.unit_id)}
+        children_by_unit = defaultdict(list)
+        units = tree.og.units.copy() if tree.og is not None else tree.units
+        for uid, unit in units.items():
+            children_by_unit[unit["parent"]].append(uid)
         by_unit = defaultdict(list)
         recent_by_unit = defaultdict(list)
         decisions_by_unit = defaultdict(list)
@@ -156,27 +170,27 @@ def check(ctx: Ctx) -> list[dict]:
             uid = subject(event)
             if uid in subjects:
                 by_unit[uid].append(event)
-            if _timestamp(event) >= start:
+            timestamp = _timestamp(event)
+            if timestamp >= start:
                 all_recent.append(event)
-                if uid in subjects:
-                    recent_by_unit[uid].append(event)
-                if event.type in DECISIONS:
-                    actor = event.data.get("by") if event.type == "s5_decision" else event.unit_id
-                    decisions_by_unit[actor].append(event)
+                recent_by_unit[uid].append(event)
+            if timestamp >= quiet_start and event.type in DECISIONS:
+                actor = event.data.get("by") if event.type == "s5_decision" else event.unit_id
+                decisions_by_unit[actor].append(event)
         pairs = _messages(all_recent)
         signals = []
         for uid in sorted(subjects):
             events, recent = by_unit[uid], recent_by_unit[uid]
 
-            def emit(signal, value, threshold, evidence, *, pair=None, low=False):
+            def emit(signal, value, threshold, evidence, *, pair=None, low=False, seconds=span):
                 data = {"unit_id": uid, "signal": signal, "value": round(value, 4), "threshold": threshold,
-                        "window": {"start": start, "end": now, "seconds": span},
+                        "window": {"start": now - seconds, "end": now, "seconds": seconds},
                         "evidence": sorted({event.seq for event in evidence})}
                 if pair:
                     data["pair"] = list(pair)
                 key = signal_key(data)
                 crossed = value <= threshold if low else value >= threshold
-                if evidence and crossed and now - state["emitted"].get(key, float("-inf")) >= span:
+                if evidence and crossed and now - state["emitted"].get(key, float("-inf")) >= seconds:
                     log = tree.log.for_unit(uid, tree.units[uid]["parent"])
                     log.ours("health_signal", f"{uid}: {signal} ({value:.3g})", **data)
                     state["emitted"][key] = now
@@ -192,8 +206,11 @@ def check(ctx: Ctx) -> list[dict]:
             for pair, messages in pairs.items():
                 if uid in pair:
                     emit("heavy_messaging", len(messages), cfg["pair_messages"], messages, pair=pair)
-            count, evidence = _quiet_decisions(events, recent, decisions_by_unit[uid], start)
-            emit("few_decisions", count, cfg["max_quiet_decisions"], evidence, low=True)
+            children = children_by_unit[uid]
+            managing = bool(children or getattr(tree.live.get(uid), "delegation", None))
+            recent_work = recent + [e for child in children for e in recent_by_unit[child]]
+            count, evidence = _quiet_decisions(events, recent_work, decisions_by_unit[uid], quiet_start, managing)
+            emit("few_decisions", count, cfg["max_quiet_decisions"], evidence, low=True, seconds=quiet_span)
             mismatches = [e for e in recent if e.type == "report_mismatch" and e.data.get("claimed", "done") == "done"]
             emit("report_mismatch", len(mismatches), cfg["report_mismatches"], mismatches)
         return signals

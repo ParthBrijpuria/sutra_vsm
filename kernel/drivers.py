@@ -160,13 +160,13 @@ def label_prompt(ag: ActivityGraph) -> str:
     return "\n".join(lines)
 
 
-def assess(ctx: "Ctx", ag: ActivityGraph) -> tuple[list[dict], dict]:
+def assess(ctx: "Ctx", ag: ActivityGraph, *, purpose: str = "drivers") -> tuple[list[dict], dict]:
     """Code drivers + one Haiku labelling call; logs drivers_set and writes drivers.json."""
     rows, coupling = compute(ag, slice_base(ctx.owns))
     fallback = default_labels(ag)
     got: dict[str, dict] = {}
     try:
-        _call, res = ctx.call("drivers", "driver_labeller", label_prompt(ag), schema=LABEL_SCHEMA,
+        _call, res = ctx.call(purpose, "driver_labeller", label_prompt(ag), schema=LABEL_SCHEMA,
                               workdir=ctx.sandbox.work)
         for lab in (res.structured or {}).get("labels") or [] if isinstance(res.structured, dict) else []:
             if isinstance(lab, dict) and lab.get("id"):

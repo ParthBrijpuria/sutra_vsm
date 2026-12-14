@@ -70,7 +70,7 @@ def child_owns(child: dict, siblings: list[dict], tests_base: str = "tests/") ->
 
 
 def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "ActivityGraph",
-                   registry: "Registry | None" = None) -> list[ChildSpec]:
+                   registry: "Registry | None" = None, *, purpose: str = "contract") -> list[ChildSpec]:
     """One wording call; everything else is code. Raises ValueError if grounding fails."""
     acts = {a.id: a for a in ag.activities}
     wording: dict[str, dict] = {}
@@ -80,7 +80,7 @@ def build_charters(ctx: "Ctx", parent: Charter, children: list[dict], ag: "Activ
                       f"- {c['cid']}: {c['title']}; outputs {', '.join(o for a in c['activities'] for o in acts[a].outputs)}"
                       f"; done checks {', '.join(c['done_checks'])}" for c in children) +
                   "\n\nFor each: transformation (one or two sentences, what will exist) and customer (who uses it).")
-        _call, res = ctx.call("contract", "contract_writer", prompt, schema=WORDING_SCHEMA, workdir=ctx.sandbox.work)
+        _call, res = ctx.call(purpose, "contract_writer", prompt, schema=WORDING_SCHEMA, workdir=ctx.sandbox.work)
         if isinstance(res.structured, dict):
             wording = {w["cid"]: w for w in res.structured.get("children") or [] if isinstance(w, dict) and w.get("cid")}
     except Exception as e:  # noqa: BLE001  wording is cosmetic: code defaults
@@ -258,14 +258,14 @@ def registry_prompt(parent: Charter, children: list[dict], ag: "ActivityGraph", 
 
 
 def make_registry(ctx: "Ctx", parent: Charter, children: list[dict], ag: "ActivityGraph", coupling: dict,
-                  path: Path) -> tuple[Registry | None, str | None]:
+                  path: Path, *, purpose: str = "registry") -> tuple[Registry | None, str | None]:
     """One parent call, code validation, one repair. Writes registry.json and logs registry_version."""
-    call, res = ctx.call("registry", "parent", registry_prompt(parent, children, ag, coupling),
+    call, res = ctx.call(purpose, "parent", registry_prompt(parent, children, ag, coupling),
                          schema=REGISTRY_SCHEMA, workdir=ctx.sandbox.work)
     items = (res.structured or {}).get("interfaces") if isinstance(res.structured, dict) else None
     errors = validate_registry(items or [], children, coupling) if items is not None else ["no interfaces returned"]
     if errors:
-        call, res = ctx.call("registry", "parent", "Code checked the interfaces and found:\n" +
+        call, res = ctx.call(purpose, "parent", "Code checked the interfaces and found:\n" +
                              "\n".join(f"- {e}" for e in errors) + "\n\nReturn the whole corrected list.",
                              schema=REGISTRY_SCHEMA, workdir=ctx.sandbox.work, round_=1, resume=call)
         items = (res.structured or {}).get("interfaces") if isinstance(res.structured, dict) else None

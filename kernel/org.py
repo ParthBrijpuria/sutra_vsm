@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     from kernel.unit_runner import Ctx
 
 
-def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice) -> mode_mod.Decision:
+def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice, *,
+                     purpose: str | None = None) -> mode_mod.Decision:
     """Execute, delegate or unfold, logged as unfold_decision with every candidate and number.
     Small jobs (the Stage 2 rule says execute) and forced execute/delegate skip the model calls."""
     requested = choice.requested
@@ -35,14 +36,14 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice) ->
     if requested == "auto":  # speed (Stage 5): the planner runs while the activity model and labels run
         from kernel import delegate as delegate_mod
         delegate_mod.start_prefetch(ctx, charter)
-    ag, why = act_mod.model(ctx, charter)
+    ag, why = act_mod.model(ctx, charter, purpose=purpose or "activities")
     if ag is None:
         kind = "delegate"  # a candidate without a usable activity model: Stage 2 decides (planner)
         d = mode_mod.Decision(kind, f"no valid activity model ({why}): the Stage 2 planner decides", [],
                               {**choice.inputs, "activity_model": False}, requested)
         _log(ctx, d)
         return d
-    rows, coupling = drv_mod.assess(ctx, ag)
+    rows, coupling = drv_mod.assess(ctx, ag, purpose=purpose or "drivers")
     from kernel.tree import tree_of
     tree = tree_of(ctx)
     d = mode_mod.evaluate(ag, rows, coupling, charter.model_dump(), budget, mode_mod.unfold_config(),

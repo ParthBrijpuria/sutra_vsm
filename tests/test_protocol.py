@@ -2,9 +2,12 @@
 
 from dataclasses import replace
 
+import time
+from types import SimpleNamespace
+
 import pytest
 
-from kernel import checkpoint, protocol, restructure as rs
+from kernel import checkpoint, diagnosis, loadmeter, oscillation, protocol, restructure as rs
 from kernel.child import ChildSpec, carve, push_registry
 from kernel.contracts import Registry
 from kernel.delegate import Delegation
@@ -12,13 +15,16 @@ from kernel.functions import table_of
 from kernel.ledger import Ledger
 from kernel.mode import Decision
 from kernel.org import Unfolding
+from kernel.orggraph import OrgGraph
 from kernel.plan import Plan, TaskGraph, TaskSpec
 from kernel.tree import CancelScope, tree_of
-from kernel.unit_runner import _audit
+from kernel.unit import UnitStatus
+from kernel.unit_runner import _audit, after_charter
 from log.events import read_events
 from sandbox.manager import LocalSandbox
-from tests.delegate_fakes import write_files
-from tests.stage3_fakes import DUO_FILES, DUO_GOAL, DUO_SRC, duo_charter, duo_handlers, root  # noqa: F401
+from tests.delegate_fakes import honest_task_worker, write_files
+from tests.stage3_fakes import (DUO_FILES, DUO_GOAL, DUO_SRC, default_handlers, duo_charter, duo_handlers,
+                                kit_charter, root)  # noqa: F401
 
 
 @pytest.fixture
@@ -155,6 +161,64 @@ def test_rights_change_is_read_by_the_kernel_and_worsening_is_undone(running):
     assert table.right(calc.unit_id, "interface_changes") == "propose"
 
 
+@pytest.mark.parametrize("window_elapsed", [True, False])
+def test_delegate_root_measures_and_clears_the_change(root, monkeypatch, window_elapsed):
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(time=time.time, monotonic=lambda: clock.now))
+    worker = honest_task_worker()
+
+    def work(spec, n, emit):
+        if window_elapsed:
+            clock.now = protocol._window() + 1
+        return worker(spec, n, emit)
+
+    def review(spec, n, emit):
+        assert ("observation" not in state) == window_elapsed
+        return {"findings": [], "summary": "fine"}
+
+    ctx, _ = root(default_handlers(task_result=work, review=review))
+    ctx.options["mode"] = "delegate"
+    tree = tree_of(ctx)
+    tree.og = OrgGraph(ctx.unit_id)
+    state = protocol._state(tree)
+    charter = kit_charter()
+    change = rs.recharter(tree.og.to_json(), ctx.unit_id, {**charter.model_dump(), "customer": "Package users"})
+    poll = diagnosis.poll
+    submitted = False
+
+    def start_change(unit):
+        nonlocal submitted
+        if not submitted:
+            assert protocol.submit(unit, change)
+            assert "observation" in state
+            submitted = True
+        return poll(unit)
+
+    monkeypatch.setattr(diagnosis, "poll", start_change)
+    status, detail, *_ = after_charter(ctx, charter)
+    assert status == UnitStatus.done, detail
+    assert submitted and "observation" not in state
+    assert tree.og.history[-1]["op"] == "recharter"
+
+
+def test_split_evaluator_calls_are_charged_to_restructuring(root):
+    ctx, _ = root(duo_handlers(), budget=8)
+    ctx.options["goal"] = DUO_GOAL
+    ctx.run_dir.joinpath("charter.json").write_text(duo_charter().model_dump_json(), encoding="utf-8")
+    tree = tree_of(ctx)
+    ctx.owns = [*DUO_FILES["calc"], *DUO_FILES["words"]]
+    tree.og = OrgGraph(ctx.unit_id)
+    tree.og.update(ctx.unit_id, owns=list(ctx.owns))
+
+    plan = protocol._evaluate_split(ctx, rs.split(tree.og.to_json(), ctx.unit_id))
+    assert len(plan.add) == 2
+    events = read_events(ctx.log.path)
+    calls = [e for e in events if e.type == "call_started"]
+    assert [(e.data["purpose"], e.data["role"]) for e in calls] == [
+        ("restructure", role) for role in ("activity_modeller", "driver_labeller", "parent", "contract_writer")]
+    assert loadmeter.restructuring(events)["calls"] == 4
+
+
 def test_split_runs_new_children_with_the_reserved_shares_and_keeps_checked_work(running, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from kernel.guard import EscapeWatch
@@ -177,7 +241,19 @@ def test_split_runs_new_children_with_the_reserved_shares_and_keeps_checked_work
     ctx.org.watch.merged({"history.txt": (ctx.sandbox.work / "history.txt").read_bytes()})
     groups = [{"cid": f"s{i}", "title": part, "owns": list(DUO_FILES[part]), "activities": [f"A{i}"],
                "done_checks": [f"dc{i}"], "budget_usd": 1.5} for i, part in enumerate(("calc", "words"), 1)]
-    monkeypatch.setattr(protocol, "measure", lambda *_: float({"s1", "s2"} <= ctx.org.completed))
+    # Let the split's original cooldown expire before the rollback.
+    clock = SimpleNamespace(now=0.0)
+    fake_time = SimpleNamespace(time=lambda: clock.now, monotonic=lambda: clock.now)
+    monkeypatch.setattr(protocol, "time", fake_time)
+    monkeypatch.setattr(oscillation, "time", fake_time)
+
+    def measure(*_):
+        if {"s1", "s2"} <= ctx.org.completed:
+            clock.now = oscillation.limits()["cooldown_s"] + 1
+            return 1.0
+        return 0.0
+
+    monkeypatch.setattr(protocol, "measure", measure)
     monkeypatch.setattr(protocol, "WINDOW_S", 600)
     plan = rs.split(ctx.org.og.to_json(), ctx.unit_id, groups, "overload")
     assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
@@ -192,3 +268,7 @@ def test_split_runs_new_children_with_the_reserved_shares_and_keeps_checked_work
     assert not ctx.org.og.children(ctx.unit_id)
     assert not ctx.org.specs
     assert set(checkpoint.manifest(ctx)) >= {*DUO_FILES["calc"], *DUO_FILES["words"], "history.txt"}
+    assert not protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    assert read_events(ctx.log.path)[-1].data["rule"] == "split_merge_cooldown"
+    ctx.tree = None
+    assert oscillation.check(ctx, plan)[:2] == (False, "split_merge_cooldown")
