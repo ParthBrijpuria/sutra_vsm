@@ -56,7 +56,9 @@ def compute(events) -> dict | None:
             if p in MANAGER:
                 m["calls"] += 1
                 m["tokens"] += _tok(d.get("tokens"))
-                m["context_tokens"] += int((d.get("tokens") or {}).get("input_tokens") or 0)
+                tk = d.get("tokens") or {}  # the context = fresh input + cached input (most of it, live)
+                m["context_tokens"] += int(sum(tk.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                                       "cache_creation_input_tokens")))
                 m["cost_usd"] += d.get("cost_usd") or 0.0
             elif p in WORKER:
                 w["calls"] += 1
