@@ -111,9 +111,10 @@ def _charter_policy(ctx: Ctx, plan: Plan) -> tuple[str, str, str]:
     if current is None:
         return "refuse", "current_charter", f"No current charter is available for {plan.unit}."
     try:
-        candidate = Charter.model_validate(data)
+        # A recharter names the fields it changes; the protocol applies them over the current charter.
+        candidate = Charter.model_validate({**current.model_dump(), **data})
     except ValidationError:
-        return "refuse", "invalid_charter", "A recharter requires a complete, valid replacement charter."
+        return "refuse", "invalid_charter", "The recharter doesn't make a valid charter."
     for field in ("constraints", "out_of_scope", "done_checks"):
         if any(item not in getattr(candidate, field) for item in getattr(current, field)):
             return "human", "preserve_charter", f"Approve removing or changing {plan.unit}'s {field.replace('_', ' ')}?"

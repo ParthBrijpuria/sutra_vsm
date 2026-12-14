@@ -240,10 +240,7 @@ def diagnose(ctx: Ctx, signals: list[dict]) -> dict:
                 for signal in signals:
                     state["fixed"][health.signal_key(signal)] = event.seq
             state["running"].remove(unit_id)
-        if "plan" in outcome:
-            log.ours("restructure_proposed", f"{unit_id}: {plan.op}", unit_id=unit_id, plan=outcome["plan"],
-                     plan_id=outcome["plan"].get("id"),
-                     diagnosis_seq=event.seq, signals=persistent)
+        if "plan" in outcome:  # the protocol logs restructure_proposed and every check after it
             _submit(ctx, plan)
 
 
