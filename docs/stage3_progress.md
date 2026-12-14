@@ -165,8 +165,11 @@ Rules (same as Stage 2):
     - a kept check routes to the parent;
     - demo-05's expectation is updated: its API+UI tests span both children, so the parent keeps them.
 
+- **demo-10 re-run (f5a207b6):** the unfold was refused. The model gave 9 activities, 14 projected decisions: exactly the breaking point (needs more than 14). Delegate failed integration after 2 rounds, hidden tests 8/10, $0.29. The grouping fixes held: each package's tests went to its child, and the parent kept dc20/dc32. No threshold was changed.
+- **Report:** [stage3_report.md](stage3_report.md). Stage 3 closed.
+
 ## Next
-- demo-10 auto, live, once more; then `docs/stage3_report.md`.
+- Stage 4 (an accepted live unfold that passes is carried there as an open item).
 
 ## Open issues
 - Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.
