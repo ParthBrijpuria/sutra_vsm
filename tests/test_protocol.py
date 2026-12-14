@@ -192,3 +192,43 @@ def test_split_runs_new_children_with_the_reserved_shares_and_keeps_checked_work
     assert not ctx.org.og.children(ctx.unit_id)
     assert not ctx.org.specs
     assert set(checkpoint.manifest(ctx)) >= {*DUO_FILES["calc"], *DUO_FILES["words"], "history.txt"}
+
+
+def test_rollback_driven_by_health_events_after_a_merge(running, monkeypatch):
+    """No stubbed score (audit S6): the survivor fails its audits twice after the merge, health
+    raises repeated_audit_failures, and the observation restores the previous version."""
+    ctx, children, _ = running
+    calc, words = children["calc"], children["words"]
+    monkeypatch.setattr(protocol, "measure", None)
+    plan = rs.merge(ctx.org.og.to_json(), words.unit_id, calc.unit_id, "idle")
+    assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    assert protocol._state(ctx.tree)["observation"].baseline == 0
+    for round_ in range(2):  # the survivor's audits fail twice in the window after the change
+        calc.log.ours("check_result", "missing result", passed=False, round=round_, name="done_checks")
+        calc.log.ours("audit_verdict", "FAIL", passed=False, round=round_)
+    import time
+    from kernel import health
+    later = time.time() + 10  # past the health poll cadence, inside the window
+    monkeypatch.setattr(health, "_now", lambda: later)
+    assert protocol.observe(ctx, force=True)
+    assert words.unit_id in ctx.org.og.units and ctx.org.og.history[-1]["op"] == "rollback"
+    [rolled] = [e for e in read_events(ctx.log.path) if e.type == "restructure_rolled_back"]
+    assert rolled.data["previous"] == 0 and rolled.data["score"] >= 1
+    assert any(e.type == "health_signal" and e.data["signal"] == "repeated_audit_failures"
+               and e.data["unit_id"] == calc.unit_id for e in read_events(ctx.log.path))
+    assert total(ctx.ledger) == pytest.approx(8)
+
+
+def test_narrowed_interface_rights_block_the_units_next_proposal(running):
+    from kernel.functions import guarded_interface_proposal
+    ctx, children, _ = running
+    calc = children["calc"]
+    table = table_of(ctx)
+    proposed = []
+    calc.escalate = guarded_interface_proposal(calc, lambda *a: proposed.append(a) or (True, "ok", None))
+    plan = rs.adjust_rights(table.rows, calc.unit_id, "interface_changes", "never", "reports disagree")
+    assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    ok, why, _ = calc.escalate(calc.unit_id, None, {"name": "slug", "change": "add a flag"})
+    assert not ok and "may not request" in why and not proposed
+    assert any(e.type == "guard_blocked" and e.data.get("unit_id") == calc.unit_id
+               for e in read_events(ctx.log.path))

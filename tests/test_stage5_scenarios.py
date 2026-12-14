@@ -173,6 +173,11 @@ def test_1_a_task_that_grows_is_split_and_the_run_finishes(root, fast):
     assert {f"{box['c2']}.text", f"{box['c2']}.count"} <= set(og.units)
     assert og.history[-1]["op"] == "split"
     assert (ctx.sandbox.work / "words/count.py").is_file()
+    i = next(i for i, h in enumerate(og.history) if h["op"] == "split")
+    after = og.history[i]["snapshot"]["units_by_id"]
+    children = sum(u["budget"]["carved_usd"] for u in after.values() if u["parent"] == box["c2"])
+    # audit M3: the source's carve is what it had less what its new children reserved (spent kept apart)
+    assert after[box["c2"]]["budget"]["carved_usd"] + children == pytest.approx(ctx.org.specs["c2"].usd)
 
 
 @pytest.mark.skip(reason="pending audit B2 (few_decisions only for managing units) and M4 (merged done checks)")

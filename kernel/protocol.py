@@ -857,8 +857,10 @@ def submit(ctx, plan, *, decided_by=None) -> bool:
                     change.previous_version = tree.og.structural_version
                     budgets = {uid: {"carved_usd": u.ledger.budget_usd, "spent_usd": u.ledger.spent_usd}
                                for uid, u in change.units.items() if uid in change.ids and uid not in plan.remove}
-                    if plan.op == "split":
-                        budgets[plan.unit]["carved_usd"] = change.units[plan.unit].ledger.left_usd()
+                    if plan.op == "split":  # its carve less what the new children reserved; spent stays separate
+                        source = change.units[plan.unit].ledger
+                        budgets[plan.unit]["carved_usd"] = round(
+                            (source.budget_usd or 0.0) - sum(n["budget_usd"] for n in change.plan.add), 6)
                     rs.apply_to_graph(tree.og, change.plan, owner, registries=change.registry_updates.items(),
                                       budgets=budgets)
                     change.applied_graph = tree.og._snapshot()
