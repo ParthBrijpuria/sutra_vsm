@@ -2,14 +2,14 @@ import json
 
 import pytest
 
-from kernel import alarms, config, mode, s4, s5, unit_runner
+from kernel import alarms, config, mode, protocol, restructure, s4, s5, unit_runner
 from kernel.child import run_child
 from kernel.functions import HUMAN, table_of
 from kernel.org import Unfolding
 from kernel.unit import UnitStatus
 from log.events import read_events
 from tests.delegate_fakes import GOAL, FakeEngine, default_handlers, honest_task_worker
-from tests.stage3_fakes import duo_handlers, kit_charter, root  # noqa: F401
+from tests.stage3_fakes import DUO_GOAL, duo_charter, duo_handlers, kit_charter, root  # noqa: F401
 from tests.test_child import spec
 from tests.test_unfold import _run
 
@@ -172,24 +172,74 @@ def test_parent_applies_the_childs_proposal_only_with_authority(root, monkeypatc
 
 
 def test_resplit_runs_a_new_child_assignment(root, monkeypatch):
-    ctx, _ = root(duo_handlers(s4_proposal=lambda *args: {
+    from tests.stage4_fakes import tri_charter, tri_handlers
+
+    ctx, _ = root(tri_handlers(s4_proposal=lambda *args: {
         "action": "resplit", "why": "Re-evaluate the calculation work", "details": {"note": "Reassess the split."},
-    }), budget=4.0)
+    }), budget=8.0)
     run = unit_runner.after_charter
 
     def propose(kid, charter):
         if kid.unit_id == f"{ctx.unit_id}.c1" and ctx.org.specs["c1"].attempt == 1:
             s4.missing_dependency(kid, charter, "input", "The upstream input is missing")
+            kid.options["mode"] = "execute"
         return run(kid, charter)
 
     monkeypatch.setattr(unit_runner, "after_charter", propose)
-    assert _run(ctx)[0] == UnitStatus.done
+    status, detail, *_ = _run(ctx, tri_charter())
+    assert status == UnitStatus.done, detail
     trace = read_events(ctx.log.path)
     uid = f"{ctx.unit_id}.c1"
-    first, second = [e for e in trace if e.type == "unit_created" and e.data["unit_id"] == uid]
     decision, = [e for e in trace if e.type == "s5_decision" and e.data["subject"] == "proposal"]
-    assert first.seq < decision.seq < second.seq and decision.data["decision"] == "accept"
-    assert second.data["mode"] == "auto" and "Reassess the split." in second.data["charter"]["goal"]
+    applied, = [e for e in trace if e.type == "restructure_applied"]
+    assert decision.data["decision"] == "accept" and applied.data["op"] == "split"
+    assert applied.data["unit_id"] == uid and applied.data["reason"] == "Reassess the split."
+    assignments = {e.data["unit_id"]: e.seq for e in trace if e.type == "unit_created"}
+    assert assignments[uid] < applied.seq < decision.seq
+    assert all(decision.seq < assignments[f"{uid}.{cid}"] for cid in ("c1", "c2"))
+
+
+@pytest.mark.parametrize("answer", ["yes", "no"])
+def test_recharter_answer_survives_the_run_pause(tmp_path, monkeypatch, answer):
+    monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(config, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(config, "DB", tmp_path / "index.sqlite")
+    monkeypatch.setattr(config, "guard_roots", lambda: [])
+    monkeypatch.setattr(unit_runner.versions, "path_commit", lambda path: None)
+    engine = FakeEngine(config.LOGS, duo_handlers(charter=lambda *args: duo_charter().model_dump()))
+    monkeypatch.setattr(unit_runner, "make_engine", lambda name: engine)
+    run_children = Unfolding._run_children
+    revised_goal = DUO_GOAL + " Keep both packages small."
+    proposed = []
+
+    def ask_before_running(org, specs, pool):
+        if not proposed:
+            plan = restructure.recharter(org.og.to_json(), org.ctx.unit_id, {"goal": revised_goal})
+            proposed.append(plan)
+            assert not protocol.submit(org.ctx, plan)
+        return run_children(org, specs, pool)
+
+    monkeypatch.setattr(Unfolding, "_run_children", ask_before_running)
+    paused = unit_runner.run_unit(goal=DUO_GOAL, mode="unfold", check=False)
+    assert paused.status == UnitStatus.needs_human, paused.detail
+    run_dir = config.RUNS / paused.run_id
+    state = json.loads((run_dir / "unit.json").read_text(encoding="utf-8"))
+    [question] = state["questions"]
+    [plan] = proposed
+    assert question["plan_id"] == plan.id and question["plan"] == plan.as_dict()
+
+    completed = unit_runner.answer_unit(paused.run_id, answer)
+    assert completed.status == UnitStatus.done, completed.detail
+    report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+    events = read_events(config.LOGS / f"{paused.run_id}.events.jsonl")
+    decisions = [e for e in events if e.data.get("plan_id") == plan.id]
+    if answer == "yes":
+        assert report["charter"]["goal"] == revised_goal
+        assert decisions[-1].type == "restructure_applied" and decisions[-1].data["approved_by"] == "human"
+    else:
+        assert report["charter"]["goal"] == DUO_GOAL
+        assert decisions[-1].type == "restructure_checked" and decisions[-1].data["rule"] == "human_refused"
+        assert decisions[-1].data["passed"] is False
 
 
 @pytest.mark.parametrize("entry", ["cli", "api"])

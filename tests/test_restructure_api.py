@@ -79,6 +79,23 @@ def test_operation_plans_are_pure(tmp_path, root):
         rs.split(data, "r.c1", [{"cid": "a", "owns": [], "budget_usd": 0.5}, {"cid": "b", "owns": [], "budget_usd": 0.5}])
 
 
+@pytest.mark.parametrize(("frm", "to"), [("r.c1", "r.c1.a"), ("r.c1.a", "r.c2.a")])
+def test_reassign_rejects_different_levels_and_subtrees(tmp_path, frm, to):
+    og = graph(tmp_path)
+    og.add("r.c1.a", parent="r.c1", depth=2, title="calc", owns=["calc/"])
+    og.add("r.c2.a", parent="r.c2", depth=2, title="words", owns=["words/"])
+    with pytest.raises(rs.PlanError, match="aren't siblings"):
+        rs.reassign(og.to_json(), "T1", "task", frm, to, owns=["calc/"])
+
+
+def test_reassign_rejects_a_path_already_covered_by_another_sibling(tmp_path):
+    og = graph(tmp_path)
+    og.update("r.c1", owns=["calc/ops.py"])
+    og.add("r.c3", parent="r", depth=1, title="other calc", owns=["calc/"])
+    with pytest.raises(rs.PlanError, match="already assigned to r.c3"):
+        rs.reassign(og.to_json(), "A1", "activity", "r.c1", "r.c2", owns=["calc/ops.py"])
+
+
 def test_a_pause_waits_for_a_safe_point_and_a_resume_loses_nothing(root):
     started, release = threading.Event(), threading.Event()
     calls = []

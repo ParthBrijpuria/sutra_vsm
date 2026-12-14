@@ -81,17 +81,23 @@ def validate(ctx, plan, *, decided_by=None):
     for uid in plan.affected or [plan.unit]:
         if uid not in tree.og.units or (uid not in tree.live and _unit_spec(tree, uid)[2] is None):
             return False, "assignment", f"{uid} has no current assignment."
-    for name in ("decide", "oscillation"):
+    for name in ("oscillation", "decide"):
         module = _optional_module(f"kernel.{name}")
         if module is not None and module.check not in CHECKS:
             module.register(CHECKS)
     owner = _owner(ctx, plan)
     rule, detail = "authority", f"{owner} may decide {plan.op}."
+    from kernel import decide
     for check in CHECKS:
-        ok, rule, detail = check(ctx, plan)
+        if check is decide.check:
+            if _state(tree).get("observation") is not None:
+                return False, "observation", "A structural change is still being measured."
+            ok, rule, detail = check(ctx, plan, decided_by=decided_by)
+        else:
+            ok, rule, detail = check(ctx, plan)
         if not ok:
             return ok, rule, detail
-    if owner == HUMAN or decided_by not in (None, owner):
+    if decided_by != HUMAN and (owner == HUMAN or decided_by not in (None, owner)):
         return False, "authority", f"{owner} holds the decision right for {plan.op}."
     return True, rule, detail
 
@@ -151,7 +157,7 @@ def _evaluate_split(ctx, plan):
             sp.owns = [p for p in sp.owns if any(covers(o, p) for o in source.owns)]
     groups = [{**g, "owns": sp.owns, "sources": sp.sources, "charter": sp.charter.model_dump()}
               for g, sp in zip(children, specs)]
-    result = rs.split(graph, plan.unit, groups, plan.reason)
+    result = replace(rs.split(graph, plan.unit, groups, plan.reason), id=plan.id)
     result.interfaces = registry.as_list()
     return result
 
@@ -298,8 +304,19 @@ class _Change:
                 if path_problem(m["item"]) or covers(m["item"], REGISTRY_FILE):
                     raise rs.PlanError(f"Invalid ownership transfer: {m['item']}")
                 record = self.og.units[m["from"]]
-                if m["item"] not in record["owns"]:
+                owned = (any(covers(scope, m["item"]) for scope in record["owns"]) if plan.op == "split"
+                         else m["item"] in record["owns"])
+                if not owned:
                     raise rs.PlanError(f"{m['from']} no longer owns {m['item']}")
+        if plan.op == "reassign":
+            item = plan.moves[0]
+            frm, to = item["from"], item["to"]
+            if frm != plan.unit or {frm, to} != self.ids or any(
+                (move["from"], move["to"]) != (frm, to) for move in plan.moves
+            ):
+                raise rs.PlanError("A reassignment needs one source and one destination.")
+            rs._check_reassignment(self.og.units, frm, to,
+                                   [m["item"] for m in plan.moves if m["kind"] == "owns"])
         if plan.op == "recharter":
             old = _charter(self.tree, plan.unit)
             self.new_charter = Charter.model_validate({**old.model_dump(), **plan.charter})
@@ -307,7 +324,7 @@ class _Change:
             sources = sp.sources if sp is not None else [self.tree.goal]
             if not s5.check_charter(self.ctx, plan.unit, self.new_charter, sources):
                 raise rs.PlanError("The new charter does not trace to the original goal.")
-            if plan.unit == self.tree.root_id and self.new_charter.goal != self.tree.goal:
+            if plan.unit == self.tree.root_id and self.new_charter.goal != old.goal and self.owner != HUMAN:
                 raise rs.PlanError("Only the human may change the original goal.")
             if self.new_charter.budget != old.budget:
                 raise rs.PlanError("A re-charter cannot change the ledger allocation.")
@@ -493,14 +510,35 @@ class _Change:
         self.undo.append(restore)
 
     def _recharter(self):
+        from kernel.decide import parent_takes_over
+
         uid = self.plan.unit
         charter = _charter(self.tree, uid)
         old = charter.model_copy(deep=True)
         live = self.units.get(uid)
+        dropped = parent_takes_over(self.ctx, uid, old, self.new_charter)
         _set_charter(charter, self.new_charter)
-        if live is not None:
-            live.notes.append(f"Updated charter: {charter.goal}")
         self.undo.append(lambda: _set_charter(charter, old))
+        message = f"Updated charter: {charter.goal}"
+        if dropped:
+            org, cid, _ = self.specs[uid]
+            before = dict(org.trimmed)
+            org.trimmed.update(dict.fromkeys(dropped, cid))
+            self.undo.append(lambda: setattr(org, "trimmed", before))
+            message = f"The parent took over done checks {', '.join(sorted(dropped))}. Finish the rest."
+        if live is not None:
+            path = live.run_dir / "charter.json"
+            if path.exists():
+                before = path.read_bytes()
+                path.write_text(charter.model_dump_json(indent=2), encoding="utf-8")
+                self.undo.append(lambda: path.write_bytes(before))
+            with live._lock:
+                live.notes.append(message)
+            def restore_note():
+                with live._lock:
+                    if message in live.notes:
+                        live.notes.remove(message)
+            self.undo.append(restore_note)
 
     def _notify_reassignment(self):
         move = self.plan.moves[0]
@@ -831,8 +869,6 @@ def submit(ctx, plan, *, decided_by=None) -> bool:
                      plan_id=plan.id, op=plan.op, reason=plan.reason, plan=plan.as_dict())
         ok, rule, detail = validate(ctx, plan, decided_by=decided_by)
         state = _state(tree)
-        if state.get("observation") is not None:
-            ok, rule, detail = False, "observation", "A structural change is still being measured."
         if not ok:
             _checked(ctx, plan, ok, rule, detail)
             return False
@@ -958,20 +994,27 @@ def run_pending(ctx, charter):
         raise UnitStop(UnitStatus.cancelled, "unit merged at a checkpoint")
     if delegation := attach_tasks(ctx, charter):
         delegation.run_queue()
-    if ctx.unit_id in state["pending"] and ctx.org is None:
+    if ctx.unit_id in state["pending"]:
         from concurrent.futures import ThreadPoolExecutor
         from kernel.guard import EscapeWatch
         from kernel.mode import Decision
         from kernel.org import Unfolding
         from kernel.unit import UnitStatus
         from kernel.unit_runner import UnitStop, _audit
-        org = ctx.org = Unfolding(ctx, charter, Decision("unfold", "restructure", [], {}, "unfold"), _audit)
+        org = ctx.org
+        if org is None:
+            org = ctx.org = Unfolding(ctx, charter, Decision("unfold", "restructure", [], {}, "unfold"), _audit)
         specs = pending_specs(ctx, org)
-        org.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
-                                {REGISTRY_FILE: org.registry.matches_file}, skip=("children/",))
-        ctx.box_watch = None
-        ctx.escalate = org.propose
+        if getattr(org, "watch", None) is None:
+            org.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
+                                    {REGISTRY_FILE: org.registry.matches_file}, skip=("children/",))
+            ctx.box_watch = None
+            ctx.escalate = org.propose
         with ThreadPoolExecutor(max_workers=len(specs)) as pool:
             if org._run_children(specs, pool):
                 raise UnitStop(UnitStatus.failed, "a structural split's child failed")
     return charter
+
+
+def has_pending_split(ctx):
+    return ctx.unit_id in _state(tree_of(ctx))["pending"]

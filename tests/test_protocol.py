@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from kernel import checkpoint, protocol, restructure as rs
-from kernel.child import ChildSpec, carve, push_registry
+from kernel import alarms, checkpoint, protocol, restructure as rs, s5
+from kernel.child import ChildResult, ChildSpec, carve, push_registry
 from kernel.contracts import Registry
 from kernel.delegate import Delegation
 from kernel.functions import table_of
@@ -14,6 +14,7 @@ from kernel.mode import Decision
 from kernel.org import Unfolding
 from kernel.plan import Plan, TaskGraph, TaskSpec
 from kernel.tree import CancelScope, tree_of
+from kernel.unit import UnitStatus
 from kernel.unit_runner import _audit
 from log.events import read_events
 from sandbox.manager import LocalSandbox
@@ -116,8 +117,12 @@ def test_task_and_file_go_to_the_destination_queue_and_return_on_rollback(runnin
                     check={"test_file": "tests/test_text.py", "what": "slug lowercases words"}, done_checks=["dc2"])
     words.delegation = Delegation(words, source_charter, TaskGraph(Plan(tasks=[task])), _audit)
     calc.delegation = Delegation(calc, ctx.org.specs["c1"].charter, TaskGraph(Plan(tasks=[])), _audit)
+    graph = ctx.org.og
+    before = {p for uid in graph.children(ctx.unit_id) for p in graph.units[uid]["owns"]}
     plan = rs.reassign(ctx.org.og.to_json(), task.id, "task", words.unit_id, calc.unit_id, task.owns, "balance")
     assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    assert {p for uid in graph.children(ctx.unit_id) for p in graph.units[uid]["owns"]} == before
+    assert set(graph.units[ctx.unit_id]["owns"]) == before
     assert not words.delegation.tg.tasks
     assert calc.delegation.sched.ready() == ["T1"]
     assert (calc.sandbox.work / "words/text.py").is_file()
@@ -141,6 +146,102 @@ def test_recharter_is_grounded_and_restores_the_live_contract(running):
     rollback(ctx, scores)
     assert charter.transformation == initial
     assert set(checkpoint.manifest(calc)) == set(DUO_FILES["calc"]) | {"interfaces/registry.json"}
+
+
+@pytest.mark.parametrize("answer", ["yes", "no"])
+def test_answer_decides_the_original_goal_changing_plan(running, answer):
+    ctx, children, _ = running
+    calc = children["calc"]
+    charter = ctx.org.specs["c1"].charter
+    original_goal = charter.goal
+    goal = f"Focus on the calculation. {DUO_SRC['calc']}."
+    plan = rs.recharter(ctx.org.og.to_json(), calc.unit_id, {"goal": goal})
+    assert not protocol.submit(ctx, plan)
+    [question] = alarms.pending(ctx)
+    assert question["plan_id"] == plan.id and question["plan"] == plan.as_dict()
+    ctx.tree.extra["alarms"]["questions"].clear()
+    alarms.answered(ctx, [question], answer)
+
+    events = [event for event in read_events(ctx.log.path) if event.data.get("plan_id") == plan.id]
+    if answer == "yes":
+        assert charter.goal == goal and ctx.tree.goal == DUO_GOAL
+        assert events[-1].type == "restructure_applied" and events[-1].data["approved_by"] == "human"
+    else:
+        assert charter.goal == original_goal and ctx.org.og.history[-1]["op"] == "create"
+        assert events[-1].type == "restructure_checked" and events[-1].data["rule"] == "human_refused"
+        assert events[-1].data["passed"] is False
+
+
+def test_human_approval_still_checks_original_goal_sources(running):
+    ctx, children, _ = running
+    calc = children["calc"]
+    charter = ctx.org.specs["c1"].charter
+    change = {"goal": "Build an unrelated app", "constraints": [
+        {"text": "Use a touchscreen", "source_trace": "an unrelated app on a touchscreen"}]}
+    plan = rs.recharter(ctx.org.og.to_json(), calc.unit_id, change)
+    assert not protocol.submit(ctx, plan)
+    alarms.answered(ctx, alarms.pending(ctx), "yes")
+    assert charter.goal != change["goal"]
+    last = read_events(ctx.log.path)[-1]
+    assert last.type == "restructure_checked" and last.data["rule"] == "original_goal"
+
+
+def test_s4_resplit_is_refused_after_a_recent_merge(running):
+    ctx, children, _ = running
+    calc, words = children["calc"], children["words"]
+    merge = rs.merge(ctx.org.og.to_json(), words.unit_id, calc.unit_id, "combine the work")
+    assert protocol.submit(ctx, merge)
+    proposal = s5.Proposal(action="resplit", why="split the work back up", details={})
+    applied, _ = ctx.org.apply_s4("c1", proposal)
+    assert not applied
+    last = read_events(ctx.log.path)[-1]
+    assert last.type == "restructure_checked" and last.data["rule"] == "split_merge_cooldown"
+    assert ctx.org.og.history[-1]["op"] == "merge"
+
+
+def test_narrowing_quality_bar_checks_each_done_report(running):
+    from kernel.guard import EscapeWatch
+
+    ctx, children, _ = running
+    org, calc = ctx.org, children["calc"]
+    table = table_of(ctx)
+    assert table.right(calc.unit_id, "quality_bar") == "propose"
+    assert protocol.submit(ctx, rs.adjust_rights(table.rows, calc.unit_id, "quality_bar", "never"))
+    org.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
+                            {"orggraph.json": org.og.matches_file}, skip=("children/",))
+    claims = {"checks": [{"name": "done_checks", "passed": True}]}
+    files = {path: body.encode() for path, body in DUO_FILES["calc"].items()}
+    report = ChildResult("c1", calc.unit_id, UnitStatus.done, None, claims, changes=files)
+    assert org._handle(report) is None and report.status == UnitStatus.done
+
+    # A second done report from the same unit must face a fresh check, and failing work stays out.
+    hollow = {**files, "tests/test_ops.py": b"def test_dc1_add():\n    assert True\n"}
+    retry = ChildResult("c1", calc.unit_id, UnitStatus.done, None, claims, changes=hollow, start=files)
+    org._handle(retry)
+    assert retry.status == UnitStatus.failed
+    assert (ctx.sandbox.work / "tests/test_ops.py").read_bytes() == files["tests/test_ops.py"]
+    checks = [e.data for e in read_events(ctx.log.path) if e.type == "spot_check"]
+    assert [(c["unit_id"], c["passed"]) for c in checks] == [(calc.unit_id, True), (calc.unit_id, False)]
+
+
+def test_narrowed_quality_bar_requires_a_passing_audit_rerun(running, monkeypatch):
+    from sandbox import manager
+
+    ctx, children, _ = running
+    calc = children["calc"]
+    table = table_of(ctx)
+    assert protocol.submit(ctx, rs.adjust_rights(table.rows, calc.unit_id, "quality_bar", "never"))
+
+    def empty_rerun(copy, paths, scratch, *, name):
+        assert name == "quality"
+        return {"cases": []}
+
+    monkeypatch.setattr(manager, "safe_pytest", empty_rerun)
+    passed, checks, _ = _audit(calc, ctx.org.specs["c1"].charter, 0)
+    assert not passed
+    by_name = {c["name"]: c for c in checks}
+    assert by_name["done_checks"]["passed"]
+    assert by_name["quality_bar"]["missing"] == ["dc1"]
 
 
 def test_rights_change_is_read_by_the_kernel_and_worsening_is_undone(running):

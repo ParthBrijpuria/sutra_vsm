@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from kernel import activities as act_mod, alarms, diagnosis, drivers as drv_mod, mode as mode_mod, report as report_mod, s4, s5
-from kernel.functions import allocation_allowed
+from kernel.functions import allocation_allowed, requires_quality_recheck
 
 if TYPE_CHECKING:
     from kernel.charter import Charter
@@ -91,7 +91,6 @@ class Unfolding:
         self.results: dict = {}  # cid -> its latest ChildResult
         self.blocked: dict[str, list[alarms.Alarm]] = {}
         self.refused: dict[str, str] = {}
-        self.resplits: dict[str, str] = {}
         self.merged: dict[str, set] = {}  # cid -> every path merged for it (all attempts)
         self.completed: set[str] = set()  # latest child result successfully merged
         self.renegotiated: set[str] = set()
@@ -186,7 +185,7 @@ class Unfolding:
             self.og.add(self.uid(sp.cid), parent=ctx.unit_id, depth=ctx.depth + 1, title=sp.title, owns=sp.owns,
                         done_checks=[d.id for d in sp.charter.done_checks], activities=c["activities"])
         # TASCOI (M3): an unfolding unit's actors are its child units, not one worker.
-        self.charter = self.charter.model_copy(update={"actors": [self.uid(sp.cid) for sp in specs]})
+        self.charter.actors = [self.uid(sp.cid) for sp in specs]
         self.og.update(ctx.unit_id, actors=list(self.charter.actors))
         for i in self.registry.items.values():
             for u in i["users"]:
@@ -378,19 +377,19 @@ class Unfolding:
                      report=report_mod.compact(r.report))
         self.og.update(uid, status=r.status.value, budget={"spent_usd": round(
             self.og.units[uid]["budget"]["spent_usd"] + r.spent_usd, 6)})
-        note = self.resplits.pop(r.cid, None)
-        if note is not None and r.status in (UnitStatus.done, UnitStatus.failed):
-            sp = self.specs[r.cid]
-            retry = self._respec(sp, note, mode="auto", seed=r.changes or r.partial, cap=sp.share_usd)
-            if retry.usd is None or retry.usd >= self.cfg["min_child_usd"]:
-                ctx.log.ours("child_decision", f"{uid}: resplit", unit_id=uid, action="resplit", reason=note,
-                             done_checks=[d.id for d in retry.charter.done_checks], attempt=sp.attempt)
-                return retry
-            ctx.log.ours("s4_action_failed", f"{uid}: resplit cannot fund a new attempt", unit_id=uid,
-                         action="resplit")
         if r.status == UnitStatus.done:
-            self._merge(r)
-            return None
+            with self.merge_lock:
+                if requires_quality_recheck(ctx, uid):
+                    check = self._spot_checks(only={r.cid}, before_merge=True)[r.cid]
+                    if not check["passed"]:
+                        r.status, r.detail = UnitStatus.failed, check["detail"]
+                        r.partial, r.changes = r.changes, {}
+                        r.checks = [check]
+                        r.report = {**r.report, "status": r.status.value, "checks": r.checks}
+                        self.og.update(uid, status=r.status.value)
+                if r.status == UnitStatus.done:
+                    self._merge(r)
+                    return None
         if ctx.cancel.is_set() or alarms.pending(ctx):
             return None
         action, why, dcs = self._failure_rule(r)
@@ -584,9 +583,11 @@ class Unfolding:
 
     def _trim(self, cid: str, checks: list[str]) -> list[str]:
         """Transfer a subset of the assigned checks to the parent while retaining the whole bar."""
+        from kernel import protocol, restructure
+
         with self.merge_lock:
-            child = self.live.get(cid)
-            if child is None or not checks or not allocation_allowed(self.ctx, "quality_bar", self.uid(cid)):
+            uid = self.uid(cid)
+            if cid not in self.live or not checks or not allocation_allowed(self.ctx, "quality_bar", uid):
                 return []
             sp = self.specs[cid]
             mine = {d.id for d in sp.charter.done_checks}
@@ -594,38 +595,33 @@ class Unfolding:
             dropped = set(checks)
             if not dropped < mine or not dropped <= parent_checks:
                 return []
-            candidate = sp.charter.model_copy(update={"done_checks": [d for d in sp.charter.done_checks
-                                                                    if d.id not in dropped]})
-            if not s5.check_charter(self.ctx, self.uid(cid), candidate, sp.sources):
-                return []
-            sp.charter.done_checks = candidate.done_checks
-            self.trimmed.update(dict.fromkeys(dropped, cid))
-            self.og.update(self.uid(cid), done_checks=[d.id for d in candidate.done_checks])
-            with child._lock:
-                child.notes.append(f"The parent took over done checks {', '.join(sorted(dropped))}. Finish the rest.")
-            return sorted(dropped)
+            charter = {"goal": sp.charter.goal, "done_checks": [d.model_dump() for d in sp.charter.done_checks
+                                                                if d.id not in dropped]}
+            plan = restructure.recharter(self.og.to_json(), uid, charter,
+                                         f"Parent takes over done checks {', '.join(sorted(dropped))}.")
+        return sorted(dropped) if protocol.submit(self.ctx, plan) else []
 
     def apply_s4(self, cid: str, proposal: s5.Proposal) -> tuple[bool, str]:
+        from kernel import protocol, restructure
+
         with self.merge_lock:
             if cid not in self.specs or cid not in self.live or cid in self.refused:
                 return False, "The proposed change needs an active child assignment."
-            details = proposal.details
-            if proposal.action == "rescope":
-                dropped = self._trim(cid, details.drop_done_checks)
-                if dropped:
-                    return True, f"The parent took over done checks {', '.join(dropped)}."
-                return False, "The parent cannot take over the proposed checks."
-            if proposal.action == "budget":
-                wanted = details.budget_usd or 0
-                moved, source = self._move_budget(cid, wanted)
-                if moved:
-                    return True, f"Transferred ${moved} to {self.uid(cid)} from {source}."
-                return False, "The requested transfer is unauthorized or exceeds available money."
-            spec = self.specs[cid]
-            if cid in self.resplits or spec.attempt > self.cfg["child_retries"]:
-                return False, "The child has no remaining resplit attempt."
-            self.resplits[cid] = details.note.strip() or proposal.why
-            return True, "The parent scheduled a new assignment for the child to evaluate for unfolding."
+        details = proposal.details
+        if proposal.action == "rescope":
+            dropped = self._trim(cid, details.drop_done_checks)
+            if dropped:
+                return True, f"The parent took over done checks {', '.join(dropped)}."
+            return False, "The parent cannot take over the proposed checks."
+        if proposal.action == "budget":
+            moved, source = self._move_budget(cid, details.budget_usd or 0)
+            if moved:
+                return True, f"Transferred ${moved} to {self.uid(cid)} from {source}."
+            return False, "The requested transfer is unauthorized or exceeds available money."
+        plan = restructure.split(self.og.to_json(), self.uid(cid), reason=details.note.strip() or proposal.why)
+        if protocol.submit(self.ctx, plan):
+            return True, "The protocol split the child's assignment."
+        return False, "The restructuring protocol refused the split."
 
     def _move_budget(self, cid: str, usd: float) -> tuple[float, str | None]:
         """From the parent's free money, else from the sibling with the most unspent. The parent's
@@ -664,30 +660,37 @@ class Unfolding:
                 child.ledger.grow_budget(usd)
                 sp.usd = sp.charter.budget.usd = child.ledger.budget_usd
                 self.ctx.log.ours("budget_moved", f"{self.uid(cid)} received ${usd}", unit_id=self.uid(cid),
-                                  usd=usd, source=source, carved_usd=sp.usd)
+                                  usd=usd, source=source, carved_usd=sp.usd, structural=False)
                 return usd, source
         return 0.0, None
 
     # -- step 7: integration ---------------------------------------------------------------
-    def _spot_checks(self, only: set[str] | None = None) -> None:
+    def _spot_checks(self, only: set[str] | None = None, *, before_merge: bool = False) -> dict[str, dict]:
         """S3*: re-run each done child's done checks from scratch on the merged result, with the
         Stage 2 done-check runner (hollow tests caught), and compare with what the child reported."""
         from kernel import audit
+        from kernel.s2 import apply
         from sandbox.manager import safe_pytest
         ctx = self.ctx
         todo = [cid for cid in sorted(self.results.keys() & self.specs.keys()) if self.results[cid].status.value == "done"
                 and (only is None or cid in only)]
         if not todo:
-            return
+            return {}
         with self.merge_lock:
             self.n += 1
             n = self.n
             copy = ctx.sandbox.copy_work(f"spot-{n}")
+            if before_merge:
+                for cid in todo:
+                    apply(copy, self.results[cid].changes)
         tests = safe_pytest(copy, ["."], ctx.sandbox.base / f"spot-{n}-scratch", name="spot")  # once, for all
+        checked = {}
         for cid in todo:
             r = self.results[cid]
             sp = self.specs[cid]
             changed = sorted(self.merged.get(cid) or [])
+            if before_merge:
+                changed = sorted({*changed, *r.changes, *audit.owned_files(copy, sp.owns)})
             dc = audit.done_check_status(tests, copy, ctx.sandbox.base / f"spot-{n}-{cid}", sp.charter, changed)
             claimed = next((c for c in (r.report.get("checks") or []) if c.get("name") == "done_checks"), None)
             claimed_ok = bool(claimed and claimed.get("passed"))
@@ -697,6 +700,7 @@ class Unfolding:
             detail = f"its done checks {', '.join(ids)} pass on the merged result" if dc["passed"] else dc["detail"]
             if dc["passed"] and not claimed_ok:
                 detail = "the merged result passes, but its own report doesn't show its done checks passing"
+            checked[cid] = {**dc, "passed": ok, "detail": detail}
             ctx.log.ours("spot_check", f"{uid}: {'pass' if ok else 'MISMATCH'} · {detail}"[:120], unit_id=uid,
                          passed=ok, claimed="done", detail=detail, done_checks=ids, missing=dc["missing"],
                          failing=dc["failing"], hollow=dc["hollow"], skipped=dc["skipped"],
@@ -705,6 +709,7 @@ class Unfolding:
                 ctx.log.ours("report_mismatch", f"{uid} reported done; spot check: {detail}"[:120], kind="spot_check",
                              claimed="done", actual=detail, unit_id=uid)
                 self.og.update(uid, trust="low")
+        return checked
 
     def fix_targets(self, checks: list[dict], findings: list[dict]) -> dict[str, list[str]]:
         """Who fixes each failure: the child owning the file it names, else the child owning the
@@ -841,6 +846,7 @@ class Unfolding:
         ctx = self.ctx
         if saved := ctx.checkpoint.get("unfold"):
             specs = self._restore(saved)
+            alarms.resume_restructures(ctx)
         else:
             specs, why = self._contracts()
             if not specs:

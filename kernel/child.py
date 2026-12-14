@@ -98,6 +98,8 @@ def parent_charter(parent: "Ctx") -> charter_mod.Charter | None:
     org = getattr(parent, "org", None)
     if org is not None and getattr(org, "charter", None) is not None:
         return org.charter
+    if parent.charter is not None:
+        return parent.charter
     f = parent.run_dir / "charter.json"
     return charter_mod.Charter.model_validate_json(f.read_text(encoding="utf-8")) if f.is_file() else None
 
@@ -165,9 +167,9 @@ def push_registry(child: "Ctx", data: bytes, note: str) -> None:
 def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, live: dict | None = None) -> ChildResult:
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
     from kernel.guard import EscapeWatch
-    from kernel import checkpoint
+    from kernel import checkpoint, protocol
     from kernel.tree import CancelScope, tree_of
-    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
+    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _audit, _structure, after_charter
     uid = unit_id_of(parent, spec.cid)
     tree = tree_of(parent)
     checkpoint.wait_until_resumed(parent)
@@ -276,6 +278,12 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         if live is not None:
             live[spec.cid] = ctx
         status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, spec.charter)
+        # Audit feedback can split this assignment after its last scheduled audit.
+        if status in (UnitStatus.done, UnitStatus.failed) and protocol.has_pending_split(ctx):
+            rounds += 1
+            passed, checks, findings = _audit(ctx, spec.charter, rounds)
+            status = UnitStatus.done if passed else UnitStatus.failed
+            detail = None if passed else "the split assignment did not pass its audit"
     except NeedsHuman as nh:  # a child can't ask the human mid-run: its parent decides
         if alarms.pending(ctx):
             status, detail = UnitStatus.needs_human, "run paused"

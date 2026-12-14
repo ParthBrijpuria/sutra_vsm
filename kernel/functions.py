@@ -77,7 +77,7 @@ class FunctionsTable:
         """Map function IDs and charter wording onto the kernel's default rights."""
         root = parent_id is None
         rights = {"budget_allocation": "decide", "interface_changes": "decide" if root else "propose",
-                  "quality_bar": "decide" if root else "never", "creating_children": "decide",
+                  "quality_bar": "decide" if root else "propose", "creating_children": "decide",
                   "accepting_s4": "decide", "alarm_handling": "decide", "goal_change": "propose" if root else "never"}
         if charter is not None:
             decision = charter.decision_rights
@@ -182,11 +182,19 @@ def allocation_allowed(ctx: "Ctx", function: str, subject: str) -> bool:
     table = table_of(ctx)
     right = table.right(ctx.unit_id, function)
     owner = table.owner_for(ctx.unit_id, function)
-    allowed = owner != HUMAN and (right != "never" or function == "quality_bar")
+    allowed = owner != HUMAN and right != "never"
     if owner != ctx.unit_id:
         ctx.log.ours("function_routed", f"{function}: {owner}"[:120], function=function, to_unit=owner,
                      unit_id=subject, allowed=allowed)
     return allowed
+
+
+def requires_quality_recheck(ctx: "Ctx", unit_id: str) -> bool:
+    """A child whose quality bar was narrowed to `never` must pass an independent done-check re-run
+    (S3* on every done report, and a re-run inside its own audits). The root has no parent to check it."""
+    table = table_of(ctx)
+    row = table.rows.get(unit_id)
+    return row is not None and row["parent"] is not None and table.right(unit_id, "quality_bar") == "never"
 
 
 def guarded_interface_proposal(ctx: "Ctx", propose: Callable) -> Callable:
