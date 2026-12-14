@@ -828,7 +828,7 @@ def submit(ctx, plan, *, decided_by=None) -> bool:
     with _state(tree)["lock"]:
         plan = _current_plan(ctx, plan)
         ctx.log.ours("restructure_proposed", f"{plan.op}: {plan.reason}"[:120], unit_id=plan.unit,
-                     op=plan.op, reason=plan.reason, plan=plan.as_dict())
+                     plan_id=plan.id, op=plan.op, reason=plan.reason, plan=plan.as_dict())
         ok, rule, detail = validate(ctx, plan, decided_by=decided_by)
         state = _state(tree)
         if state.get("observation") is not None:
@@ -876,6 +876,7 @@ def submit(ctx, plan, *, decided_by=None) -> bool:
         if (oscillation := _optional_module("kernel.oscillation")) is not None:
             oscillation.record(ctx, plan, applied_at)
         ctx.log.ours("restructure_applied", f"{plan.op}: {plan.reason}"[:120], unit_id=plan.unit, op=plan.op,
+                     plan_id=plan.id,
                      reason=plan.reason, approved_by=owner, version=tree.og.structural_version,
                      plan=plan.as_dict(), applied_at=applied_at)
         return True
@@ -886,7 +887,7 @@ protocol_submit = submit
 
 
 def _checked(ctx, plan, ok, rule, detail):
-    ctx.log.ours("restructure_checked", f"{plan.op}: {rule}"[:120], unit_id=plan.unit, op=plan.op,
+    ctx.log.ours("restructure_checked", f"{plan.op}: {rule}"[:120], unit_id=plan.unit, op=plan.op, plan_id=plan.id,
                  passed=ok, ok=ok, rule=rule, detail=detail, reason=plan.reason)
 
 
@@ -914,6 +915,7 @@ def observe(ctx, *, force=False) -> bool:
             tree.og.restore(change.previous_version, reason, change.owner, snapshot=change.restored_graph())
         state.pop("observation")
         ctx.log.ours("restructure_rolled_back", reason, unit_id=change.plan.unit, op=change.plan.op,
+                     plan_id=change.plan.id,
                      reason=reason, previous=change.baseline, score=score, version=tree.og.structural_version,
                      discarded=sorted(set(change.discarded)))
         return True

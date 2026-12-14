@@ -166,6 +166,7 @@ def decide(ctx: Ctx, plan: Plan) -> dict[str, str]:
     decision, by, rule, detail = _rule(ctx, plan)
     result = {"decision": decision, "by": by, "rule": rule, "detail": detail}
     ctx.log.ours("restructure_checked", f"{plan.op}: {decision} ({rule})", unit_id=plan.unit, op=plan.op,
+                 plan_id=plan.id,
                  ok=decision == "apply", **result)
     if decision == "human":
         alarms.ask_human(ctx, detail, source="restructure")
