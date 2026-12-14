@@ -75,6 +75,28 @@ def good_plan() -> dict:
     }
 
 
+def act(aid, name, dcs, touches, deps=(), skills=("python",), services=(), uncertainty="med", source=None):
+    return {"id": aid, "name": name, "outputs": list(touches), "done_checks": list(dcs), "depends_on": list(deps),
+            "skills": list(skills), "touches": list(touches), "services": list(services), "uncertainty": uncertainty,
+            "source_trace": source or "Build a Python package `kit` with three parts"}
+
+
+def kit_activities() -> dict:
+    return {"activities": [
+        act("A1", "money", ["dc1"], ["kit/money.py", "tests/test_money.py"],
+            source="`kit/money.py` has to_money(value) that returns a Decimal with two places"),
+        act("A2", "text", ["dc2"], ["kit/text.py", "tests/test_text.py"],
+            source="`kit/text.py` has slug(s) that lowercases and joins words with dashes"),
+        act("A3", "report", ["dc3"], ["kit/__init__.py", "kit/report.py", "tests/test_report.py"], deps=["A1"],
+            source="`kit/report.py` has report(amounts) that returns the total as text using to_money"),
+    ]}
+
+
+def kit_labels(spec, n, emit) -> dict:
+    return {"labels": [{"id": a["id"], "technology": "python", "customer": "developer", "time": "one-off",
+                        "decision_load": "med"} for a in kit_activities()["activities"]]}
+
+
 def write_files(root: Path, files: dict[str, str]) -> None:
     for rel, text in files.items():
         p = root / rel
@@ -97,7 +119,7 @@ class FakeEngine:
 
     def __init__(self, log_dir: Path, handlers: dict[str, Callable], cost: dict | None = None):
         self.log_dir, self.handlers = log_dir, handlers
-        self.cost = {"charter": 0.01, "plan": 0.03, "task_result": 0.05, "interface_decision": 0.01,
+        self.cost = {"charter": 0.01, "plan": 0.03, "activities": 0.02, "driver_labels": 0.005, "task_result": 0.05, "interface_decision": 0.01,
                      "worker_result": 0.05, "review": 0.01, **(cost or {})}
         self.specs: list = []
         self.counts: dict[str, int] = {}
@@ -167,6 +189,8 @@ def default_handlers(**over) -> dict:
             [write_files(Path(spec.workdir), f) for f in FILES.values()],
             {"status": "done", "summary": "all of it", "claims": ["did it"]})[1],
         "review": lambda spec, n, emit: {"findings": [], "summary": "fine"},
+        "activities": lambda spec, n, emit: kit_activities(),  # Stage 3: the evaluator's inputs
+        "driver_labels": kit_labels,
     }
     h.update(over)
     return h

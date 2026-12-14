@@ -38,8 +38,24 @@ Rules (same as Stage 2):
   - Tests: `tests/test_activities.py` (9). Root-context fixture in `tests/stage3_fakes.py`.
   - Full suite: 245 passed in 58 s.
 
+- **Step 3:** `kernel/drivers.py`.
+  - Code computes environment (top folder + services; test folders don't count) and coupling (dependency, shared-file and shared-service links).
+  - One Haiku call labels technology, customer, time and decision load against fixed lists; any label off the list falls back to a code default, recorded per label.
+  - Writes `drivers.json`; event `drivers_set`.
+  - Tests: `tests/test_drivers.py` (3).
+- **Step 4:** the unfold evaluator (`kernel/mode.py` `evaluate` / `pick`, `kernel/org.py` `decide_structure`).
+  - Candidates: execute, delegate, and 1–2 code groupings (by area/shared files; then by technology). More than 4 groups are merged by links.
+  - Rules: per-child S1 (done checks, disjoint paths, decision load ≥ med, sibling links), coupling ratio, the load threshold, hard limits (max children, min budget per child, strictly smaller).
+  - Net benefit: every term is logged.
+  - Ties go to the simpler structure. A forced mode never waives a rule.
+  - Calibration lives in engines.yaml `unfold:` and comes from Stage 2 runs 2de459f0 and 1623e7fc. Both had 3 tasks, so the per-task slope is an assumption, stated there.
+  - `--mode unfold` in the CLI and API.
+  - Small jobs and forced modes log `unfold_decision` without model calls.
+  - Tests: `tests/test_evaluator.py` (7) plus 2 run-level tests.
+  - One full suite run covered steps 3 and 4: 256 passed in 41 s.
+
 ## Next
-- Step 3: complexity drivers.
+- Step 5: contract writer and contract-first registry.
 
 ## Open issues
 - (none yet)

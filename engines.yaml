@@ -122,3 +122,26 @@ roles:
 # Stage 2 scheduler: how many task workers may run at once (a task's max_parallel may lower it).
 scheduler:
   concurrency: 3
+
+# Stage 3: the unfold evaluator (kernel/mode.py). Plain numbers, every one logged in unfold_decision.
+# Calibration: Stage 2 live delegate runs 2de459f0 and 1623e7fc (3 tasks each): planner context
+# 8024 / 8097 tokens, 3 decisions, manager/worker cost ratio 0.28 / 0.28. Both runs had 3 tasks, so
+# the per-task slope is an assumption (about one task spec plus its packet notes), not a fit.
+unfold:
+  calibration_runs: [2de459f0, 1623e7fc]
+  context_base: 5400            # parent context with no tasks: 8060 measured - 3 x 900
+  context_per_task: 900         # parent context per planned task (assumed slope, see above)
+  decisions_per_task: 1.0       # measured: 3 decisions for 3 tasks
+  tasks_per_activity: {low: 1, med: 2, high: 3}
+  breaking_context: 30000       # projected delegate parent context above this = the parent is overloaded
+  breaking_decisions: 14        # ... or this many parent decisions
+  execute_max_tasks: 4          # one worker beyond this many tasks' worth of work starts to drown
+  max_coupling: 0.34            # share of activity links crossing children; above it, don't split
+  max_children: 4
+  min_child_usd: 0.5            # a child needs at least this much budget to finish anything
+  parent_reserve: 0.25          # share of the budget the parent keeps (registry, integration, audit)
+  max_sibling_links: 3          # S1 test: a child linked to more siblings than this isn't autonomous
+  child_context: 1800           # parent context per child (its report summary + contract)
+  child_decisions: 3            # parent decisions per child (charter, report, spot check)
+  weights: {parallel: 1.0, context_per_1k: 0.1, decision: 0.2, overload_task: 0.5, plan_cost: 0.5,
+            child_cost: 0.75, registry_cost: 0.5}

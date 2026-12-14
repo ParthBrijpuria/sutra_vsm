@@ -274,8 +274,17 @@ def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
         ctx.log.ours("guard_blocked", f"depth: {ctx.unit_id} may not unfold (depth limit {MAX_DEPTH})", kind="depth",
                      reason=f"a unit at depth {ctx.depth} can't create children (Stage 3 allows one level)")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {ctx.unit_id} may not unfold")
-    choice = mode_mod.choose(ctx.options.get("mode") or "auto", ctx.task.size, charter.model_dump(),
-                             ctx.task.limits.delegate_min_checks)
+    requested = ctx.options.get("mode") or "auto"
+    choice = mode_mod.choose(requested, ctx.task.size, charter.model_dump(), ctx.task.limits.delegate_min_checks)
+    if ctx.may_unfold:  # Stage 3: the root decides between execute, delegate and unfold
+        from kernel import org
+        decision = org.decide_structure(ctx, charter, choice)
+        if decision.chosen == "unfold":
+            choice = mode_mod.Choice("unfold", decision.reason, requested, {**choice.inputs, **decision.inputs})
+            ctx.log.ours("work_mode_chosen", f"unfold: {decision.reason}"[:120], **choice.as_event())
+            return choice, decision
+        if decision.chosen == "execute" and choice.candidate:
+            choice = mode_mod.Choice("execute", decision.reason, requested, {**choice.inputs, **decision.inputs})
     tg = None
     if choice.candidate:  # the planner decides the rest (a valid plan with parallel parts)
         choice, tg = delegate.decide(ctx, charter, choice)

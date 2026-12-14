@@ -75,7 +75,7 @@ class NewRun(BaseModel):
     engine: str = "claude"
     model: str | None = None
     plant_gap: bool = False  # demo aid, demo tasks only
-    mode: str = "auto"  # Stage 2: execute | delegate | auto
+    mode: str = "auto"  # execute | delegate | unfold (Stage 3) | auto
 
 
 class Answer(BaseModel):
@@ -319,8 +319,8 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "plant_gap only works with a demo task")
         if body.engine not in ENGINES:
             raise HTTPException(400, f"unknown engine {body.engine}")
-        if body.mode not in ("execute", "delegate", "auto"):
-            raise HTTPException(400, "mode must be execute, delegate or auto")
+        if body.mode not in ("execute", "delegate", "unfold", "auto"):
+            raise HTTPException(400, "mode must be execute, delegate, unfold or auto")
         with _active_lock:
             if _active:
                 raise HTTPException(409, "a run is already in progress (one unit at a time)")

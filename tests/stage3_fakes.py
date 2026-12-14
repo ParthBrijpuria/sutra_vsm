@@ -15,29 +15,12 @@ from kernel.tasks import goal_task
 from kernel.unit_runner import Ctx
 from log.events import EventLog
 from sandbox.manager import LocalSandbox
-from tests.delegate_fakes import CHARTER, GOAL, FakeEngine, default_handlers
+from tests.delegate_fakes import CHARTER, GOAL, FakeEngine, act, default_handlers, kit_activities  # noqa: F401
 
 
 def kit_charter() -> Charter:
     return Charter.model_validate({**CHARTER, "goal": GOAL, "budget": {},
                                    "done_checks": [{**d, "id": f"dc{i + 1}"} for i, d in enumerate(CHARTER["done_checks"])]})
-
-
-def act(aid, name, dcs, touches, deps=(), skills=("python",), services=(), uncertainty="med", source=None):
-    return {"id": aid, "name": name, "outputs": list(touches), "done_checks": list(dcs), "depends_on": list(deps),
-            "skills": list(skills), "touches": list(touches), "services": list(services), "uncertainty": uncertainty,
-            "source_trace": source or "Build a Python package `kit` with three parts"}
-
-
-def kit_activities() -> dict:
-    return {"activities": [
-        act("A1", "money", ["dc1"], ["kit/money.py", "tests/test_money.py"],
-            source="`kit/money.py` has to_money(value) that returns a Decimal with two places"),
-        act("A2", "text", ["dc2"], ["kit/text.py", "tests/test_text.py"],
-            source="`kit/text.py` has slug(s) that lowercases and joins words with dashes"),
-        act("A3", "report", ["dc3"], ["kit/__init__.py", "kit/report.py", "tests/test_report.py"], deps=["A1"],
-            source="`kit/report.py` has report(amounts) that returns the total as text using to_money"),
-    ]}
 
 
 @pytest.fixture

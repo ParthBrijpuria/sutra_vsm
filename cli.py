@@ -1,7 +1,7 @@
 """vsm: the Stage 1 workbench CLI. One unit per run.
 
   vsm run "your goal in plain words" [--engine claude] [--model sonnet] [--keep]
-  vsm run --task demo-01 [--plant-gap] [--mode execute|delegate|auto]
+  vsm run --task demo-01 [--plant-gap] [--mode execute|delegate|unfold|auto]
   vsm answer <run_id|prefix|last> "your answer"     (a unit waiting with needs_human)
   vsm show <run_id|prefix|last> [--follow] [--full] [--diff] [--raw] [--call <call_id prefix>]
   vsm reindex
@@ -35,7 +35,8 @@ def run(goal: str = typer.Argument(None, help="what you want built, in plain wor
         no_check: bool = typer.Option(False, "--no-check", help="skip hidden acceptance tests (demo tasks)"),
         quiet: bool = typer.Option(False, help="don't stream steps while running"),
         mode: str = typer.Option("auto", help="execute (one worker), delegate (planner + parallel workers), "
-                                              "or auto (a rule decides; it says why)"),
+                                              "unfold (child units with their own charters), "
+                                              "or auto (code rules decide; they say why)"),
         plant_gap: bool = typer.Option(False, "--plant-gap", help="demo tasks: hide one done check's tests "
                                                                   "after the first work round")):
     """Run one unit (charter -> work -> audit -> report) on a fresh goal or a demo task."""
@@ -45,8 +46,8 @@ def run(goal: str = typer.Argument(None, help="what you want built, in plain wor
     if bool(goal) == bool(task):
         typer.echo('give a goal ("vsm run \"build ...\"") or --task <id>, not both', err=True)
         raise typer.Exit(2)
-    if mode not in ("execute", "delegate", "auto"):
-        typer.echo("--mode must be execute, delegate or auto", err=True)
+    if mode not in ("execute", "delegate", "unfold", "auto"):
+        typer.echo("--mode must be execute, delegate, unfold or auto", err=True)
         raise typer.Exit(2)
     if plant_gap and not task:
         typer.echo("--plant-gap only works with a demo --task", err=True)

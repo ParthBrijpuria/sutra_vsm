@@ -132,6 +132,19 @@ def test_auto_executes_when_the_planner_finds_one_task(denv, monkeypatch):
     chosen = of(events, "work_mode_chosen")[0].data
     assert chosen["mode"] == "execute" and "no parallel parts" in chosen["reason"]
     assert chosen["inputs"]["graph_width"] == 1
+    # Stage 3: before the planner, the evaluator scored execute / delegate (no split: one area)
+    dec = of(events, "unfold_decision")[0].data
+    assert dec["chosen"] == "delegate" and [c["kind"] for c in dec["candidates"]] == ["execute", "delegate"]
+    assert eng.counts["activities"] == 1 and eng.counts["driver_labels"] == 1
+    org = fold_unit(events)["org"]
+    assert org["decision"]["chosen"] == "delegate" and len(org["activities"]) == 3 and org["drivers"]["drivers"]
+
+
+def test_a_small_goal_logs_its_no_split_decision_without_model_calls(denv):
+    out, events, eng = denv(mode="auto")
+    dec = of(events, "unfold_decision")[0].data
+    assert dec["chosen"] == "execute" and "no activity model needed" in dec["reason"]
+    assert "activities" not in eng.counts and "driver_labels" not in eng.counts
 
 
 # --- steps 3-6: a delegate run -----------------------------------------------------------
