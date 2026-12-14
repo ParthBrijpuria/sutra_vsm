@@ -7,3 +7,7 @@
   - M3 (an unfolding unit's TASCOI actors = its child ids);
   - speed: the planner call starts alongside the activity model with a bounded money/turn share; it is used only if delegate is chosen, and the decision uses the budget from before.
   - Plans carry an `id` (UI contract gap).
+- **Step 6:** Register `oscillation.check` for validation. Call `oscillation.record(ctx, plan, time.time())` before logging each `restructure_applied` with its plan, so a resumed run can restore the limits.
+  The load meter includes diagnosis and restructuring in management spend and reports them in a separate bucket.
+- **Step 7:** Register `decide.check` to validate affordability, checkpoint readiness, functions-table authority, and charter changes. Use the `by` field from `decide.decide` for protocol submission.
+  Decisions log their deciding rule. Goal changes and loosened constraints queue a question for the human.

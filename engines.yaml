@@ -160,3 +160,8 @@ recursion:
   max_depth: 3          # the root is depth 0; a unit at max_depth never unfolds
   max_units: 12         # units made in one run (a retry is the same unit)
   max_live_units: 8     # units running at once
+
+restructure:
+  cooldown_s: 120       # give affected units time to work under the new structure
+  max_changes: 3        # limit how much structural rework one run can do
+  max_usd: 0.50         # bound known spending on diagnosis and restructuring
