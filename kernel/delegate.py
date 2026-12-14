@@ -267,6 +267,13 @@ class Delegation:
                 log.ours("guard_blocked", f"ownership ({lane} · {tid}): {viol[0]}"[:120], kind="ownership",
                          reason=f"{tid} changed files it doesn't own", problems=viol, call_id=call.call_id, **tag)
                 return TaskRun(tid, lane, "failed", "other", f"changed files it doesn't own: {', '.join(viol)[:200]}")
+            wrote = any(after.get(p) != before.get(p) for p in set(after) | set(before) if s2.owned(t, p))
+            if status == "failed" and wrote:
+                # The worker gave up, but its files are there: our check decides, not its claim
+                # (live: a worker whose own pytest call was denied reported failure on working code).
+                log.ours("task_status", f"{tid}: worker said failed ({cause}); checking its files anyway",
+                         status="checking", **tag)
+                status = "done"
             if status != "done":
                 if status == "need_help":  # no human mid-flight in delegate mode: the unit decides
                     cause = cause or "missing_context"

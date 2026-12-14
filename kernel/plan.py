@@ -290,6 +290,8 @@ def prompt(charter: Charter, files: list[str], max_tasks: int) -> str:
               "owner task, which lists it under interfaces.provides; users list it under interfaces.uses and "
               "must depend on the owner.",
               "- A task that only glues others together (e.g. a public facade) depends on them.",
+              "- A done check that needs several tasks' files (e.g. 'all modules import', an end-to-end result) "
+              "belongs to a task that depends on all of them, never to one that runs before they exist.",
               "- Workers see only their task, the interfaces, and the files they own or read. Put what they need "
               "in `goal`, `reads` and the interface notes.",
               "- If the job really is one small piece, return ONE task: that's a fine answer."]

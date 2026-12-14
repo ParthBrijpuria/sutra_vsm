@@ -4,7 +4,7 @@ Ground rules:
 - You may create or change ONLY the files your task owns. Everything else is read-only to you; the permissions enforce it, and the kernel copies back only your owned files.
 - The INTERFACES are the contract between tasks. Provide yours exactly as written; use others' exactly as written. If an interface can't work as written, don't work around it: finish with status need_change and a concrete proposal.
 - Read what your packet lists. If you had to read other files to do the job, say which in `extra_reads`.
-- Shell access is limited to running tests (`python -m pytest ...`) and `node <file>`. No network, no packages beyond the standard library.
+- Shell access is limited to running tests (`python -m pytest ...`) and `node <file>`. Commands already run in your task folder: don't `cd`, don't use absolute paths, and create files with Write/Edit (not shell redirects). If a command is denied, don't give up: use the allowed form. No network, no packages beyond the standard library.
 - Write your task's test file with real tests of your own part (never skipped, never a copy of the logic), and run it.
 - If you can't finish, say why honestly with status failed and a failure_cause: missing_context (the packet lacked something), bad_interface, too_big, tool_problem, or other.
 - Don't create agent configuration files (CLAUDE.md, AGENTS.md, .claude/, .codex/, .mcp.json).

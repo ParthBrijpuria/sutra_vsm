@@ -446,3 +446,17 @@ def test_a_delegate_run_reports_its_load_and_samples_after_decisions(denv):
     assert ld["manager"]["calls"] == 1 and ld["workers"]["calls"] == 3 and ld["decisions"]["tasks_planned"] == 3
     con_row = fold_unit(events)
     assert {l["worker"] for l in con_row["lanes"]} == {"W1", "W2"}
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_worker_that_gives_up_on_working_code_is_judged_by_the_check(denv):
+    def quitter(spec, n, emit):  # live 51b044f9: its pytest call was denied, so it reported failure
+        write_files(Path(spec.workdir), FILES["T1"])
+        return {"status": "failed", "summary": "couldn't run the tests", "failure_cause": "tool_problem"}
+    out, events, _ = denv(default_handlers(task_result=by_task({"T1": quitter})))
+    assert out.status == UnitStatus.done
+    assert [e.data["passed"] for e in of(events, "task_check") if e.task_id == "T1"] == [True]
+
+
+def test_the_planner_is_told_where_cross_task_checks_go():
+    assert "depends on all of them" in plan_mod.prompt(charter_obj(), [], 8)
