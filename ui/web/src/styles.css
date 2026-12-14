@@ -1,29 +1,21 @@
-/* Calm, dense, technical. Monospace only for code and identifiers. */
-:root, :root[data-theme="dark"] {
-  --bg: #0b0b0b; --panel: #121212; --panel-2: #1e1e1e; --line: #232323; --line-2: #333333;
-  --text: #f1f1f1; --muted: #a1a1a1; --faint: #898989; --accent: #7aa2f7; --accent-ink: #0b0b0b;
-  --add-bg: rgba(63, 185, 80, .13); --del-bg: rgba(248, 81, 73, .13); --add: #56d364; --del: #f47067;
-  --st-ok: #3fb950; --st-bad_answer: #d29922; --st-over_budget: #db61a2; --st-out_of_turns: #c69026;
-  --st-timed_out: #f0883e; --st-usage_limited: #a371f7; --st-auth_error: #f85149; --st-infra_error: #8b949e;
-  --st-running: #58a6ff;
-  color-scheme: dark;
-}
-:root[data-theme="light"] {
-  --bg: #fafafa; --panel: #fafafa; --panel-2: #efefef; --line: #e3e6ea; --line-2: #d3d8de;
-  --text: #1f2328; --muted: #656d76; --faint: #9aa1a9; --accent: #3a63d6; --accent-ink: #fafafa;
-  --add-bg: #e6f6ea; --del-bg: #fdecea; --add: #1a7f37; --del: #cf222e;
-  --st-ok: #1a7f37; --st-bad_answer: #9a6700; --st-over_budget: #bf3989; --st-out_of_turns: #8a6100;
-  --st-timed_out: #bc4c00; --st-usage_limited: #8250df; --st-auth_error: #cf222e; --st-infra_error: #6e7781;
-  --st-running: #0969da;
-  color-scheme: light;
+/* Legacy v1 styles, restyled onto the v2 tokens (src/ui/tokens.css).
+ * The v1 components (Timeline, UnitView, Unfold, Regulation, Restructuring, Delegation, Canvas,
+ * DeliverablePane) and the v1 pages still use these class names. New code uses src/ui components
+ * (classes prefixed ui-, sh-, rp-, sg-) and must not reuse the names below.
+ *
+ * Old variable -> new token. --bg, --accent, --add, --del, --add-bg and --del-bg already share
+ * their names with the v2 tokens, so they are not redefined here. */
+:root, .theme-light, .theme-dark {
+  --panel: var(--surface); --panel-2: var(--bg-subtle); --line: var(--border); --line-2: var(--border-strong);
+  --text: var(--fg); --muted: var(--fg-muted); --faint: var(--fg-faint); --accent-ink: var(--bg);
+  --st-ok: var(--ok); --st-running: var(--accent);
+  --st-bad_answer: var(--warn); --st-over_budget: var(--warn); --st-out_of_turns: var(--warn); --st-usage_limited: var(--warn);
+  --st-timed_out: var(--err); --st-auth_error: var(--err); --st-infra_error: var(--err);
+  --mono: var(--font-mono);
 }
 
-* { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; }
-body { overflow:hidden; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, "Segoe UI", system-ui, Roboto, sans-serif; }
-a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-code, .mono, pre, .code { font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace; font-size: 12px; }
+code, .mono, pre, .code { font-family: var(--font-mono); font-size: 12px; }
 h1 { font-size: 16px; font-weight: 600; margin: 0; }
 h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .muted { color: var(--muted); }
@@ -32,44 +24,28 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .add { color: var(--add); } .del { color: var(--del); }
 .error { color: var(--st-auth_error); }
 .warn { color: var(--st-bad_answer); }
-button, select, input {
-  font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2);
-  border-radius: 6px; padding: 4px 10px; height: 32px;
+/* Element defaults for v1 controls. :where() keeps them at zero specificity so any class wins. */
+:where(button, select, input, textarea) {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm); padding: 4px 10px; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
-button { cursor: pointer; }
-button:hover { border-color: var(--faint); }
-button.primary, a.primary { background: #2866ee; color: white; border-color: #397aff; font-weight: 600; }
-button.primary:disabled { opacity: .5; cursor: default; }
+:where(button, select, input) { height: 32px; }
+:where(button) { cursor: pointer; }
+:where(button:hover) { border-color: var(--fg-faint); }
+:where(button:disabled) { cursor: default; opacity: .5; }
+button.primary, a.primary { background: var(--fg); color: var(--bg); border: 1px solid var(--fg); font-weight: 500; }
+button.primary:hover, a.primary:hover { opacity: .88; text-decoration: none; }
+button.primary:disabled { opacity: .4; cursor: default; }
 button.sm { height: 24px; padding: 0 10px; }
 button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.ghost:hover { background: var(--surface-hover); color: var(--fg); }
 input[type="search"] { width: 240px; }
 
-/* shell */
-:root { --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { display: grid; grid-template-columns: clamp(206px, 16.5vw, 260px) minmax(0,1fr); height: 100%; }
-.mobile { display: none; }
-.side { border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 10px; overflow: auto; }
-.brand, .new-run, .history a, .history header, .side-foot { display:flex; gap:9px; align-items:center; padding: 0 9px; }
-.brand { font-size: 15px; font-weight: 600; min-height: 54px; }
-.stage, kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line-2); border-radius: 20px; padding: 2px 6px; }
-.new-run { min-height: 35px; border: 1px solid var(--line-2); background: var(--panel); font-weight: 500; }
-.new-run span { font-size: 17px; }
-.history { scrollbar-width:thin; flex: 1; min-height: 100px; overflow: auto; padding-bottom:12px; }
-.history header { justify-content:space-between; margin: 15px 0 5px; color:var(--muted); font-size:12px; }
-.history a, .new-run, .side li a { color:var(--text); border-radius:7px; }
-.history a { height:32px; }
-.history a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.history time { margin-left:auto; font: 11px var(--mono); color:var(--muted); }
-.side a:hover, .side a.on { background:var(--panel-2); text-decoration:none; }
-.side ul { list-style:none; margin:0; padding:9px 0; border-top:1px solid var(--line); }
-.side li a, .nav-disabled { display:block; padding:5px 9px; }
-.nav-disabled { color:var(--faint); font-size:12px; }
-.nav-disabled .stage { float:right; font-size:10px; }
-.side-foot { justify-content:space-between; border-top:1px solid var(--line); min-height:50px; color:var(--muted); font-size:12px; }
-main { overflow:auto; }
-.page { padding: 0 24px 40px; max-width:1500px; margin:auto; }
+/* v1 page frame (RunsPage, TasksPage, SourcePage, ArchitecturePage until part B replaces them) */
+.stage, .actions kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line-2); border-radius: 20px; padding: 2px 6px; }
+.page { padding: 0 var(--gutter) var(--s-12); max-width: var(--content-max); margin: 0 auto; }
 .page-head, .bar { display:flex; align-items:center; gap:12px; min-height:56px; padding:10px 0; flex-wrap:wrap; }
+.page-head h1 { font-size: var(--text-20); letter-spacing: var(--tracking-tight); }
 .filters { display:flex; gap:8px; margin-left:auto; flex-wrap:wrap; }
 .crumbs { color:var(--muted); padding:16px 0; }
 .empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line-2); border-radius: 8px; }
@@ -85,25 +61,25 @@ main { overflow:auto; }
 .st-running .dot { animation: pulse 1.2s infinite; }
 
 /* tables */
-table.grid { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.grid { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .grid th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
 .grid td { padding: 12px 9px; border-bottom: 1px solid var(--line); overflow-wrap:anywhere; }
 .grid tr:last-child td { border-bottom: 0; }
 .grid tr.click { cursor: pointer; }
-.grid tr.click:hover td { background: var(--panel-2); }
+.grid tr.click:hover td { background: var(--surface-hover); }
 .grid .r { font:12px var(--mono); white-space:nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .grid.compact td { padding: 4px 8px; }
 
 /* Workspace */
 .workspace { display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,24vw,390px); height:100%; }
-.workspace > section, aside { overflow:auto; }
+.workspace > section, .workspace > aside { overflow:auto; }
 .bar { padding-inline:20px; border-bottom:1px solid var(--line); }
 .bar h1 { font-size:15px; }
 .bar a, .bar .switch { margin-left:auto; }
 .bar a { color:var(--muted); }
 .run { display:flex; flex-direction:column; }
 .run-content { overflow:auto; padding:24px clamp(16px,3vw,56px); }
-aside { border-left:1px solid var(--line); overflow-wrap:anywhere; }
+.workspace > aside { border-left:1px solid var(--line); overflow-wrap:anywhere; }
 aside h2, .panel-title { font-weight:500; font-size:13px; }
 aside > h2 { padding:18px 18px 0; }
 .panel-title { border-block:1px solid var(--line); padding:12px 18px; }
@@ -125,7 +101,7 @@ aside .prose { padding:18px; color:var(--muted); line-height:1.65; }
 .seg { display: inline-flex; }
 .seg button { border-radius: 0; height: 24px; padding: 0 10px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
-.seg button.on { background: #2866ee; color: white; border-color: #397aff; }
+.seg button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
 /* timeline */
 .tl-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
@@ -185,7 +161,7 @@ details .prose { margin-top: 6px; padding: 8px 10px; background: var(--panel-2);
 .actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .actions svg { vertical-align:middle; margin-right:4px; }
 .actions > button:not(.primary) { background:transparent; }
-kbd { margin-left:auto; border-radius:5px; }
+.actions kbd { margin-left:auto; border-radius:5px; }
 /* Architecture page + source viewer */
 .arch { max-width: 1100px; padding-top:18px; }
 .arch-src { margin: 0 0 6px; }
@@ -214,16 +190,11 @@ pre.src .ln { display: inline-block; width: 44px; padding-right: 12px; text-alig
 @media(max-width:1120px) {
   .workspace { display:block; }
   .workspace > section { min-height:65%; }
-  aside { border:0; border-top:1px solid var(--line); }
+  .workspace > aside { border:0; border-top:1px solid var(--line); }
   .run-content { overflow:visible; }
   .composer { width:90%; }
 }
 @media(max-width:760px) {
-  .shell { grid-template-columns:100%; grid-template-rows:42px 1fr; }
-  .mobile { display:block; text-align:left; height:42px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:var(--bg); }
-  .side { display:none; }
-  .menu-open .side { display:flex; }
-  .menu-open main { display:none; }
   .page { padding-inline:12px; }
   .page-head { position:sticky; left:0; }
   .bar .switch, .filters { margin-left:0; }

@@ -142,7 +142,8 @@ test("resume reconnects after the first close and recovers when SSE ends early",
     expect(run).toHaveBeenCalledTimes(2);
     expect(fetchOutput).toHaveBeenCalledTimes(2);
     expect(el.textContent).toContain("Answered questions");
-    expect(el.querySelector(".bar .badge")?.textContent).toBe("done");
+    expect(el.querySelector(".rp-header .ui-status")?.getAttribute("data-status")).toBe("done");
+    expect(el.querySelector(".rp-header .ui-status")?.textContent).toBe("Done");
   } finally {
     act(() => root.unmount());
     vi.restoreAllMocks();
@@ -155,7 +156,7 @@ const output = {
   files: [{ path: "main.py", size: 88, url: "/main.py", test: false }],
 };
 
-async function withOutput(data: Awaited<ReturnType<typeof api.deliverable>>, check: (el: HTMLElement) => void) {
+async function withOutput(data: Awaited<ReturnType<typeof api.deliverable>>, check: (el: HTMLElement) => void, tab = "deliverable") {
   const detail = answered as unknown as RunDetail;
   vi.spyOn(api, "run").mockResolvedValue(detail);
   vi.spyOn(api, "deliverable").mockResolvedValue(data);
@@ -163,7 +164,7 @@ async function withOutput(data: Awaited<ReturnType<typeof api.deliverable>>, che
   const el = document.createElement("div");
   const root = createRoot(el);
   try {
-    await act(async () => root.render(<RunPage id={detail.run_id} tab="diff" />));
+    await act(async () => root.render(<RunPage id={detail.run_id} tab={tab} />));
     check(el);
   } finally {
     act(() => root.unmount());
@@ -172,12 +173,12 @@ async function withOutput(data: Awaited<ReturnType<typeof api.deliverable>>, che
   }
 }
 
-test("retired tab falls back to Unit and only current tabs remain", async () => {
+test("retired tab falls back to Overview and only current tabs remain", async () => {
   await withOutput({ ...output, kind: "files" }, (el) => {
-    expect(Array.from(el.querySelectorAll(".bar .switch button"), b => b.textContent))
-      .toEqual(["unit", "timeline", "canvas"]);
-    expect(el.querySelector(".switch .on")?.textContent).toBe("unit");
-  });
+    expect(Array.from(el.querySelectorAll(".rp-tabs .ui-tab-label"), b => b.textContent))
+      .toEqual(["Overview", "Organisation", "Timeline", "Decisions", "Regulation", "Deliverable", "Raw"]);
+    expect(el.querySelector('.rp-tabs [aria-current="page"] .ui-tab-label')?.textContent).toBe("Overview");
+  }, "diff");
 });
 
 test("web app opens directly and previews in an opaque sandbox", async () => {

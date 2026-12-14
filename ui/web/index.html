@@ -4,7 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.svg" />
-    <title>vsm workbench</title>
+    <title>Sutra workbench</title>
+    <script>
+      // Apply the saved theme before first paint (no flash). Mirrors src/ui/theme.ts.
+      (function () {
+        try {
+          var p = localStorage.getItem("vsm-theme");
+          var dark = p === "dark" || ((p !== "light") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
