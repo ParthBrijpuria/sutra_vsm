@@ -61,3 +61,24 @@ def test_follow_reads_until_run_closed(tmp_path):
     path = fake_run(tmp_path)
     got = list(follow_events(path, poll_s=0.01, idle_timeout_s=2))
     assert got[-1].type == "run_closed" and len(got) == len(read_events(path))
+
+
+def test_live_tail_survives_a_split_multibyte_character_and_torn_lines(tmp_path):
+    from log.events import Tail, read_events
+    from log.events import EventLog
+    p = tmp_path / "r.events.jsonl"
+    log = EventLog(p, "r", "claude")
+    log.ours("run_started", "a · b → c")
+    data = p.read_bytes()
+    p.write_bytes(b"")
+    tail = Tail(p)
+    cut = data.index("·".encode()) + 1  # in the middle of the 2-byte character
+    with open(p, "ab") as f:
+        f.write(data[:cut])
+    assert tail.read_new() == []
+    with open(p, "ab") as f:
+        f.write(data[cut:])
+        f.write(b'{"seq": 1, "torn')  # a writer that died mid-line
+    evs = tail.read_new()
+    assert [e.summary for e in evs] == ["a · b → c"]
+    assert [e.summary for e in read_events(p)] == ["a · b → c"]  # replay skips the torn line too

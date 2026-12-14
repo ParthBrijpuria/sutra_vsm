@@ -3,7 +3,9 @@
 Two parts, neither of which sees the worker's reasoning:
   1. Code checks (they carry the most weight), on a clean copy of the work:
        own_tests    the project's own tests pass (safe pytest: agent files can't fake it)
-       done_checks  every done check has at least one passing test named test_<id>_...
+       done_checks  every done check has at least one passing test named test_<id>_..., and
+                    those tests FAIL once the deliverable is emptied (else they test nothing:
+                    `assert True`, import-only tests, tests of a copy of the logic)
        imports      every changed module imports
        scope        changed files stay inside the run folder, and no agent-config files
   2. A fresh reviewer: a new model session that sees only the charter, the final files and the
@@ -15,7 +17,8 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import PurePosixPath
+import shutil
+from pathlib import Path, PurePosixPath
 
 from kernel.charter import Charter
 from sandbox.manager import CONFIG_NAMES, import_check, safe_pytest
@@ -58,6 +61,33 @@ def _module_name(path: str) -> str | None:
     return ".".join(parts)
 
 
+def is_test_file(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    name = parts[-1]
+    return (any(p in ("tests", "test") for p in parts[:-1]) or name.startswith("test_")
+            or name.endswith(("_test.py", ".test.js", ".spec.js")) or name == "conftest.py")
+
+
+def hollow_tests(copy_dir, scratch, changed: list[str], dc_ids: list[str]) -> list[str]:
+    """Done checks whose tests still pass after every changed non-test file is emptied.
+    A test that really exercises the deliverable can't survive that."""
+    deliverable = [p for p in changed if not is_test_file(p) and (Path(copy_dir) / p).is_file()]
+    blank = Path(scratch) / "blanked"
+    shutil.rmtree(blank, ignore_errors=True)
+    shutil.copytree(copy_dir, blank)
+    for p in deliverable:
+        (blank / p).write_bytes(b"")
+    tests = safe_pytest(blank, ["."], Path(scratch), name="blanked",
+                        extra_args=["-k", "test_dc", "--continue-on-collection-errors"])
+    hollow = []
+    for dc in dc_ids:
+        mine = [c for c in tests["cases"] if re.search(rf"(^|::|\.)test_{dc}(_|$|\[)", c["name"], re.I)]
+        if mine and all(c["outcome"] == "passed" for c in mine):
+            hollow.append(dc)
+    shutil.rmtree(blank, ignore_errors=True)
+    return hollow
+
+
 def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list[dict]:
     """Return [{name, passed, detail, ...}] for the four code checks."""
     out: list[dict] = []
@@ -83,13 +113,17 @@ def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list
             skipped.append(dc.id)
         elif any(c["outcome"] != "passed" for c in mine):
             failing.append(dc.id)
-    bad = missing or failing or skipped
+    passing = [dc.id for dc in charter.done_checks if dc.id not in missing + failing + skipped]
+    hollow = hollow_tests(copy_dir, scratch, changed, passing) if passing else []
+    bad = missing or failing or skipped or hollow
     out.append({"name": "done_checks", "passed": not bad,
-                "detail": "all done checks have passing tests" if not bad else
+                "detail": "all done checks have passing tests that depend on the deliverable" if not bad else
                 ("; ".join(x for x in (f"no test for {', '.join(missing)}" if missing else "",
                                       f"failing tests for {', '.join(failing)}" if failing else "",
-                                      f"only skipped tests for {', '.join(skipped)}" if skipped else "") if x)),
-                "missing": missing, "failing": failing, "skipped": skipped})
+                                      f"only skipped tests for {', '.join(skipped)}" if skipped else "",
+                                      f"tests for {', '.join(hollow)} still pass with the deliverable emptied, "
+                                      f"so they don't test it" if hollow else "") if x)),
+                "missing": missing, "failing": failing, "skipped": skipped, "hollow": hollow})
 
     mods = sorted({m for p in changed if (m := _module_name(p))})
     errors = {m: e for m, e in import_check(copy_dir, mods).items() if e}

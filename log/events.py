@@ -25,7 +25,8 @@ OUR_EVENTS = {
     # additions (docs/stage0_plan.md): freeze summary, cleanup, and the end-of-run marker
     "freeze_done", "sandbox_deleted", "run_closed",
     # Stage 1: one trustworthy unit (docs/stage1_plan.md, "Event contract")
-    "unit_started", "call_started", "call_finished", "charter_set", "invented_scope",
+    "unit_started", "call_started", "call_finished", "charter_set", "invented_scope", "charter_repair",
+    "uncovered_goal",
     "needs_human", "human_answer", "run_resumed", "worker_result", "check_result",
     "review_findings", "audit_verdict", "rework_sent", "gap_planted", "guard_blocked",
     "report_mismatch", "unit_report", "unit_finished",
@@ -33,6 +34,7 @@ OUR_EVENTS = {
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
     "charter_set": "S5", "invented_scope": "S5", "needs_human": "S5", "human_answer": "S5",
+    "charter_repair": "S5", "uncovered_goal": "S5",
     "unit_report": "S5", "worker_result": "S1", "guard_blocked": "S3", "check_result": "S3*",
     "review_findings": "S3*", "audit_verdict": "S3*", "rework_sent": "S4",
 }
@@ -119,21 +121,40 @@ class EventLog:
         return self._write("agent", ev.type, ev.summary, data)
 
 
+def _parse_line(line: str) -> Event | None:
+    """One events line, or None if it can't be parsed (a crash mid-write leaves a torn line;
+    one bad line must never stop a replay or a live view)."""
+    try:
+        return Event.model_validate_json(line)
+    except ValueError:
+        return None
+
+
 def read_events(path: Path) -> list[Event]:
     if not Path(path).exists():
         return []
-    with open(path, encoding="utf-8") as f:
-        return [Event.model_validate_json(line) for line in f if line.strip()]
+    with open(path, "rb") as f:
+        data = f.read()
+    # The writer may be half-way through the last line right now: a torn line just doesn't parse.
+    out = []
+    for raw in data.split(b"\n"):
+        if raw.strip():
+            ev = _parse_line(raw.decode("utf-8", errors="replace"))
+            if ev is not None:
+                out.append(ev)
+    return out
 
 
 class Tail:
     """Incremental reader for an events file: each read_new() returns only the complete
-    lines appended since the last call. Shared by `vsm show --follow` and the UI's SSE."""
+    lines appended since the last call. Shared by `vsm show --follow` and the UI's SSE.
+    It buffers BYTES and decodes whole lines only: a read can end in the middle of a
+    multi-byte character (·, →, …), which used to crash the live view."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self.pos = 0
-        self.buf = ""
+        self.buf = b""
 
     def read_new(self) -> list[Event]:
         if not self.path.exists():
@@ -144,9 +165,15 @@ class Tail:
             self.pos = f.tell()
         if not chunk:
             return []
-        self.buf += chunk.decode("utf-8")
-        *complete, self.buf = self.buf.split("\n")
-        return [Event.model_validate_json(line) for line in complete if line.strip()]
+        self.buf += chunk
+        *complete, self.buf = self.buf.split(b"\n")
+        out = []
+        for raw in complete:
+            if raw.strip():
+                ev = _parse_line(raw.decode("utf-8", errors="replace"))
+                if ev is not None:
+                    out.append(ev)
+        return out
 
 
 def follow_events(path: Path, stop_type: str = "run_closed", poll_s: float = 0.4,

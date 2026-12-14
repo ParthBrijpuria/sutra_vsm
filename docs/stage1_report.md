@@ -117,6 +117,27 @@ on effects (events, files, statuses), not on words:
 Re-runs: `d808d94c` "build me a tic tac toe game" → done in round 0, $0.08 (a Python console game);
 `ebaa9cec` "... that runs in the browser" → done in round 0, $0.11, 5/5 tests running `game.js` under Node.
 
+## Hardening after the external audit
+
+An outside review reproduced each of these; all are fixed, with tests named after them.
+
+| Finding | Fix | Test |
+|---|---|---|
+| **Critical:** the agent's code ran inside pytest, so two lines in `split.py` (patching pytest's report) passed all 17 hidden demo-01 tests | Hidden tests now run in a pytest process that never imports the agent's code. Imports of its modules return proxies; every call goes to a separate host process and only plain data comes back (`sandbox/isolate.py`). The host's process tree is killed before results are written, and pytest's exit code must agree with the results file. Agent files can't shadow `pytest` or the stdlib. | `tests/test_isolation.py` (the cheat passes 17/17 without isolation, fails with it; also results-overwrite and early-exit cheats) |
+| **Critical:** done checks were matched by test *name* only (`test_dc1_…` with `assert True` counted) | The done-check tests also run against a copy with the worker's changed non-test files emptied; a check whose tests still pass doesn't test the deliverable and fails (`assert True`, import-only, tests of a copy of the logic). | `test_done_check_tests_that_dont_touch_the_deliverable_fail` |
+| **High:** the worker controls `.git` (hooks, fsmonitor, filters) and `.gitignore`, and the kernel ran `git add` | After setup the kernel never runs git: the diff is computed in Python against a snapshot taken at setup, over every real file (ignore files have no effect). The worker may not edit `.git/**`. | `tests/test_sandbox_files.py` |
+| **High:** grounding accepted meaning flips ("is empty" vs "is not empty") and once dropped a real requirement | Fuzzy matching tolerates small wording only: negations, numbers and direction words must match exactly, and a quote that leaves out a "not" just before it fails. Before anything is removed, the charter writer gets one repair call listing the failed quotes and any requirement sentence of the goal nothing covers; the reviewer also checks the charter against the goal. Done checks use the brief's field name, `test_idea` (old `text` still loads). A first version also removed items whose wording had a different number of negations than their quote; live run `e249df92` showed it dropping two real requirements, so it was taken out. | `test_grounding_is_strict`, `test_a_quote_that_drops_a_not_is_rejected`, `test_a_dropped_requirement_gets_one_repair_call_then_is_kept`, `test_real_requirements_with_a_negation_inside_are_kept` |
+| Stage 0: live log crashed | The tail buffers bytes and decodes whole lines only (a read could end inside `·` or `→`); torn lines are skipped in replay and live view. | `test_live_tail_survives_a_split_multibyte_character_and_torn_lines` |
+| Stage 0: checks ran outside any sandbox | Every check (own tests, emptied-deliverable run, imports, hidden tests) runs through the executor: Job Object with memory/process caps, minimal environment, whole tree killed afterwards, timeout. | `test_checks_run_jailed_minimal_env_and_leftovers_are_killed`, `test_a_hanging_check_times_out` |
+| Stage 0: symlinks followed when copying | Copies skip symlinks, junctions and hard links (logged as `links_skipped` in `freeze_done`); a planted link can't pull an outside file into the output, the diff or the hosted deliverable. | `test_hard_links_and_symlinks_are_not_copied` |
+
+Live check after the fixes: demo-01 `e4b20c1a` → done in round 0, 11 grounded done checks, hidden tests 17/17
+through isolation.
+
+Still open (unchanged): the local executor has no OS-level file or network isolation for code the agent runs
+(Docker executor is the fix), so test code can still read the user's files; the isolation above protects the
+*results*, not the machine.
+
 ## Known gaps
 
 - **Bash and test code still run as you.** The Bash rules are narrow, but `python -m pytest` runs

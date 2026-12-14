@@ -149,9 +149,9 @@ def unit_lines(events: list[Event]) -> list[str]:
     if c:
         out.append(f"  charter   {c.get('deliverable')}")
         for d in c.get("done_checks", []):
-            out.append(f"    {d['id']}: {d['text']}   ← \"{d['source']}\"")
+            out.append(f"    {d['id']}: {d.get('test_idea') or d.get('text')}   ← \"{d['source']}\"")
     for x in u["invented_scope"]:
-        out.append(f"  removed (invented scope): {x['text']}   ← \"{x['source']}\"")
+        out.append(f"  removed ({x.get('reason') or 'invented scope'}): {x['text']}   ← \"{x['source']}\"")
     for q in u["questions"]:
         out.append(f"  QUESTION  {q.get('question')}")
     for call in u["calls"]:

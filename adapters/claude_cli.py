@@ -89,7 +89,8 @@ def deny_rules(deny_read: list[str]) -> list[str]:
     for d in deny_read:
         rp = rule_path(d)
         rules += [f"Read({rp}/**)", f"Edit({rp}/**)"]
-    return rules
+    # The agent's own git repo: its config and hooks would let `git commit` run any command.
+    return rules + ["Edit(./.git/**)"]
 
 
 def tool_names(allowed: list[str]) -> list[str]:

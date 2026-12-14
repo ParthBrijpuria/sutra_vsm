@@ -15,22 +15,22 @@
       "description": "how we'll know it's done: short test ideas, each with its source words",
       "items": {
         "properties": {
-          "text": {
-            "description": "the item, in a short sentence",
-            "title": "Text",
+          "test_idea": {
+            "description": "a short test idea: what a test will check",
+            "title": "Test Idea",
             "type": "string"
           },
           "source": {
-            "description": "the exact words in the goal this item comes from",
+            "description": "the exact words in the goal this check comes from",
             "title": "Source",
             "type": "string"
           }
         },
         "required": [
-          "text",
+          "test_idea",
           "source"
         ],
-        "title": "Sourced",
+        "title": "DoneCheckDraft",
         "type": "object"
       },
       "title": "Done Checks",

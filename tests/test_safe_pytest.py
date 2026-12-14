@@ -110,3 +110,30 @@ def test_packages_in_the_copy_are_importable(tmp_path):
     (final / "tests" / "test_pkg.py").write_text("from pkg import VALUE\n\ndef test_v():\n    assert VALUE == 7\n")
     r = safe_pytest(final, ["tests"], tmp_path / "scratch")
     assert (r["total"], r["passed"]) == (1, 1), r["output_tail"]
+
+
+def test_checks_run_jailed_minimal_env_and_leftovers_are_killed(tmp_path, monkeypatch):
+    import os, time
+    from sandbox.manager import safe_pytest
+    monkeypatch.setenv("VSM_SECRET_PROBE", "leak")
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    marker = tmp_path / "still-alive"
+    (copy / "test_env.py").write_text(
+        "import os, subprocess, sys\n"
+        "def test_env():\n"
+        "    assert 'VSM_SECRET_PROBE' not in os.environ\n"
+        f"    subprocess.Popen([sys.executable, '-c', 'import time, pathlib; time.sleep(4); pathlib.Path(r\"{marker.as_posix()}\").write_text(\"x\")'])\n")
+    r = safe_pytest(copy, ["."], tmp_path / "scratch")
+    assert r["passed"] == 1, r["output_tail"]
+    time.sleep(6)
+    assert not marker.exists()  # the background child died with the check's job
+
+
+def test_a_hanging_check_times_out(tmp_path):
+    from sandbox.manager import safe_pytest
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    (copy / "test_hang.py").write_text("import time\ndef test_hang():\n    time.sleep(60)\n")
+    r = safe_pytest(copy, ["."], tmp_path / "scratch", timeout_s=5)
+    assert r["exit_code"] is None and "timed out" in r["output_tail"]

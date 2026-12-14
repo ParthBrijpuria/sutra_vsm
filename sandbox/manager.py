@@ -254,8 +254,89 @@ def _rmtree(path: Path) -> list[str]:
     return [p for p in left if not any(q != p and q.startswith(p + os.sep) for q in left)]
 
 
-def _copy_tree(src: Path, dst: Path, skip: set[str]) -> None:
-    shutil.copytree(src, dst, ignore=lambda _d, names: [n for n in names if n in skip], dirs_exist_ok=True)
+def _is_link(p: Path) -> bool:
+    """Symlinks, Windows junctions and hard links are never followed or copied: a link the
+    agent planted could otherwise pull a file from outside the run (a credential, say) into
+    the frozen output, the hosted deliverable or a diff."""
+    try:
+        if p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction()):
+            return True
+        st = p.stat(follow_symlinks=False)
+        return stat.S_ISREG(st.st_mode) and st.st_nlink > 1
+    except OSError:
+        return True
+
+
+def _copy_tree(src: Path, dst: Path, skip: set[str], _rel: str = "") -> list[str]:
+    """Copy real files and folders only. Returns the links that were skipped (relative paths)."""
+    skipped: list[str] = []
+    dst.mkdir(parents=True, exist_ok=True)
+    for entry in sorted(Path(src).iterdir(), key=lambda q: q.name):
+        if entry.name in skip:
+            continue
+        rel = f"{_rel}{entry.name}"
+        if _is_link(entry):
+            skipped.append(rel)
+        elif entry.is_dir():
+            skipped += _copy_tree(entry, dst / entry.name, skip, rel + "/")
+        elif entry.is_file():
+            shutil.copy2(entry, dst / entry.name, follow_symlinks=False)
+    return skipped
+
+
+def snapshot_files(root: Path, skip: set[str] = IGNORED_NAMES) -> dict[str, bytes]:
+    """{relative path: bytes} of the real files under root (links skipped, see _is_link)."""
+    out: dict[str, bytes] = {}
+    if not Path(root).is_dir():
+        return out
+
+    def walk(d: Path, rel: str) -> None:
+        for e in sorted(d.iterdir(), key=lambda q: q.name):
+            if e.name in skip or _is_link(e):
+                continue
+            if e.is_dir():
+                walk(e, f"{rel}{e.name}/")
+            elif e.is_file():
+                out[f"{rel}{e.name}"] = e.read_bytes()
+    walk(Path(root), "")
+    return out
+
+
+def _text(b: bytes) -> list[str] | None:
+    if b"\0" in b[:8000]:
+        return None
+    try:
+        return b.decode("utf-8").splitlines(keepends=True)
+    except UnicodeDecodeError:
+        return None
+
+
+def diff_snapshots(before: dict[str, bytes], after: dict[str, bytes]) -> tuple[str, dict, list[str]]:
+    """A git-style patch computed in Python. The kernel never runs git on agent-touched
+    folders: the agent controls .git/config (hooks, fsmonitor, filters) and .gitignore /
+    .gitattributes, which could run commands as the kernel or hide files from the review."""
+    import difflib
+    parts: list[str] = []
+    added = deleted = 0
+    paths = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
+    for p in paths:
+        a, b = before.get(p), after.get(p)
+        head = f"diff --git a/{p} b/{p}\n" + ("new file\n" if a is None else "deleted file\n" if b is None else "")
+        la, lb = _text(a or b""), _text(b or b"")
+        if la is None or lb is None:
+            parts.append(head + f"Binary files {'/dev/null' if a is None else 'a/' + p} and "
+                                f"{'/dev/null' if b is None else 'b/' + p} differ\n")
+            continue
+        lines = list(difflib.unified_diff(la, lb, "/dev/null" if a is None else f"a/{p}",
+                                          "/dev/null" if b is None else f"b/{p}", n=3))
+        for ln in lines[2:]:
+            if ln.startswith("+"):
+                added += 1
+            elif ln.startswith("-"):
+                deleted += 1
+        parts.append(head + "".join(ln if ln.endswith("\n") else ln + "\n\\ No newline at end of file\n"
+                                    for ln in lines))
+    return "".join(parts), {"files_changed": len(paths), "lines_added": added, "lines_deleted": deleted}, paths
 
 
 def find_config_files(root: Path) -> list[str]:
@@ -280,6 +361,8 @@ class LocalSandbox:
         self.check_dir = self.base / "check"
         self._executor: LocalExecutor | None = None
         self.start_commit: str | None = None
+        self.start_files: dict[str, bytes] = {}
+        self.skipped_links: list[str] = []  # links never copied (see _is_link), for the log
 
     # 1. create
     def create(self) -> dict:
@@ -291,7 +374,12 @@ class LocalSandbox:
     # 2. set up
     def setup(self, starter: Path) -> str:
         if starter.exists():
-            _copy_tree(starter, self.work, IGNORED_NAMES)
+            self.skipped_links += _copy_tree(starter, self.work, IGNORED_NAMES)
+        # What the diff is measured against, held by the kernel (not in a folder the agent can
+        # reach, and not in git, which the agent controls once it starts).
+        self.start_files = snapshot_files(self.work)
+        # A git repo for the agent's own use (status/diff/commit). The kernel runs git only here,
+        # before the agent has touched anything.
         _git(self.work, "init", "-q", "-b", "main")
         (self.work / ".git" / "info").mkdir(parents=True, exist_ok=True)
         (self.work / ".git" / "info" / "exclude").write_text("__pycache__/\n.pytest_cache/\n*.pyc\n")
@@ -317,31 +405,17 @@ class LocalSandbox:
             _rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
         return found
 
-    def _start(self) -> str:
-        return self.start_commit or _git(self.work, "rev-list", "--max-parents=0", "HEAD").split()[0]
-
     def diff(self) -> tuple[str, dict, list[str]]:
-        """(patch, stats, changed paths) of the work folder against the "start" commit."""
-        _git(self.work, "add", "-A")
-        # Diff against "start", not HEAD: the agent may have made commits of its own.
-        start = self._start()
-        patch = _git(self.work, "diff", "--cached", "--binary", start)
-        added = deleted = files = 0
-        paths: list[str] = []
-        for line in _git(self.work, "diff", "--cached", "--numstat", "--no-renames", start).splitlines():
-            a, d, name = line.split("\t", 2)
-            files += 1
-            paths.append(name)
-            added += int(a) if a.isdigit() else 0
-            deleted += int(d) if d.isdigit() else 0
-        return patch, {"files_changed": files, "lines_added": added, "lines_deleted": deleted}, paths
+        """(patch, stats, changed paths) of the work folder against the starting files."""
+        return diff_snapshots(self.start_files, snapshot_files(self.work))
 
     # 4. freeze
     def freeze(self, out_dir: Path) -> dict:
         final = out_dir / "final"
         _rmtree(final)
-        _copy_tree(self.work, final, IGNORED_NAMES)
+        self.skipped_links += _copy_tree(self.work, final, IGNORED_NAMES)
         patch, stats, _paths = self.diff()
+        stats["links_skipped"] = sorted(set(self.skipped_links))
         (out_dir / "diff.patch").write_text(patch, encoding="utf-8")
         return stats
 
@@ -349,28 +423,29 @@ class LocalSandbox:
     def copy_work(self, name: str) -> Path:
         dest = self.base / name
         _rmtree(dest)
-        _copy_tree(self.work, dest, IGNORED_NAMES)
+        self.skipped_links += _copy_tree(self.work, dest, IGNORED_NAMES)
         return dest
 
     # Stage 1: a worker paused to ask a human. Keep its files in the run folder, and put them
     # back (replacing the starter) when the unit continues; the diff is still against 'start'.
     def save_work(self, dest: Path) -> None:
         _rmtree(dest)
-        _copy_tree(self.work, dest, IGNORED_NAMES)
+        self.skipped_links += _copy_tree(self.work, dest, IGNORED_NAMES)
 
     def restore_work(self, src: Path) -> None:
         for p in self.work.iterdir():
             if p.name != ".git":
-                _rmtree(p) if p.is_dir() else p.unlink()
+                p.unlink() if _is_link(p) or not p.is_dir() else _rmtree(p)
         _copy_tree(src, self.work, IGNORED_NAMES)
 
     # 5. check: a separate copy that the agent never touched, plus the tests
     def check(self, final_dir: Path, acceptance_dir: Path, out_dir: Path, timeout_s: int = 300) -> dict:
         _rmtree(self.check_dir)
-        _copy_tree(final_dir, self.check_dir, IGNORED_NAMES)
+        _copy_tree(final_dir, self.check_dir, IGNORED_NAMES)  # final/ already holds no links
         _rmtree(self.check_dir / "acceptance_tests")  # the agent can't pre-plant tests
         shutil.copytree(acceptance_dir, self.check_dir / "acceptance_tests")
-        result = safe_pytest(self.check_dir, ["acceptance_tests"], self.base, timeout_s=timeout_s)
+        result = isolated_pytest(self.check_dir, ["acceptance_tests"], self.base, skip={"acceptance_tests"},
+                                 timeout_s=timeout_s)
         (out_dir / "tests.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
 
@@ -382,8 +457,30 @@ class LocalSandbox:
         return _rmtree(self.base)
 
 
+def run_jailed(argv: list[str], cwd: Path, timeout_s: float, *, env: dict[str, str] | None = None,
+               limits: Limits | None = None) -> tuple[int | None, str]:
+    """Run a check command (tests, imports) the way agents run: inside a Job Object with
+    memory/process caps and the minimal environment, and kill the whole tree afterwards, so
+    agent code under test can't outlive the check or see the kernel's environment.
+    Returns (exit code or None on timeout, combined output tail)."""
+    ex = LocalExecutor(limits or Limits(timeout_s=int(timeout_s)))
+    out: collections.deque[str] = collections.deque(maxlen=4000)
+    try:
+        proc = ex.start(argv, env or {}, str(cwd))
+        reader = threading.Thread(target=lambda: out.extend(proc.lines()), daemon=True)
+        reader.start()
+        code = proc.wait(timeout_s)
+        if code is None:
+            proc.signal(getattr(_signal, "SIGKILL", 9))  # the whole job/process group
+        reader.join(5)
+        return code, ("\n".join(out))[-20000:] + "\n" + proc.stderr_tail()[-5000:]
+    finally:
+        ex.close()
+
+
 def safe_pytest(copy_dir: Path, targets: list[str], scratch: Path, *, timeout_s: int = 300,
-                name: str = "pytest") -> dict:
+                name: str = "pytest", plugins: list[str] | None = None, extra_args: list[str] | None = None,
+                env: dict[str, str] | None = None, pythonpath: list[Path] | None = None) -> dict:
     """Run pytest on a copy of agent-written code so that nothing in the copy can change HOW
     pytest runs (Stage 1, step 0):
       -I            isolated mode: the current folder is NOT on sys.path, PYTHON* vars and the
@@ -396,20 +493,48 @@ def safe_pytest(copy_dir: Path, targets: list[str], scratch: Path, *, timeout_s:
     """
     scratch.mkdir(parents=True, exist_ok=True)
     ini = scratch / f"{name}_check.ini"
-    ini.write_text(f"[pytest]\naddopts =\npythonpath = {Path(copy_dir).as_posix()}\n", encoding="utf-8")
+    paths = [Path(copy_dir)] if pythonpath is None else pythonpath
+    ini.write_text("[pytest]\naddopts =\npythonpath = " + " ".join(p.as_posix() for p in paths) + "\n",
+                   encoding="utf-8")
     junit = scratch / f"{name}_junit.xml"
     junit.unlink(missing_ok=True)
     cmd = [sys.executable, "-I", "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider",
-           "--noconftest", "-c", str(ini), "--rootdir", str(copy_dir), f"--junitxml={junit}"]
+           "--noconftest", "-c", str(ini), "--rootdir", str(copy_dir), f"--junitxml={junit}",
+           *[a for p in (plugins or []) for a in ("-p", p)], *(extra_args or [])]
     started = time.monotonic()
-    try:
-        p = subprocess.run(cmd, cwd=copy_dir, env=base_env(), capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout_s)
-        exit_code, output = p.returncode, p.stdout[-20000:] + p.stderr[-5000:]
-    except subprocess.TimeoutExpired:
-        exit_code, output = None, f"{name} timed out"
+    exit_code, output = run_jailed(cmd, copy_dir, timeout_s, env=env)
+    if exit_code is None:
+        output = f"{name} timed out\n" + output
     return {"exit_code": exit_code, "duration_s": round(time.monotonic() - started, 2),
             **_parse_junit(junit), "output_tail": output[-4000:]}
+
+
+def isolated_pytest(folder: Path, targets: list[str], scratch: Path, *, skip: set[str],
+                    timeout_s: int = 300, name: str = "hidden") -> dict:
+    """safe_pytest for tests WE trust (hidden acceptance tests): they run in a pytest process
+    that never imports the agent's code. Imports of the agent's modules are proxied to a
+    separate host process (sandbox/isolate.py), so that code can't touch pytest or its results."""
+    plugin_dir = scratch / f"{name}_plugin"
+    _rmtree(plugin_dir)
+    plugin_dir.mkdir(parents=True)
+    shutil.copy2(Path(__file__).with_name("isolate.py"), plugin_dir / "vsm_isolate.py")
+    shutil.copy2(Path(__file__).with_name("winjob.py"), plugin_dir / "vsm_winjob.py")
+    r = safe_pytest(folder, targets, scratch, timeout_s=timeout_s, name=name, plugins=["vsm_isolate"],
+                    pythonpath=[plugin_dir], extra_args=["--import-mode=importlib"],
+                    env={"VSM_ISOLATE_FOLDER": str(folder), "VSM_ISOLATE_SKIP": ",".join(sorted(skip))})
+    return consistent(r)
+
+
+def consistent(r: dict) -> dict:
+    """pytest's exit code comes from its own state, which the agent's code can't reach; the junit
+    file is just a file. If they disagree, believe the exit code and count nothing as passed."""
+    bad = r["failed"] + r["errors"]
+    ok_exit = r["exit_code"] == 0
+    if r["exit_code"] is None or ok_exit != (bad == 0 and r["total"] > 0):
+        r = {**r, "passed": 0, "errors": max(r["total"] - r["failed"], 1), "inconsistent": True,
+             "output_tail": "results file and pytest's exit code disagree (or no exit code): "
+                            "counted as failed\n" + r["output_tail"]}
+    return r
 
 
 def import_check(copy_dir: Path, modules: list[str], timeout_s: int = 60) -> dict[str, str | None]:
@@ -417,12 +542,9 @@ def import_check(copy_dir: Path, modules: list[str], timeout_s: int = 60) -> dic
     out: dict[str, str | None] = {}
     for mod in modules:
         code = f"import sys; sys.path.insert(0, {str(copy_dir)!r}); import {mod}"
-        try:
-            p = subprocess.run([sys.executable, "-I", "-c", code], cwd=copy_dir, env=base_env(), capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
-            out[mod] = None if p.returncode == 0 else (p.stderr.strip().splitlines() or ["failed"])[-1][:300]
-        except subprocess.TimeoutExpired:
-            out[mod] = "import timed out"
+        rc, output = run_jailed([sys.executable, "-I", "-c", code], copy_dir, timeout_s)
+        out[mod] = None if rc == 0 else "import timed out" if rc is None else \
+            (output.strip().splitlines() or ["failed"])[-1][:300]
     return out
 
 

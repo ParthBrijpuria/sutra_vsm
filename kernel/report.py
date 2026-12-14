@@ -33,7 +33,7 @@ def build(*, unit_id: str, run_id: str, status: UnitStatus, charter: dict | None
     return {
         "unit_id": unit_id, "run_id": run_id, "status": status.value,
         "charter": {k: (charter or {}).get(k) for k in ("goal", "deliverable", "for_whom")}
-        | {"done_checks": [f"{d['id']}: {d['text']}" for d in (charter or {}).get("done_checks", [])]},
+        | {"done_checks": [f"{d['id']}: {d.get('test_idea') or d.get('text')}" for d in (charter or {}).get("done_checks", [])]},
         "checks": [{k: c[k] for k in ("name", "passed", "detail")} for c in checks],
         "audit": {"passed": verdict_passed, "rework_rounds": rounds, "findings": findings},
         "spend": ledger,

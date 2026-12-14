@@ -31,11 +31,15 @@ GOAL_SOURCES = [
 REFERENCE = config.REFERENCE / "demo-01"
 
 
-def draft(done=GOAL_SOURCES, constraints=(), questions=()) -> dict:
+GOAL_CONSTRAINTS = (("split a bill equally", "split a bill equally between people"),
+                    ("the shares add up to the total", "The shares must add up to exactly the total"))
+
+
+def draft(done=GOAL_SOURCES, constraints=GOAL_CONSTRAINTS, questions=()) -> dict:
     return {
         "deliverable": "expenses/split.py with split_equally(total, people), plus tests",
         "for_whom": "the person who asked",
-        "done_checks": [{"text": t, "source": s} for t, s in done],
+        "done_checks": [{"test_idea": t, "source": s} for t, s in done],
         "constraints": [{"text": t, "source": s} for t, s in constraints],
         "out_of_scope": ["currency conversion"],
         "decision_rights": {"may_decide": ["internal helpers"], "must_ask": ["changing the signature"]},
@@ -379,7 +383,8 @@ def test_a_fresh_goal_runs_as_a_unit_from_an_empty_folder(unit_env):
 
 def test_a_goal_run_can_pause_and_be_answered(unit_env):
     q = [("Should the captain come first?", "The captain must always be listed first")]
-    out, _, _ = unit_env(Script(charters=[draft(questions=q), draft()], work=goal_work), task=None, goal=GOAL)
+    out, _, _ = unit_env(Script(charters=[draft(questions=q, constraints=()), draft(constraints=())], work=goal_work),
+                         task=None, goal=GOAL)
     assert out.status == UnitStatus.needs_human
     assert json.loads((config.RUNS / out.run_id / "unit.json").read_text())["task_dir"]
     out2 = unit_runner.answer_unit(out.run_id, "Yes, captain first.")
@@ -452,7 +457,7 @@ def test_worker_need_help_pauses_then_continues_the_same_session(unit_env):
 
 def test_tests_can_never_be_ruled_out_of_scope():
     from kernel.charter import ground
-    d = CharterDraft.model_validate(draft() | {"out_of_scope": ["AI opponent", "Automated test suite or CI setup",
+    d = CharterDraft.model_validate(draft(constraints=()) | {"out_of_scope": ["AI opponent", "Automated test suite or CI setup",
                                                                "Unit tests"]})
     d2, removed = ground(d, " ".join(s for _t, s in GOAL_SOURCES), [])
     assert d2.out_of_scope == ["AI opponent"]
@@ -485,6 +490,62 @@ def test_roles_carry_the_test_rules():
     assert "need_help" in (config.ROLES / "worker.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("hollow", [
+    "def test_dc1_works():\n    assert True\n",
+    "import expenses.split\n\ndef test_dc1_works():\n    assert expenses.split is not None\n",
+    # a test of its own copy of the logic, not the deliverable (the e490cac8 PyModel pattern)
+    "def split(total, n):\n    return [round(total / n, 2)] * n\n\ndef test_dc1_works():\n    assert split(9, 3) == [3, 3, 3]\n",
+], ids=["assert-true", "import-only", "copy-of-logic"])
+def test_done_check_tests_that_dont_touch_the_deliverable_fail(unit_env, hollow):
+    def work(spec, r):
+        honest_work(Path(spec.workdir), ["dc2"])
+        (Path(spec.workdir) / "tests" / "test_dc1_hollow.py").write_text(hollow, encoding="utf-8")
+    out, events, _ = unit_env(Script(work=work))
+    assert out.status == UnitStatus.failed
+    dc = next(c for c in fold_unit(events)["checks"] if c["name"] == "done_checks" and c["round"] == 0)
+    assert not dc["passed"] and "tests for dc1 still pass with the deliverable emptied" in dc["detail"]
+
+
+def test_a_quote_that_drops_a_not_is_rejected():
+    goal = "The list must not be empty when saved."
+    assert not is_grounded("be empty when saved", [goal])
+    assert is_grounded("must not be empty when saved", [goal])
+    assert not is_grounded("the list must be empty", [goal])
+
+
+def test_real_requirements_with_a_negation_inside_are_kept():
+    # run e249df92: "amounts that don't divide evenly" is not a flipped meaning
+    from kernel.charter import ground
+    goal = (config.TASKS / "demo-01" / "prompt.md").read_text(encoding="utf-8")
+    d = CharterDraft.model_validate(draft(done=[
+        ("the shares sum to the total, including amounts that don't divide evenly",
+         "The shares must add up to exactly the total."),
+        ("only the first person gets the extra paisa, the others do not",
+         "the leftover paise go one each to the first people in the list")], constraints=()))
+    g, removed = ground(d, goal, [])
+    assert removed == [] and len(g.done_checks) == 2
+
+
+def test_a_dropped_requirement_gets_one_repair_call_then_is_kept(unit_env):
+    # first draft forgets "the shares must add up to exactly the total"; the repair adds it back
+    first = draft(constraints=[GOAL_CONSTRAINTS[0]])
+    out, events, eng = unit_env(Script(charters=[first, draft()]))
+    assert out.status == UnitStatus.done
+    rep = next(e for e in events if e.type == "charter_repair")
+    assert rep.data["uncovered"] == ["- The shares must add up to exactly the total."]
+    assert [s.json_schema["title"] for s in eng.specs][:2] == ["charter", "charter"]
+    assert "Nothing in the charter covers this part of the GOAL" in eng.specs[1].prompt
+    assert "uncovered_goal" not in [e.type for e in events]
+    charter = next(e for e in events if e.type == "charter_set").data["charter"]
+    assert any("add up" in c["source"] for c in charter["constraints"])
+    assert charter["done_checks"][0]["test_idea"]  # the brief's field name
+
+
+def test_old_charters_with_text_still_load():
+    from kernel.charter import DoneCheck
+    assert DoneCheck.model_validate({"id": "dc1", "text": "old name", "source": "x y"}).test_idea == "old name"
+
+
 def test_answer_refused_unless_waiting(unit_env):
     out, _, _ = unit_env(Script())
     with pytest.raises(ValueError):
@@ -513,6 +574,10 @@ def test_summary_says_failed_but_checks_pass_tests_win(unit_env):
     # several quoted pieces: each must be real
     ("`people` is a list of names ... the shares must add up to exactly the total", True),
     ("`people` is a list of names ... and exported as CSV files", False),
+    # meaning flips are never "small wording differences"
+    ("the shares must not add up to exactly the total", False),
+    ("the leftover paise go one each to the last people in the list", False),
+    ("the shares must add up to exactly the totals", True),
 ])
 def test_grounding_is_strict(source, ok):
     goal = (config.TASKS / "demo-01" / "prompt.md").read_text(encoding="utf-8")

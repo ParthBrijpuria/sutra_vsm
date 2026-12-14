@@ -66,7 +66,7 @@ export function CharterCard({ charter: c, removed = [] }: { charter: Charter; re
         <summary>Done checks · {checks.length}</summary>
         {checks.map((d) => (
           <p key={d.id}>
-            <b>{d.id}</b> {d.text}
+            <b>{d.id}</b> {d.test_idea ?? d.text}
             <br />
             <span className="muted">“{d.source}”</span>
           </p>

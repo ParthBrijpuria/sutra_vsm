@@ -17,7 +17,7 @@ import json
 import re
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
 
@@ -37,7 +37,14 @@ class Sourced(BaseModel):
     source: str = Field(description="the exact words in the goal this item comes from")
 
 
-class DoneCheck(Sourced):
+class DoneCheckDraft(BaseModel):
+    # The brief's name: "a short test idea plus source". Old charters said `text`; still loads.
+    test_idea: str = Field(description="a short test idea: what a test will check",
+                           validation_alias=AliasChoices("test_idea", "text"))
+    source: str = Field(description="the exact words in the goal this check comes from")
+
+
+class DoneCheck(DoneCheckDraft):
     id: str = Field("", description="set by the kernel: dc1, dc2, ...")
 
 
@@ -59,7 +66,7 @@ class CharterDraft(BaseModel):
     """What the charter-writing model fills in."""
     deliverable: str = Field(description="what will exist at the end, concretely (files, functions)")
     for_whom: str = Field(description="who the result is for")
-    done_checks: list[Sourced] = Field(description="how we'll know it's done: short test ideas, each with its source words")
+    done_checks: list[DoneCheckDraft] = Field(description="how we'll know it's done: short test ideas, each with its source words")
     constraints: list[Sourced] = Field(description="rules the result must follow, each with its source words")
     out_of_scope: list[str] = Field(description="things this unit will NOT do")
     decision_rights: DecisionRightsDraft
@@ -139,24 +146,66 @@ def is_grounded(source: str, texts: list[str]) -> bool:
     return _grounded_piece(source, texts)
 
 
+# Words whose change flips the meaning. Wording may differ slightly elsewhere ("person" vs
+# "people"), but never in these: "is empty" vs "is not empty", "rounded up" vs "rounded down".
+NEGATIONS = {"not", "no", "never", "none", "nor", "neither", "without", "cannot", "can't", "don't", "doesn't",
+             "isn't", "aren't", "won't", "shouldn't", "mustn't", "mustn", "couldn't", "wasn't", "weren't",
+             "didn't", "hasn't", "haven't", "unless", "except"}
+CRITICAL = NEGATIONS | {
+    "up", "down", "more", "less", "fewer", "least", "most", "min", "max", "minimum", "maximum", "above", "below",
+    "over", "under", "before", "after", "first", "last", "only", "all", "any", "every", "each", "always",
+    "must", "may", "should", "optional", "required", "true", "false", "increase", "decrease", "ascending",
+    "descending", "positive", "negative", "zero", "empty", "same", "different", "equal", "greater", "smaller",
+    "higher", "lower", "earlier", "later", "inclusive", "exclusive"}
+
+
+def _critical(words: list[str]) -> list[str]:
+    return sorted(w for w in words if w in CRITICAL or any(ch.isdigit() for ch in w))
+
+
 def _grounded_piece(source: str, texts: list[str]) -> bool:
     src = _words(source)
     if len(src) < MIN_SOURCE_WORDS:
         return False
+    n = len(src)
     for text in texts:
         words = _words(text)
-        n = len(src)
-        joined = " ".join(src)
-        if joined in " ".join(words):
-            return True
         for size in (n - 1, n, n + 1):
             if size < 1:
                 continue
             for i in range(0, max(1, len(words) - size + 1)):
                 window = words[i:i + size]
-                if difflib.SequenceMatcher(None, src, window).ratio() >= MATCH_RATIO:
-                    return True
+                if window != src and difflib.SequenceMatcher(None, src, window).ratio() < MATCH_RATIO:
+                    continue
+                if _critical(window) != _critical(src):
+                    continue  # a meaning-changing word differs
+                if any(w in NEGATIONS for w in words[max(0, i - 2):i]) and not any(w in NEGATIONS for w in src):
+                    continue  # the quote leaves out a "not" right before it
+                return True
     return False
+
+
+REQUIREMENT = re.compile(r"\b(must|should|shall|needs?|has to|have to|required?|requires|make sure|ensure|"
+                         r"always|never|only|don't|do not|can't|cannot|mustn't|should not|want|wants)\b")
+
+
+def uncovered(draft: "CharterDraft", goal: str) -> list[str]:
+    """Sentences of the goal that no done check or constraint quotes from (a dropped requirement
+    shows up here). Short sentences (under 4 words) are greetings or context, not requirements."""
+    sources = [_words(x.source) for x in [*draft.done_checks, *draft.constraints]]
+    sources += [_words(x) for x in draft.out_of_scope]  # a requirement it chose to rule out is covered too
+    sources += [_words(q.source) for q in draft.open_questions]  # ... and so is one it asks about
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+|\n+|;\s+", goal):
+        words = _words(sent)
+        # Only sentences that state a requirement; context ("This is a small app.") is not one.
+        if len(words) < 4 or not REQUIREMENT.search(" ".join(words)):
+            continue
+        joined = " " + " ".join(words) + " "
+        if not any(len(src) >= MIN_SOURCE_WORDS and any(
+                " " + " ".join(src[i:i + 2]) + " " in joined for i in range(len(src) - 1)) for src in sources):
+            out.append(sent.strip())
+    return out
 
 
 def ground(draft: CharterDraft, goal: str, clarifications: list[str]) -> tuple[CharterDraft, list[dict]]:
@@ -167,10 +216,14 @@ def ground(draft: CharterDraft, goal: str, clarifications: list[str]) -> tuple[C
     for kind in ("done_checks", "constraints"):
         keep = []
         for item in getattr(draft, kind):
-            if is_grounded(item.source, texts):
-                keep.append(item)
+            text = item.test_idea if kind == "done_checks" else item.text
+            # Only the quote is checked by code (exact up to small wording, never in meaning words).
+            # Whether the item's own words say the same as its quote is judged by the reviewer, who
+            # reads the goal: a word-count heuristic here removed real requirements (run e249df92).
+            if not is_grounded(item.source, texts):
+                removed.append({"kind": kind, "text": text, "source": item.source, "reason": "no real source"})
             else:
-                removed.append({"kind": kind, "text": item.text, "source": item.source})
+                keep.append(item)
         kept[kind] = keep
     # Kernel rule: every done check needs a test (the auditor runs them), so the charter can
     # never put tests out of scope; otherwise the worker and reviewer get contradictory orders.
@@ -189,7 +242,7 @@ TESTS_WORDS = re.compile(r"\b(tests?|testing|test suite|unit tests?|pytest)\b", 
 
 
 def build(draft: CharterDraft, goal: str, clarifications: list[str], budget: Budget) -> Charter:
-    checks = [DoneCheck(id=f"dc{i}", text=c.text, source=c.source) for i, c in enumerate(draft.done_checks, 1)]
+    checks = [DoneCheck(id=f"dc{i}", test_idea=c.test_idea, source=c.source) for i, c in enumerate(draft.done_checks, 1)]
     return Charter(goal=goal, clarifications=clarifications, deliverable=draft.deliverable, for_whom=draft.for_whom,
                    done_checks=checks, constraints=draft.constraints, out_of_scope=draft.out_of_scope,
                    budget=budget, decision_rights=DecisionRights(**draft.decision_rights.model_dump()),
@@ -203,6 +256,22 @@ def prompt(goal: str, clarifications: list[str]) -> str:
     return text
 
 
+def repair_prompt(goal: str, clarifications: list[str], draft: "CharterDraft", problems: list[dict],
+                  missing: list[str]) -> str:
+    """One second chance before anything is dropped: a real requirement with a paraphrased
+    quote used to be removed silently."""
+    lines = [prompt(goal, clarifications), "Your draft had problems. Fix them and return the whole charter again.", ""]
+    for p in problems:
+        lines.append(f"- {p['kind']} item \"{p['text']}\" (source \"{p['source']}\"): {p['reason']}. "
+                     "Quote the source word for word from the GOAL, and make the item say the same thing as "
+                     "its source. If the goal doesn't ask for it, leave it out.")
+    for m in missing:
+        lines.append(f"- Nothing in the charter covers this part of the GOAL: \"{m}\". Add a done check or "
+                     "constraint quoting it, or put it under out_of_scope if it isn't a requirement.")
+    lines += ["", "YOUR DRAFT:", draft.model_dump_json(indent=1)]
+    return "\n".join(lines)
+
+
 def for_worker(c: Charter) -> str:
     """The charter as the worker sees it (never the hidden tests, never the reviewer's prompt)."""
     lines = ["Your job is defined by this charter.", "", "GOAL (the user's words, unchanged):", c.goal, ""]
@@ -214,7 +283,7 @@ def for_worker(c: Charter) -> str:
               "pytest. Tests are always part of the job, whatever the goal's language: for non-Python code, a "
               "pytest test may run it (for example `node`) with subprocess. A skipped test counts as failing, "
               "and a test must exercise the real deliverable, never a copy of its logic.",
-              *[f"- {d.id}: {d.text}" for d in c.done_checks], ""]
+              *[f"- {d.id}: {d.test_idea}" for d in c.done_checks], ""]
     if c.constraints:
         lines += ["CONSTRAINTS:", *[f"- {x.text}" for x in c.constraints], ""]
     if c.out_of_scope:

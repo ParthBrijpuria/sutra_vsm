@@ -172,7 +172,26 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
         draft = charter_mod.CharterDraft.model_validate(res.structured or {})
     except ValidationError as e:
         raise UnitStop(UnitStatus.failed, f"the charter call gave no usable charter: {str(e)[:300]}")
-    draft, removed = charter_mod.ground(draft, goal, ctx.clarifications)
+    grounded, removed = charter_mod.ground(draft, goal, ctx.clarifications)
+    missing = charter_mod.uncovered(grounded, goal)
+    if removed or missing:
+        # One repair call before anything is dropped (S5 gets to fix its own contract).
+        ctx.log.ours("charter_repair", f"{len(removed)} item(s) failed grounding, {len(missing)} part(s) of the goal "
+                                       f"uncovered: asking the charter writer to fix them", problems=removed,
+                     uncovered=missing)
+        _call, res2 = ctx.call("charter", "charter", charter_mod.repair_prompt(goal, ctx.clarifications, draft,
+                                                                               removed, missing),
+                               schema=charter_mod.draft_schema(), workdir=ctx.sandbox.work, round_=1)
+        try:
+            draft = charter_mod.CharterDraft.model_validate(res2.structured or {})
+        except ValidationError:
+            pass  # keep the first draft; grounding below removes what's still wrong
+        grounded, removed = charter_mod.ground(draft, goal, ctx.clarifications)
+        missing = charter_mod.uncovered(grounded, goal)
+        if missing:
+            ctx.log.ours("uncovered_goal", f"{len(missing)} part(s) of the goal no check quotes: {missing[0]}"[:120],
+                         uncovered=missing)
+    draft = grounded
     if removed:
         ctx.log.ours("invented_scope", f"removed {len(removed)} charter item(s): no real source in the goal, or tests ruled out",
                      removed=removed)

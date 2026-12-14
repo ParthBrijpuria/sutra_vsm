@@ -148,6 +148,7 @@ export interface SourceItem {
   id?: string;
   kind?: string;
   reason?: string;
+  test_idea?: string; // done checks (the brief's name); older charters used `text`
 }
 export interface Check {
   name: string;
