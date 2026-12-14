@@ -11,7 +11,7 @@ import hashlib
 import json
 import threading
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from functools import wraps
 from typing import TYPE_CHECKING
 
@@ -20,30 +20,28 @@ from kernel.tree import tree_of
 if TYPE_CHECKING:
     from kernel.unit_runner import Ctx
 
-_active = threading.local()
-
-
 def at_safe_point(context=lambda ctx: ctx):
-    """Count an entire call or copy-back as in flight, including nested calls in that work."""
+    """Count a kernel operation that does not start an engine call."""
     def decorate(fn):
         @wraps(fn)
         def run(owner, *args, **kwargs):
-            ctx = context(owner)
-            active = getattr(_active, "contexts", None)
-            if active is None:
-                active = _active.contexts = set()
-            key = id(ctx)
-            if key in active:
+            with safe_point(context(owner)):
                 return fn(owner, *args, **kwargs)
-            admit_call(ctx)
-            active.add(key)
-            try:
-                return fn(owner, *args, **kwargs)
-            finally:
-                active.remove(key)
-                call_done(ctx)
         return run
     return decorate
+
+
+@contextmanager
+def safe_point(ctx: Ctx, *, finishing=False):
+    st = _state(tree_of(ctx))
+    with st["cond"]:
+        while not _call_ready(ctx, finishing=finishing):
+            st["cond"].wait(0.5)
+        st["inflight"][ctx.unit_id] += 1
+    try:
+        yield
+    finally:
+        call_done(ctx)
 
 
 def _state(tree) -> dict:
@@ -66,10 +64,20 @@ def is_paused(ctx: Ctx) -> bool:
 
 
 def wait_until_resumed(ctx: Ctx) -> None:
+    from kernel.alarms import pending
     tree = tree_of(ctx)
     st = _state(tree)
     with st["cond"]:
-        while not ctx.cancel.is_set() and (is_paused(ctx) or ctx.unit_id in tree.extra.get("reviewing_retirements", ())):
+        while not ctx.cancel.is_set() and not pending(ctx) and (
+            is_paused(ctx) or ctx.unit_id in tree.extra.get("reviewing_retirements", ())
+        ):
+            st["cond"].wait(0.5)
+
+
+def wait_for_call(ctx: Ctx) -> None:
+    st = _state(tree_of(ctx))
+    with st["cond"]:
+        while not _call_ready(ctx):
             st["cond"].wait(0.5)
 
 
@@ -80,20 +88,25 @@ def release_retirements(tree, units) -> None:
         st["cond"].notify_all()
 
 
-def admit_call(ctx: Ctx) -> None:
-    """Called by Ctx.call right before the engine runs: wait while this unit or an ancestor is
-    paused, then check the call is still allowed, and count it as in flight."""
+def _call_ready(ctx: Ctx, *, finishing=False) -> bool:
     tree = tree_of(ctx)
-    st = _state(tree)
-    with st["cond"]:
-        while (is_paused(ctx) or ctx.unit_id in tree.extra.get("reviewing_retirements", ())) and not ctx.cancel.is_set():
-            st["cond"].wait(0.5)
+    if not finishing or ctx.cancel.is_set():
         ctx._check_call_allowed()
-        if ctx.unit_id in tree.extra.get("retired_units", ()):
-            from kernel.unit import UnitStatus
-            from kernel.unit_runner import UnitStop
-            raise UnitStop(UnitStatus.cancelled, "unit merged at a checkpoint")
-        st["inflight"][ctx.unit_id] += 1
+    if is_paused(ctx) or ctx.unit_id in tree.extra.get("reviewing_retirements", ()):
+        return False
+    if ctx.unit_id in tree.extra.get("retired_units", ()):
+        from kernel.unit import UnitStatus
+        from kernel.unit_runner import UnitStop
+        raise UnitStop(UnitStatus.cancelled, "unit merged at a checkpoint")
+    return True
+
+
+def admit_call(ctx: Ctx) -> bool:
+    """With the tree lock held, recheck admission and count an operation that can start now."""
+    if not _call_ready(ctx):
+        return False
+    _state(tree_of(ctx))["inflight"][ctx.unit_id] += 1
+    return True
 
 
 def call_done(ctx: Ctx) -> None:
@@ -112,8 +125,12 @@ def save(ctx: Ctx) -> dict:
     """The unit's state at a safe point, written to run_dir/checkpoints/."""
     tree = tree_of(ctx)
     st = _state(tree)
+    root = tree.live.get(tree.root_id, ctx)
+    folder = root.run_dir / "checkpoints"
     with st["cond"]:
         st["n"] += 1
+        while (folder / f"{ctx.unit_id}-{st['n']}.json").exists():  # a resumed run keeps the earlier ones
+            st["n"] += 1
         n = st["n"]
     d = getattr(ctx, "delegation", None)
     org = getattr(ctx, "org", None)
@@ -124,8 +141,6 @@ def save(ctx: Ctx) -> dict:
             "reserved_usd": round(sum(r["usd"] or 0 for r in ctx.ledger.reserved.values()), 6)
             if isinstance(ctx.ledger.reserved, dict) else None,
             "registry_version": reg.version if reg is not None else None}
-    root = tree.live.get(tree.root_id, ctx)
-    folder = root.run_dir / "checkpoints"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{ctx.unit_id}-{n}.json"
     contents = json.dumps(data, indent=2, default=str).encode("utf-8")

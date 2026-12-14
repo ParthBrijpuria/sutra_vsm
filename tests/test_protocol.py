@@ -1,23 +1,25 @@
 """Fake-run coverage for structural transfers and health-triggered rollback."""
 
+import json
 from dataclasses import replace
 
 import pytest
 
-from kernel import checkpoint, protocol, restructure as rs
+from kernel import alarms, checkpoint, config, protocol, restructure as rs, unit_runner
 from kernel.child import ChildSpec, carve, push_registry
 from kernel.contracts import Registry
 from kernel.delegate import Delegation
 from kernel.functions import table_of
 from kernel.ledger import Ledger
 from kernel.mode import Decision
-from kernel.org import Unfolding
+from kernel.org import Unfolding, run_graph
 from kernel.plan import Plan, TaskGraph, TaskSpec
 from kernel.tree import CancelScope, tree_of
+from kernel.unit import UnitStatus
 from kernel.unit_runner import _audit
 from log.events import read_events
 from sandbox.manager import LocalSandbox
-from tests.delegate_fakes import write_files
+from tests.delegate_fakes import FILES, GOAL, FakeEngine, default_handlers, write_files
 from tests.stage3_fakes import DUO_FILES, DUO_GOAL, DUO_SRC, duo_charter, duo_handlers, root  # noqa: F401
 
 
@@ -136,6 +138,8 @@ def test_recharter_is_grounded_and_restores_the_live_contract(running):
     plan = rs.recharter(ctx.org.og.to_json(), calc.unit_id,
                         {"goal": charter.goal, "transformation": "Keep the calculation contract"}, "new context")
     assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    paused = [e.data["unit_id"] for e in read_events(ctx.log.path) if e.type == "unit_paused"]
+    assert paused == [calc.unit_id]
     assert charter.transformation == "Keep the calculation contract"
     assert total(ctx.ledger) == pytest.approx(8)
     rollback(ctx, scores)
@@ -192,3 +196,64 @@ def test_split_runs_new_children_with_the_reserved_shares_and_keeps_checked_work
     assert not ctx.org.og.children(ctx.unit_id)
     assert not ctx.org.specs
     assert set(checkpoint.manifest(ctx)) >= {*DUO_FILES["calc"], *DUO_FILES["words"], "history.txt"}
+
+
+@pytest.mark.parametrize("worsens", [False, True])
+def test_split_and_observation_survive_a_human_pause(tmp_path, monkeypatch, worsens):
+    monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(config, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(config, "DB", tmp_path / "index.sqlite")
+    monkeypatch.setattr(config, "guard_roots", lambda: [])
+    monkeypatch.setattr(unit_runner.versions, "path_commit", lambda path: None)
+    engine = FakeEngine(config.LOGS, default_handlers())
+    monkeypatch.setattr(unit_runner, "make_engine", lambda name: engine)
+    monkeypatch.setattr(protocol, "WINDOW_S", 600)
+    monkeypatch.setattr(protocol, "measure", lambda *_: float(worsens and bool(engine.starts)))
+    run_queue = Delegation.run_queue
+    submitted = []
+    paths = [p for files in FILES.values() for p in files]
+
+    def split_before_work(delegation):
+        ctx = delegation.ctx
+        if not submitted:
+            # Give the delegate source a running assignment in the org graph.
+            tree = tree_of(ctx)
+            tree.og = run_graph(ctx)
+            tree.og.update(ctx.unit_id, owns=paths, budget={"carved_usd": ctx.ledger.budget_usd})
+            delegation.watch.kernel_files["orggraph.json"] = tree.og.matches_file
+            plan = rs.split(tree.og.to_json(), ctx.unit_id, [
+                {"cid": "money", "owns": [*FILES["T1"], *FILES["T3"]], "done_checks": ["dc1", "dc3"],
+                 "budget_usd": 0.8},
+                {"cid": "text", "owns": list(FILES["T2"]), "done_checks": ["dc2"], "budget_usd": 0.8},
+            ], "separate the two paths")
+            assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+            submitted.append(plan.id)
+            alarms.ask_human(ctx, "Continue with the split?", source="alarm")
+        run_queue(delegation)
+
+    monkeypatch.setattr(Delegation, "run_queue", split_before_work)
+    paused = unit_runner.run_unit(goal=GOAL, mode="delegate", check=False)
+    assert paused.status == UnitStatus.needs_human, paused.detail
+    run_dir = config.RUNS / paused.run_id
+    saved = json.loads((run_dir / "unit.json").read_text(encoding="utf-8"))
+    state = saved["checkpoint"]["restructure"]
+    root_id = saved["unit_id"]
+    assert not saved["checkpoint"]["delegate"]["plan"]["tasks"]
+    assert [sp["cid"] for sp in state["pending"][root_id]["specs"]] == ["money", "text"]
+    assert set(state["tasks"]) == {f"{root_id}.money", f"{root_id}.text"}
+    assert state["observation"]["plan_id"] == submitted[0]
+    assert state["observation"]["baseline"] == 0
+    assert state["observation"]["due_at"] > 0
+    assert not engine.starts
+
+    resumed = unit_runner.answer_unit(paused.run_id, "Continue with both children.")
+    assert resumed.status == UnitStatus.done, resumed.detail
+    ev = read_events(config.LOGS / f"{paused.run_id}.events.jsonl")
+    workers = {(e.task_id, e.unit_id) for e in ev if e.type == "call_started" and e.data["purpose"] == "task"}
+    assert workers == {("T1", f"{root_id}.money"), ("T2", f"{root_id}.text"), ("T3", f"{root_id}.money")}
+    assert sorted(engine.starts) == ["T1", "T2", "T3"]
+    rolled_back = [e.data["plan_id"] for e in ev if e.type == "restructure_rolled_back"]
+    assert rolled_back == (submitted if worsens else [])
+    graph = json.loads((run_dir / "orggraph.json").read_text(encoding="utf-8"))
+    assert graph["history"][-1]["op"] == ("rollback" if worsens else "split")
+    assert all((run_dir / "final" / p).is_file() for p in paths)

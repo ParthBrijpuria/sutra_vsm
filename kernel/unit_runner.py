@@ -15,7 +15,7 @@ import re
 import threading
 import traceback
 import uuid
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -23,8 +23,7 @@ from typing import Callable
 from pydantic import ValidationError
 
 from adapters.base import AgentEvent, RunResult, RunSpec, Status
-from kernel import alarms, audit, charter as charter_mod, config, delegate, mode as mode_mod, report as report_mod, s4, versions
-from kernel.checkpoint import at_safe_point
+from kernel import alarms, audit, charter as charter_mod, checkpoint, config, delegate, mode as mode_mod, report as report_mod, s4, versions
 from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
@@ -180,7 +179,6 @@ class Ctx:
             raise UnitStop(UnitStatus.cancelled, "cancelled: the unit or its parent stopped")
         alarms.check_pause(self)
 
-    @at_safe_point()
     def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
              round_: int = 0, resume: Call | None = None, tools: list[str] | None = None,
              reserve_usd: float | None = None, reserve_turns: int | None = None,
@@ -190,17 +188,8 @@ class Ctx:
         share of the unit budget (None = all that's left, as for a lone Stage 1 call); `tools`
         replaces the role's allow-list (a task worker's per-file Edit rules); `capture` receives
         the call's own events."""
-        self._check_call_allowed()
+        checkpoint.wait_for_call(self)
         tag = {"_task_id": task_id, "_worker": worker}
-        if self.notes and purpose in ("work", "task"):
-            with self._lock:
-                pending, self.notes = self.notes, []
-            prompt += "\n\nNOTE FROM THE PARENT UNIT (sent while you worked):\n" + "\n".join(f"- {n}" for n in pending)
-        boxed = self.box_watch is not None and purpose == "work"
-        if boxed:
-            self.check_box(f"before the {purpose} call")
-            workdir = self._ws_sync()
-            ws_before = snapshot_files(workdir)
         if not self.gate.is_open():
             self.log.ours("guard_blocked", f"usage: refused the {purpose} call · usage limit hit earlier",
                           kind="usage", reason=self.gate.reason, refused=purpose, **tag)
@@ -232,79 +221,102 @@ class Ctx:
                            max_turns=max_turns, timeout_s=timeout, json_schema=schema,
                            resume_session=resume.session_id if resume else None,
                            deny_read=config.protected_paths())
-            if self.owns is not None and purpose == "work" and tools is None:  # a child's lone worker: its slice
-                from kernel.s2 import edit_rules
-                spec.tools = [t for t in (rc.tools or []) if t not in ("Edit", "Write")] + edit_rules(self.owns)
             call.raw_log = str(eng.log_path(self.run_id, call.call_id))  # each call has its own raw log
-            permission = eng.permission_summary(spec)
         except Exception:
             self.ledger.release(call_id)
             raise
 
         clog = self.log.for_call(call.call_id, task_id, worker)
         slots = self.slots if self.slots is not None and purpose in ("work", "task") else nullcontext()
+        tree = tree_of(self)
         guarded = False
-        try:
-            with slots:
-                self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
-                guarded = True
-                clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
-                                          f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
-                          engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
-                          budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
-                          permission=permission)
-                result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
-        except BaseException:
-            self.ledger.release(call.call_id)
-            if guarded:
-                self.guard.after_call([], workdir, call.call_id)
-            raise
-        if boxed and not self.cancel.is_set():  # copy its changes back, so the parent's pushes survive
-            self._ws_copy_back(ws_before, snapshot_files(workdir))
-        call.status, call.session_id, call.model = result.status.value, result.session_id, result.model or rc.model
-        call.cost_usd, call.tokens, call.turns, call.duration_s = (result.cost_usd, result.tokens, result.turns,
-                                                                   result.duration_s)
-        entry = self.ledger.settle(call.call_id, purpose, result.cost_usd, result.tokens, result.turns)
-        clog.ours("call_finished", f"{purpose} · {result.status.value} · "
-                                   f"{'$%.4f' % result.cost_usd if result.cost_usd is not None else 'cost n/a'}"
-                                   f" · {result.turns or 0} turns",
-                  purpose=purpose, round=round_, status=result.status.value, detail=result.detail,
-                  model=result.model, session_id=result.session_id, cost_usd=result.cost_usd,
-                  tokens=result.tokens, turns=result.turns, duration_s=result.duration_s,
-                  structured=result.structured, result_text=result.result_text, ledger=entry)
-        with self._lock:
-            self.calls.append(call)
-        if capture is not None:
-            capture.extend(clog.events)
-        if self.org is not None and (role == "parent" or purpose == "contract"):
-            self._parent_context(purpose, prompt, result.tokens)
+        with ExitStack() as in_flight:
+            try:
+                while True:
+                    checkpoint.wait_for_call(self)
+                    with slots:
+                        with tree._lock:
+                            if not checkpoint.admit_call(self):
+                                continue
+                            in_flight.callback(checkpoint.call_done, self)
+                        if self.notes and purpose in ("work", "task"):
+                            with self._lock:
+                                pending, self.notes = self.notes, []
+                            prompt += "\n\nNOTE FROM THE PARENT UNIT (sent while you worked):\n" + "\n".join(
+                                f"- {n}" for n in pending)
+                            spec.prompt = prompt
+                        boxed = self.box_watch is not None and purpose == "work"
+                        if boxed:
+                            self.check_box(f"before the {purpose} call")
+                            workdir = self._ws_sync()
+                            spec.workdir = str(workdir)
+                            ws_before = snapshot_files(workdir)
+                        if self.owns is not None and purpose == "work" and tools is None:  # a child's lone worker: its slice
+                            from kernel.s2 import edit_rules
+                            spec.tools = [t for t in (rc.tools or []) if t not in ("Edit", "Write")] + edit_rules(self.owns)
+                        permission = eng.permission_summary(spec)
+                        self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
+                        guarded = True
+                        with tree._lock:
+                            self._check_call_allowed()
+                        clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
+                                                  f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
+                                  engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
+                                  budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
+                                  permission=permission)
+                        result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
+                    break
+            except BaseException:
+                self.ledger.release(call.call_id)
+                if guarded:
+                    self.guard.after_call([], workdir, call.call_id)
+                raise
+            if boxed and not self.cancel.is_set():  # copy its changes back, so the parent's pushes survive
+                self._ws_copy_back(ws_before, snapshot_files(workdir))
+            call.status, call.session_id, call.model = result.status.value, result.session_id, result.model or rc.model
+            call.cost_usd, call.tokens, call.turns, call.duration_s = (result.cost_usd, result.tokens, result.turns,
+                                                                       result.duration_s)
+            entry = self.ledger.settle(call.call_id, purpose, result.cost_usd, result.tokens, result.turns)
+            clog.ours("call_finished", f"{purpose} · {result.status.value} · "
+                                       f"{'$%.4f' % result.cost_usd if result.cost_usd is not None else 'cost n/a'}"
+                                       f" · {result.turns or 0} turns",
+                      purpose=purpose, round=round_, status=result.status.value, detail=result.detail,
+                      model=result.model, session_id=result.session_id, cost_usd=result.cost_usd,
+                      tokens=result.tokens, turns=result.turns, duration_s=result.duration_s,
+                      structured=result.structured, result_text=result.result_text, ledger=entry)
+            with self._lock:
+                self.calls.append(call)
+            if capture is not None:
+                capture.extend(clog.events)
+            if self.org is not None and (role == "parent" or purpose == "contract"):
+                self._parent_context(purpose, prompt, result.tokens)
 
-        if self.cancel.is_set():  # the parent stopped while this call ran (its processes were killed)
-            self.guard.after_call(clog.events, workdir, call.call_id)
-            raise UnitStop(UnitStatus.cancelled, "cancelled: the unit or its parent stopped")
-        if boxed:
-            self.check_box(f"after the {purpose} call")
-        problems = self.guard.after_call(clog.events, workdir, call.call_id)
-        if problems:
-            who = f" ({' · '.join(x for x in (worker, task_id) if x)})" if worker or task_id else ""
-            self.log.ours("guard_blocked", f"outside_write{who}: {problems[0]}"[:120], kind="outside_write",
-                          reason="files changed outside the run folder", problems=problems, call_id=call.call_id,
-                          **tag)
-            alarms.signal(self, "unsafe_action", problems[0], action="blocked")
-            raise UnitStop(UnitStatus.guard_blocked, "; ".join(problems)[:500])
-        if result.status in STOP_ON:
-            status = STOP_ON[result.status]
-            if status == UnitStatus.usage_limited:
-                self.gate.close(result.detail or "usage limit reached", call.call_id)
-            if status in (UnitStatus.over_budget, UnitStatus.timed_out):
-                kind = "budget" if status == UnitStatus.over_budget else "time"
-                self.log.ours("guard_blocked", f"{kind}: {purpose} call stopped · {result.detail or ''}"[:120],
-                              kind=kind, reason=result.detail, call_id=call.call_id, **tag)
-                alarms.signal(self, "budget_exhausted", result.detail or kind, action="call stopped")
-            raise UnitStop(status, result.detail or result.status.value)
-        if purpose in ("work", "task"):
-            alarms.from_worker(self, result.structured)
-        return call, result
+            if self.cancel.is_set():  # the parent stopped while this call ran (its processes were killed)
+                self.guard.after_call(clog.events, workdir, call.call_id)
+                raise UnitStop(UnitStatus.cancelled, "cancelled: the unit or its parent stopped")
+            if boxed:
+                self.check_box(f"after the {purpose} call")
+            problems = self.guard.after_call(clog.events, workdir, call.call_id)
+            if problems:
+                who = f" ({' · '.join(x for x in (worker, task_id) if x)})" if worker or task_id else ""
+                self.log.ours("guard_blocked", f"outside_write{who}: {problems[0]}"[:120], kind="outside_write",
+                              reason="files changed outside the run folder", problems=problems, call_id=call.call_id,
+                              **tag)
+                alarms.signal(self, "unsafe_action", problems[0], action="blocked")
+                raise UnitStop(UnitStatus.guard_blocked, "; ".join(problems)[:500])
+            if result.status in STOP_ON:
+                status = STOP_ON[result.status]
+                if status == UnitStatus.usage_limited:
+                    self.gate.close(result.detail or "usage limit reached", call.call_id)
+                if status in (UnitStatus.over_budget, UnitStatus.timed_out):
+                    kind = "budget" if status == UnitStatus.over_budget else "time"
+                    self.log.ours("guard_blocked", f"{kind}: {purpose} call stopped · {result.detail or ''}"[:120],
+                                  kind=kind, reason=result.detail, call_id=call.call_id, **tag)
+                    alarms.signal(self, "budget_exhausted", result.detail or kind, action="call stopped")
+                raise UnitStop(status, result.detail or result.status.value)
+            if purpose in ("work", "task"):
+                alarms.from_worker(self, result.structured)
+            return call, result
 
 
 # ---------------------------------------------------------------------------
@@ -458,7 +470,6 @@ def _audit(ctx: Ctx, charter: charter_mod.Charter, round_: int) -> tuple[bool, l
     return _audit_at_checkpoint(ctx, run_pending(ctx, charter), round_)
 
 
-@at_safe_point()
 def _audit_at_checkpoint(ctx: Ctx, charter: charter_mod.Charter, round_: int) -> tuple[bool, list[dict], list[dict]]:
     """S3*: code checks on a clean copy, then a fresh reviewer that never sees the transcript."""
     copy = ctx.sandbox.copy_work(f"audit-{round_}")
@@ -606,6 +617,8 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
         ctx.checkpoint["use_charter"] = True  # also resume alarm pauses saved by older kernels
     if units := ctx.checkpoint.get("units"):
         tree_of(ctx).units.update(units)
+    if children := ctx.checkpoint.pop("children", None):
+        tree_of(ctx).extra["paused_children"] = children
     log.ours("run_resumed", "continuing after a human answer")
     log.ours("human_answer", answer.splitlines()[0][:100] if answer.strip() else "(empty answer)", answer=answer,
              questions=state.get("questions", []))
@@ -627,19 +640,20 @@ def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     """Choose the mode, do the work, audit it. Shared by the root unit and (Stage 3) children.
     Returns (status, detail, passed, checks, findings, rounds, worker)."""
     from kernel.functions import table_of
-    from kernel.protocol import attach_tasks
+    from kernel.protocol import attach_tasks, restore_carves
     if ctx.parent_unit_id is None:
         table_of(ctx).add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
     else:
         table_of(ctx)
     s4.requirements(ctx, charter)
+    restore_carves(ctx)
     assigned = attach_tasks(ctx, charter)
     if assigned is not None:
         mode, plan = "delegate", assigned.tg
-    elif saved := ctx.checkpoint.get("unfold"):
-        mode, plan = "unfold", mode_mod.Decision(**saved["decision"])
     elif saved := ctx.checkpoint.get("delegate"):
         mode, plan = "delegate", delegate.Delegation.restore_plan(ctx, saved)
+    elif saved := ctx.checkpoint.get("unfold"):
+        mode, plan = "unfold", mode_mod.Decision(**saved["decision"])
     elif saved := ctx.checkpoint.get("work"):
         call = next(c for c in ctx.calls if c.call_id == saved["call_id"])
         return _execute_rounds(ctx, charter, call.round, call, saved["worker"])
@@ -710,6 +724,8 @@ def _drive(ctx: Ctx) -> Outcome:
     notes: list[str] = []
     charter: charter_mod.Charter | None = None
     try:
+        from kernel.protocol import restore_checkpoint
+        restore_checkpoint(ctx)
         info = sandbox.create()
         start = sandbox.setup(task.starter)
         log.ours("sandbox_created", f"{info['kind']} {info['workdir']}", **info, start_commit=start)
@@ -769,12 +785,12 @@ def _drive(ctx: Ctx) -> Outcome:
     try:
         stats = None
         if status == UnitStatus.needs_human and (ctx.paused or ctx.checkpoint.get("use_charter")):
-            sandbox.save_work(ctx.run_dir / "paused_work")
-            ctx.checkpoint["units"] = tree_of(ctx).units
-            if ctx.delegation is not None:
-                ctx.checkpoint["delegate"] = ctx.delegation.checkpoint()
-            if ctx.org is not None:
-                ctx.checkpoint["unfold"] = ctx.org.checkpoint()
+            from kernel.protocol import save_checkpoint
+            _save_pause(ctx)
+            tree = tree_of(ctx)
+            ctx.checkpoint["units"] = tree.units
+            ctx.checkpoint["children"] = tree.extra.get("paused_children", {})
+            save_checkpoint(ctx)
         if sandbox.work.exists() and status != UnitStatus.needs_human:
             _config_guard(sandbox, log, when="freeze", remove=False)
             stats = sandbox.freeze(ctx.run_dir)
@@ -856,6 +872,14 @@ def _totals(calls: list[Call]) -> dict:
             "tokens": {k: sum((t.get(k) or 0) for t in toks) for k in toks[0]} if toks else None,
             "turns": sum(c.turns or 0 for c in calls),
             "duration_s": round(sum(c.duration_s or 0 for c in calls), 2)}
+
+
+def _save_pause(ctx: Ctx) -> None:
+    ctx.sandbox.save_work(ctx.run_dir / "paused_work")
+    if ctx.delegation is not None:
+        ctx.checkpoint["delegate"] = ctx.delegation.checkpoint()
+    if ctx.org is not None:
+        ctx.checkpoint["unfold"] = ctx.org.checkpoint()
 
 
 def _save_state(ctx: Ctx, status: UnitStatus, questions: list[dict]) -> None:
