@@ -43,3 +43,21 @@ Rules (same as Stage 3):
   - Test, in the 3-level fake run: the root's prompts stay under a fixed bound (1500 tokens); the c1 report it keeps is under 3 KB with no grandchild ids; only the root and c1 (the two parents) log parent context.
   - The integration reviewer still reads the merged diff, which grows with the subtree. It is a fresh S3* agent, not the parent's context, but it is noted for step 10's numbers.
 - **Fan-out (as asked):** steps 4–6 (subagent A, branch `s4-regulation`), step 7 (subagent B, `s4-functions`) and step 9 (design subagent, `s4-ui`) run in parallel worktrees off stage4. The functions-table read API (`kernel/functions.py`: `table_of`, `right`, `owner_for`, `add_unit`) was fixed first (1488dde), so A and B build against the same interface.
+
+- **Step 4 (subagent A):** four alarm types (blocked, unsafe_action, goal_looks_wrong, budget_exhausted). They are raised by code (guards, ledger, failed children) or by a worker's structured `alarm` field. Routing goes through the functions table: `alarm_handling`, or `goal_change`, which goes to the human. Caps per unit survive a resume. A root goal_looks_wrong pauses the run for a human answer. Alarm counts are in the report.
+- **Step 5 (subagent A):** S4 runs only on events: ≥ 2 audit failures, an interface rejected twice, a missing dependency, or a queued human requirement change. One Sonnet call returns a proposal and changes nothing; at most 2 proposals per unit per run (`roles/s4.md`, engines.yaml).
+- **Step 6 (subagent A):** S5 checks in code whether a proposal stays inside the unit's authority (accepting_s4) and its charter's scope, budget and constraints. Goal changes and loosening go to the human. Every new or changed child charter (trims included) is checked against the original goal. Accepted proposals are applied as retry advice.
+- **Step 7 (subagent B):** the functions table is built from structure plus the charters' decision rights. It is versioned in `functions.json` (under the root's escape watch) with `functions_table` events. `run_child` refuses a child before any money moves when its parent's creating_children right isn't decide (`guard_blocked` scope); interface requests from a unit with the never right are refused. TASCOI fields (actors, suppliers, owners, interveners) are optional on the Charter, filled by code, and covered by grounding.
+- **Step 9 (design subagent):** the Regulation view (recursive org tree with each unit's unfold reason, alarms, S4/S5, the functions table and per-parent context charts) plus timeline rows. It is built against `stage4_recursive_run.json` (a fake 3-level run plus synthetic regulation events). Build OK, vitest 34/34.
+- **Merge:** two small conflicts (imports in org.py; root functions row plus the S4 requirements hook in `after_charter`). Stage 3 test setups now give the run its original goal (S5 checks children against it).
+- **demo-11** (subagent): ledger + importers/{bank, receipts} + reports, for the live second-level demo; hidden tests checked against a scratch reference (16/16).
+- **Step 8:** `tests/test_failure_injection.py` covers the 8 injected failures on the fake engine:
+  - same-file ownership refused by the S2 plan check;
+  - a false success caught by the parent's spot check (report_mismatch, trust low; marked slow, 18 s);
+  - a carve beyond the parent's money → no carve, budget_exhausted to the parent;
+  - a missing dependency → one S4 proposal, an S5 accept;
+  - writing outside the slice → kernel block plus unsafe_action to the parent;
+  - a requirement change that changes the goal → S5 sends it to the human;
+  - a grandchild over the depth or unit cap → kernel block, no money moves;
+  - a flood of 50 alarms → 3 routed, none to the root.
+  - Fix found here: alarms raised about a unit were routed to that same unit (every unit has decide on alarm_handling). Routing now starts at the raiser's parent; a unit's alarm_handling right means authority over alarms from below it.

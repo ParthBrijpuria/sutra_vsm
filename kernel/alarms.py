@@ -56,8 +56,13 @@ def signal(ctx: Ctx, kind: str, why: str, *, source: str = "code",
         return
 
     rule = "goal_change" if kind == "goal_looks_wrong" else "alarm_handling"
-    # An admission guard can refuse a child before it has a row. The parent owns that guard.
-    owner = table_of(ctx).owner_for(uid if uid in tree.units else ctx.unit_id, rule)
+    # A unit's alarm_handling right is authority over alarms from the units below it: the unit
+    # that hit the problem (a breached slice, a refused carve) can't act on it, so routing starts
+    # at its parent; the root handles its own. A child refused before admission has no row yet.
+    table = table_of(ctx)
+    subject = uid if uid in tree.units and uid in table.rows else ctx.unit_id
+    start = table.rows[subject]["parent"] if subject in table.rows else None
+    owner = table.owner_for(start or subject, rule)
     path = tree.path(owner)
     level = HUMAN if owner == HUMAN else len(path) - 1
     log.ours("alarm_routed", f"{kind} routed to {owner}", alarm_id=alarm_id, to_unit=owner, level=level, rule=rule)
