@@ -314,6 +314,7 @@ class TaskGraph:
         self.status: dict[str, str] = {t.id: "pending" for t in plan.tasks}
         self.info: dict[str, dict] = {t.id: {} for t in plan.tasks}  # worker, cost, check, rework, cause
         self._lock = threading.Lock()  # worker threads set "checking"; the file is rewritten whole
+        self.on_change = None  # callable(task_id, status, info): the kernel logs task_status
 
     @property
     def width(self) -> int:
@@ -330,6 +331,8 @@ class TaskGraph:
             self.status[task_id] = status
             self.info[task_id].update(info)
             self._save()
+        if self.on_change:
+            self.on_change(task_id, status, info)
 
     def to_json(self) -> dict:
         data = _nx().node_link_data(self.g, edges="edges")

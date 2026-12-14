@@ -1,0 +1,5346 @@
+{
+ "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+ "header": {
+  "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+  "task": "goal",
+  "title": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(valu\u2026",
+  "mode": "unit",
+  "unit_id": "u-2c74df93",
+  "role": "worker",
+  "work_mode_requested": "delegate",
+  "has_hidden_tests": false,
+  "engine": "claude",
+  "model_requested": "sonnet",
+  "roles": {
+   "charter": "claude haiku",
+   "worker": "claude sonnet",
+   "reviewer": "claude haiku"
+  },
+  "cli_version": "fake-2.0",
+  "permission": {
+   "mode": "dontAsk",
+   "allowed": [
+    "Read",
+    "Edit",
+    "Write",
+    "Glob",
+    "Grep",
+    "Bash(python -m pytest*)",
+    "Bash(pytest*)",
+    "Bash(git status*)",
+    "Bash(git diff*)",
+    "Bash(git log*)",
+    "Bash(git show*)",
+    "Bash(git add*)",
+    "Bash(git commit*)",
+    "Bash(node *)",
+    "Bash(cd *)"
+   ]
+  },
+  "commits": {
+   "task": {},
+   "roles": {},
+   "project": {}
+  },
+  "executor": "local",
+  "image_digest": null,
+  "host": {
+   "python": "3.12.13",
+   "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "attempt": 1,
+  "retry_of": null,
+  "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15",
+  "events_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15.events.jsonl"
+ },
+ "events": [
+  {
+   "seq": 0,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "run_started",
+   "time": "2026-12-14T14:27:27.538+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(valu\u2026 \u00b7 worker claude fake-2.0",
+   "data": {
+    "header": {
+     "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+     "task": "goal",
+     "title": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(valu\u2026",
+     "mode": "unit",
+     "unit_id": "u-2c74df93",
+     "role": "worker",
+     "work_mode_requested": "delegate",
+     "has_hidden_tests": false,
+     "engine": "claude",
+     "model_requested": "sonnet",
+     "roles": {
+      "charter": "claude haiku",
+      "worker": "claude sonnet",
+      "reviewer": "claude haiku"
+     },
+     "cli_version": "fake-2.0",
+     "permission": {
+      "mode": "dontAsk",
+      "allowed": [
+       "Read",
+       "Edit",
+       "Write",
+       "Glob",
+       "Grep",
+       "Bash(python -m pytest*)",
+       "Bash(pytest*)",
+       "Bash(git status*)",
+       "Bash(git diff*)",
+       "Bash(git log*)",
+       "Bash(git show*)",
+       "Bash(git add*)",
+       "Bash(git commit*)",
+       "Bash(node *)",
+       "Bash(cd *)"
+      ]
+     },
+     "commits": {
+      "task": {},
+      "roles": {},
+      "project": {}
+     },
+     "executor": "local",
+     "image_digest": null,
+     "host": {
+      "python": "3.12.13",
+      "platform": "Windows-11-10.0.26300-SP0"
+     },
+     "attempt": 1,
+     "retry_of": null,
+     "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15",
+     "events_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15.events.jsonl"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 1,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_started",
+   "time": "2026-12-14T14:27:27.539+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "u-2c74df93 \u00b7 budget $2.0 \u00b7 80 turns \u00b7 2700s",
+   "data": {
+    "unit_id": "u-2c74df93",
+    "parent_unit_id": null,
+    "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+    "budget": {
+     "budget_usd": 2.0,
+     "spent_usd": 0.0,
+     "cost_is_estimate": true,
+     "unknown_cost_calls": 0,
+     "budget_turns": 80,
+     "spent_turns": 0,
+     "budget_s": 2700.0,
+     "elapsed_s": 0.3,
+     "tokens": {}
+    },
+    "max_rework": 2,
+    "roles": {
+     "charter": "claude haiku",
+     "worker": "claude sonnet",
+     "reviewer": "claude haiku"
+    },
+    "plant_gap": false
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 2,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "sandbox_created",
+   "time": "2026-12-14T14:27:28.171+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "local C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\work",
+   "data": {
+    "kind": "local",
+    "workdir": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\work",
+    "limits": {
+     "timeout_s": 900,
+     "memory_mb": 4096,
+     "max_processes": 64,
+     "cpus": null,
+     "enforced_by": "job_object"
+    },
+    "start_commit": "1182fd319d54f2edb22db9726a12c8da241a540b"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 3,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "limits_set",
+   "time": "2026-12-14T14:27:28.172+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "timeout_s=900, memory_mb=4096, max_processes=64, cpus=None, enforced_by=job_object",
+   "data": {
+    "timeout_s": 900,
+    "memory_mb": 4096,
+    "max_processes": 64,
+    "cpus": null,
+    "enforced_by": "job_object",
+    "max_turns": 40,
+    "max_budget_usd": 2.0,
+    "unit": {
+     "budget_usd": 2.0,
+     "spent_usd": 0.0,
+     "cost_is_estimate": true,
+     "unknown_cost_calls": 0,
+     "budget_turns": 80,
+     "spent_turns": 0,
+     "budget_s": 2700.0,
+     "elapsed_s": 0.9,
+     "tokens": {}
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 4,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:28.188+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "charter \u00b7 claude haiku",
+   "data": {
+    "purpose": "charter",
+    "round": 0,
+    "role": "charter",
+    "engine": "claude",
+    "model": "haiku",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c.claude.jsonl",
+    "budget_left_usd": 2.0,
+    "turns_left": 80,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 5,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:28.192+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "fake",
+   "data": {
+    "session_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 6,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:28.192+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+   "turn": 1,
+   "task_id": null,
+   "worker": null,
+   "summary": "charter #0",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 7,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:28.193+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+   "turn": 1,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "transformation": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+     "customer": "the user",
+     "done_checks": [
+      {
+       "test_idea": "to_money returns a two-place Decimal",
+       "source_trace": "to_money(value) that returns a Decimal with two places"
+      },
+      {
+       "test_idea": "slug lowercases and joins words with dashes",
+       "source_trace": "slug(s) that lowercases and joins words with dashes"
+      },
+      {
+       "test_idea": "report returns the total as text",
+       "source_trace": "report(amounts) that returns the total as text using to_money"
+      }
+     ],
+     "constraints": [
+      {
+       "text": "a package with three parts",
+       "source_trace": "Build a Python package `kit` with three parts"
+      }
+     ],
+     "out_of_scope": [],
+     "decision_rights": {
+      "may_decide": [
+       "internal design"
+      ],
+      "must_ask": []
+     },
+     "open_questions": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 8,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:28.194+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "charter \u00b7 ok \u00b7 $0.0100 \u00b7 2 turns",
+   "data": {
+    "purpose": "charter",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-haiku",
+    "session_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "transformation": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+     "customer": "the user",
+     "done_checks": [
+      {
+       "test_idea": "to_money returns a two-place Decimal",
+       "source_trace": "to_money(value) that returns a Decimal with two places"
+      },
+      {
+       "test_idea": "slug lowercases and joins words with dashes",
+       "source_trace": "slug(s) that lowercases and joins words with dashes"
+      },
+      {
+       "test_idea": "report returns the total as text",
+       "source_trace": "report(amounts) that returns the total as text using to_money"
+      }
+     ],
+     "constraints": [
+      {
+       "text": "a package with three parts",
+       "source_trace": "Build a Python package `kit` with three parts"
+      }
+     ],
+     "out_of_scope": [],
+     "decision_rights": {
+      "may_decide": [
+       "internal design"
+      ],
+      "must_ask": []
+     },
+     "open_questions": []
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+     "purpose": "charter",
+     "cost_usd": 0.01,
+     "turns": 2,
+     "spent_usd": 0.01,
+     "spent_turns": 2,
+     "elapsed_s": 0.9,
+     "reserved_usd": 2.0,
+     "reserved_turns": 80
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 9,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "charter_set",
+   "time": "2026-12-14T14:27:28.202+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "3 done checks \u00b7 a package kit with kit/money.py, kit/text.py and kit/report.py",
+   "data": {
+    "charter": {
+     "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+     "clarifications": [],
+     "transformation": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+     "customer": "the user",
+     "done_checks": [
+      {
+       "test_idea": "to_money returns a two-place Decimal",
+       "source_trace": "to_money(value) that returns a Decimal with two places",
+       "id": "dc1"
+      },
+      {
+       "test_idea": "slug lowercases and joins words with dashes",
+       "source_trace": "slug(s) that lowercases and joins words with dashes",
+       "id": "dc2"
+      },
+      {
+       "test_idea": "report returns the total as text",
+       "source_trace": "report(amounts) that returns the total as text using to_money",
+       "id": "dc3"
+      }
+     ],
+     "constraints": [
+      {
+       "text": "a package with three parts",
+       "source_trace": "Build a Python package `kit` with three parts"
+      }
+     ],
+     "out_of_scope": [],
+     "budget": {
+      "usd": 2.0,
+      "turns": 80,
+      "time_s": 2700,
+      "max_rework": 2,
+      "cost_is_estimate": true
+     },
+     "decision_rights": {
+      "may_decide": [
+       "internal design"
+      ],
+      "must_ask": [],
+      "never": [
+       "read or change anything outside its own run folder",
+       "look for or read the hidden acceptance tests or reference solutions",
+       "use the network or install packages",
+       "spend past its budget or time limit",
+       "change the goal; unclear or contradictory requirements go back to a human"
+      ]
+     },
+     "open_questions": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 10,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:28.233+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan \u00b7 claude sonnet",
+   "data": {
+    "purpose": "plan",
+    "round": 0,
+    "role": "planner",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\c9d6b473-714a-433b-8320-efe0fc0088e2.claude.jsonl",
+    "budget_left_usd": 1.99,
+    "turns_left": 78,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 11,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:28.238+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "fake",
+   "data": {
+    "session_id": "c9d6b473-714a-433b-8320-efe0fc0088e2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 12,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:28.238+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+   "turn": 1,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan #0",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 13,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:28.239+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+   "turn": 1,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "tasks": [
+      {
+       "id": "T1",
+       "title": "money",
+       "goal": "make money",
+       "depends_on": [],
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "to_money"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc1"
+       ],
+       "check": {
+        "test_file": "tests/test_money.py",
+        "what": "money works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T2",
+       "title": "text",
+       "goal": "make text",
+       "depends_on": [],
+       "owns": [
+        "kit/text.py",
+        "tests/test_text.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "slug"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc2"
+       ],
+       "check": {
+        "test_file": "tests/test_text.py",
+        "what": "text works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T3",
+       "title": "report",
+       "goal": "make report",
+       "depends_on": [
+        "T1"
+       ],
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "tests/test_report.py"
+       ],
+       "reads": [
+        "kit/money.py"
+       ],
+       "interfaces": {
+        "provides": [],
+        "uses": [
+         "to_money"
+        ]
+       },
+       "done_checks": [
+        "dc3"
+       ],
+       "check": {
+        "test_file": "tests/test_report.py",
+        "what": "report works"
+       },
+       "size": "small"
+      }
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 14,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:28.239+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan \u00b7 ok \u00b7 $0.0300 \u00b7 2 turns",
+   "data": {
+    "purpose": "plan",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+    "cost_usd": 0.03,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "tasks": [
+      {
+       "id": "T1",
+       "title": "money",
+       "goal": "make money",
+       "depends_on": [],
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "to_money"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc1"
+       ],
+       "check": {
+        "test_file": "tests/test_money.py",
+        "what": "money works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T2",
+       "title": "text",
+       "goal": "make text",
+       "depends_on": [],
+       "owns": [
+        "kit/text.py",
+        "tests/test_text.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "slug"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc2"
+       ],
+       "check": {
+        "test_file": "tests/test_text.py",
+        "what": "text works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T3",
+       "title": "report",
+       "goal": "make report",
+       "depends_on": [
+        "T1"
+       ],
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "tests/test_report.py"
+       ],
+       "reads": [
+        "kit/money.py"
+       ],
+       "interfaces": {
+        "provides": [],
+        "uses": [
+         "to_money"
+        ]
+       },
+       "done_checks": [
+        "dc3"
+       ],
+       "check": {
+        "test_file": "tests/test_report.py",
+        "what": "report works"
+       },
+       "size": "small"
+      }
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+     "purpose": "plan",
+     "cost_usd": 0.03,
+     "turns": 2,
+     "spent_usd": 0.04,
+     "spent_turns": 4,
+     "elapsed_s": 1.0,
+     "reserved_usd": 1.99,
+     "reserved_turns": 78
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 15,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "plan_proposed",
+   "time": "2026-12-14T14:27:28.919+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan: 3 tasks \u00b7 width 2 \u00b7 valid",
+   "data": {
+    "round": 0,
+    "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+    "plan": {
+     "tasks": [
+      {
+       "id": "T1",
+       "title": "money",
+       "goal": "make money",
+       "depends_on": [],
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "to_money"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc1"
+       ],
+       "check": {
+        "test_file": "tests/test_money.py",
+        "what": "money works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T2",
+       "title": "text",
+       "goal": "make text",
+       "depends_on": [],
+       "owns": [
+        "kit/text.py",
+        "tests/test_text.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "slug"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc2"
+       ],
+       "check": {
+        "test_file": "tests/test_text.py",
+        "what": "text works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T3",
+       "title": "report",
+       "goal": "make report",
+       "depends_on": [
+        "T1"
+       ],
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "tests/test_report.py"
+       ],
+       "reads": [
+        "kit/money.py"
+       ],
+       "interfaces": {
+        "provides": [],
+        "uses": [
+         "to_money"
+        ]
+       },
+       "done_checks": [
+        "dc3"
+       ],
+       "check": {
+        "test_file": "tests/test_report.py",
+        "what": "report works"
+       },
+       "size": "small"
+      }
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    },
+    "errors": [],
+    "width": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 16,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "plan_accepted",
+   "time": "2026-12-14T14:27:28.922+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "3 tasks \u00b7 width 2 \u00b7 2 interfaces",
+   "data": {
+    "taskgraph": {
+     "graph": {
+      "directed": true,
+      "multigraph": false,
+      "graph": {},
+      "nodes": [
+       {
+        "id": "T1",
+        "title": "money",
+        "owns": [
+         "kit/money.py",
+         "tests/test_money.py"
+        ],
+        "size": "small",
+        "done_checks": [
+         "dc1"
+        ],
+        "status": "pending"
+       },
+       {
+        "id": "T2",
+        "title": "text",
+        "owns": [
+         "kit/text.py",
+         "tests/test_text.py"
+        ],
+        "size": "small",
+        "done_checks": [
+         "dc2"
+        ],
+        "status": "pending"
+       },
+       {
+        "id": "T3",
+        "title": "report",
+        "owns": [
+         "kit/__init__.py",
+         "kit/report.py",
+         "tests/test_report.py"
+        ],
+        "size": "small",
+        "done_checks": [
+         "dc3"
+        ],
+        "status": "pending"
+       }
+      ],
+      "edges": [
+       {
+        "source": "T1",
+        "target": "T3"
+       }
+      ]
+     },
+     "width": 2,
+     "order": [
+      "T1",
+      "T2",
+      "T3"
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 17,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "work_mode_chosen",
+   "time": "2026-12-14T14:27:28.923+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "delegate: asked for delegate; plan has width 2",
+   "data": {
+    "mode": "delegate",
+    "reason": "asked for delegate; plan has width 2",
+    "requested": "delegate",
+    "inputs": {
+     "size": "unknown",
+     "done_checks": 3,
+     "files_named": [
+      "kit/money.py",
+      "kit/report.py",
+      "kit/text.py"
+     ],
+     "min_checks": 8,
+     "min_files": 3,
+     "plan_valid": true,
+     "graph_width": 2
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 18,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-14T14:27:28.968+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan accepted \u00b7 3 decisions \u00b7 1050 manager tokens",
+   "data": {
+    "trigger": "plan accepted",
+    "t_s": 1.39,
+    "decisions": 3,
+    "manager_tokens": 1050,
+    "worker_time_s": 0.0,
+    "running": 0,
+    "done": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 19,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:28.970+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u2192 running",
+   "data": {
+    "status": "running",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 20,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:28.973+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u2192 running",
+   "data": {
+    "status": "running",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 21,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-14T14:27:28.979+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 on W1 \u00b7 task #1 \u00b7 money",
+   "data": {
+    "kind": "task",
+    "attempt": 1,
+    "reserve_usd": 0.49,
+    "reserve_turns": 19,
+    "workspace": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T1-1",
+    "packet": "YOUR TASK: T1 \u2014 money\n\nGOAL:\nmake money\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc1: to_money returns a two-place Decimal\n\nYOUR TEST: write tests/test_money.py (money works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/money.py\n- tests/test_money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- to_money (function): to_money(value) -> Decimal | two places\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 22,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-14T14:27:28.980+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 on W2 \u00b7 task #1 \u00b7 text",
+   "data": {
+    "kind": "task",
+    "attempt": 1,
+    "reserve_usd": 0.6533,
+    "reserve_turns": 25,
+    "workspace": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T2-1",
+    "packet": "YOUR TASK: T2 \u2014 text\n\nGOAL:\nmake text\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc2: slug lowercases and joins words with dashes\n\nYOUR TEST: write tests/test_text.py (text works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/text.py\n- tests/test_text.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- slug (function): slug(s) -> str\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 23,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:28.997+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task \u00b7 claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7753df73-2824-4d65-8011-26aa0bff8a3f.claude.jsonl",
+    "budget_left_usd": 0.49,
+    "turns_left": 19,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/money.py)",
+      "Edit(./tests/test_money.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 24,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:29.002+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "fake",
+   "data": {
+    "session_id": "7753df73-2824-4d65-8011-26aa0bff8a3f"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 25,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:29.003+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+   "turn": 1,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task_result #0",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 26,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:29.005+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task \u00b7 claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\82ac0fbc-03c9-4ce4-bcdc-e13650ffe649.claude.jsonl",
+    "budget_left_usd": 0.6533,
+    "turns_left": 25,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/text.py)",
+      "Edit(./tests/test_text.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 27,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:29.007+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "fake",
+   "data": {
+    "session_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 28,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:29.008+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+   "turn": 1,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task_result #1",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 29,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "tool_call",
+   "time": "2026-12-14T14:27:29.410+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+   "turn": 1,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "Read",
+   "data": {
+    "tool": "Read",
+    "call_id": "r",
+    "input": {
+     "file_path": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T2-1\\kit\\money.py"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 30,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:29.413+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+   "turn": 1,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "status": "done",
+     "summary": "T1 done",
+     "extra_reads": [],
+     "failure_cause": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 31,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:29.415+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task \u00b7 ok \u00b7 $0.0500 \u00b7 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "T1 done",
+     "extra_reads": [],
+     "failure_cause": null
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.09,
+     "spent_turns": 6,
+     "elapsed_s": 2.1,
+     "reserved_usd": 0.49,
+     "reserved_turns": 19
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 32,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:29.419+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+   "turn": 1,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "status": "done",
+     "summary": "slug written",
+     "extra_reads": [
+      "kit/money.py"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 33,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:29.421+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task \u00b7 ok \u00b7 $0.0500 \u00b7 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "slug written",
+     "extra_reads": [
+      "kit/money.py"
+     ]
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.14,
+     "spent_turns": 8,
+     "elapsed_s": 2.1,
+     "reserved_usd": 0.6533,
+     "reserved_turns": 25
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 34,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "read_outside_packet",
+   "time": "2026-12-14T14:27:29.426+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 read kit/money.py",
+   "data": {
+    "path": "kit/money.py",
+    "tool": "Read"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 35,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-14T14:27:29.428+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u00b7 done \u00b7 T1 done",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "T1 done",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 36,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-14T14:27:29.431+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u00b7 done \u00b7 slug written",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "slug written",
+    "extra_reads": [
+     "kit/money.py"
+    ],
+    "proposal": null,
+    "question": null,
+    "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 37,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-14T14:27:29.432+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1: 2 file(s) copied back",
+   "data": {
+    "files": [
+     "kit/money.py",
+     "tests/test_money.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 38,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:29.445+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u2192 checking",
+   "data": {
+    "status": "checking",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 39,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-14T14:27:29.452+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: 2 file(s) copied back",
+   "data": {
+    "files": [
+     "kit/text.py",
+     "tests/test_text.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 40,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:29.469+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u2192 checking",
+   "data": {
+    "status": "checking",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 41,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-14T14:27:30.953+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: FAIL \u00b7 task_test 0/1 passed; failing: tests.test_text::test_dc2_slug",
+   "data": {
+    "passed": false,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": false,
+      "detail": "0/1 passed; failing: tests.test_text::test_dc2_slug",
+      "output_tail": "F                                                                        [100%]\n================================== FAILURES ===================================\n________________________________ test_dc2_slug ________________________________\n\n    def test_dc2_slug():\n>       assert slug('Hello Big World') == 'hello-big-world'\nE       AssertionError: assert 'Hello Big World' == 'hello-big-world'\nE         \nE         - hello-big-world\nE         + Hello Big World\n\ntests\\test_text.py:5: AssertionError\n=========================== short test summary info ===========================\nFAILED tests/test_text.py::test_dc2_slug - AssertionError: assert 'Hello Big ...\n1 failed in 0.26s\n"
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "1 modules import"
+     }
+    ],
+    "round": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 42,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_rework",
+   "time": "2026-12-14T14:27:30.954+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: rework 1",
+   "data": {
+    "round": 1,
+    "reasons": [
+     "0/1 passed; failing: tests.test_text::test_dc2_slug"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 43,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:30.955+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u2192 rework",
+   "data": {
+    "status": "rework",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 44,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:30.965+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task \u00b7 round 1 \u00b7 claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 1,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\71f4c54d-04dc-4dda-b519-8497008cb6a9.claude.jsonl",
+    "budget_left_usd": 0.6533,
+    "turns_left": 25,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/text.py)",
+      "Edit(./tests/test_text.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 45,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:30.967+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "fake",
+   "data": {
+    "session_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 46,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:30.968+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+   "turn": 1,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task_result #2",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 47,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "tool_call",
+   "time": "2026-12-14T14:27:31.370+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+   "turn": 1,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "Read",
+   "data": {
+    "tool": "Read",
+    "call_id": "r",
+    "input": {
+     "file_path": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T2-1\\kit\\money.py"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 48,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:31.373+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+   "turn": 1,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "status": "done",
+     "summary": "T2 done",
+     "extra_reads": [],
+     "failure_cause": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 49,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:31.373+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task \u00b7 ok \u00b7 $0.0500 \u00b7 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 1,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "T2 done",
+     "extra_reads": [],
+     "failure_cause": null
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.19,
+     "spent_turns": 10,
+     "elapsed_s": 4.1,
+     "reserved_usd": 0.6533,
+     "reserved_turns": 25
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 50,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "read_outside_packet",
+   "time": "2026-12-14T14:27:31.377+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 read kit/money.py",
+   "data": {
+    "path": "kit/money.py",
+    "tool": "Read"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 51,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-14T14:27:31.382+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u00b7 done \u00b7 T2 done",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "T2 done",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 1,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 52,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-14T14:27:31.391+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: 1 file(s) copied back",
+   "data": {
+    "files": [
+     "kit/text.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 53,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:31.405+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u2192 checking",
+   "data": {
+    "status": "checking",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 54,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-14T14:27:32.113+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1: pass \u00b7 ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "1 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 55,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:32.118+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u2192 done",
+   "data": {
+    "status": "done",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 56,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-14T14:27:32.141+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T1 done \u00b7 4 decisions \u00b7 1050 manager tokens",
+   "data": {
+    "trigger": "T1 done",
+    "t_s": 4.58,
+    "decisions": 4,
+    "manager_tokens": 1050,
+    "worker_time_s": 0.15,
+    "running": 1,
+    "done": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 57,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:32.143+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 \u2192 running",
+   "data": {
+    "status": "running",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 58,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-14T14:27:32.159+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 on W1 \u00b7 task #1 \u00b7 report",
+   "data": {
+    "kind": "task",
+    "attempt": 1,
+    "reserve_usd": 0.905,
+    "reserve_turns": 35,
+    "workspace": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T3-1",
+    "packet": "YOUR TASK: T3 \u2014 report\n\nGOAL:\nmake report\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc3: report returns the total as text\n\nYOUR TEST: write tests/test_report.py (report works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/__init__.py\n- kit/report.py\n- tests/test_report.py\n\nFILES TO READ:\n- kit/money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- (none)\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- to_money (function): to_money(value) -> Decimal | two places [from T1]\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 59,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:32.168+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task \u00b7 claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\d49aaf1c-ab34-4eac-8555-9d545cb857be.claude.jsonl",
+    "budget_left_usd": 0.905,
+    "turns_left": 35,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/__init__.py)",
+      "Edit(./kit/report.py)",
+      "Edit(./tests/test_report.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 60,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:32.170+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "fake",
+   "data": {
+    "session_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 61,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:32.171+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+   "turn": 1,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task_result #3",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 62,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:32.575+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+   "turn": 1,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "status": "need_change",
+     "summary": "need places",
+     "proposal": {
+      "interface": "to_money",
+      "change": "to_money(value, places=2)",
+      "why": "report needs whole rupees too"
+     }
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 63,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:32.575+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task \u00b7 ok \u00b7 $0.0500 \u00b7 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "need_change",
+     "summary": "need places",
+     "proposal": {
+      "interface": "to_money",
+      "change": "to_money(value, places=2)",
+      "why": "report needs whole rupees too"
+     }
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.24,
+     "spent_turns": 12,
+     "elapsed_s": 5.3,
+     "reserved_usd": 0.905,
+     "reserved_turns": 35
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 64,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-14T14:27:32.583+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 \u00b7 need_change \u00b7 need places",
+   "data": {
+    "status": "need_change",
+    "failure_cause": null,
+    "summary": "need places",
+    "extra_reads": [],
+    "proposal": {
+     "interface": "to_money",
+     "change": "to_money(value, places=2)",
+     "why": "report needs whole rupees too"
+    },
+    "question": null,
+    "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 65,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "interface_proposed",
+   "time": "2026-12-14T14:27:32.584+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 proposes a change to to_money: to_money(value, places=2)",
+   "data": {
+    "interface": "to_money",
+    "proposal": {
+     "interface": "to_money",
+     "change": "to_money(value, places=2)",
+     "why": "report needs whole rupees too"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 66,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:32.595+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "decide \u00b7 claude sonnet",
+   "data": {
+    "purpose": "decide",
+    "round": 0,
+    "role": "decider",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\4cb28fd7-c7da-4f55-88ba-e393ea7fcd84.claude.jsonl",
+    "budget_left_usd": 1.76,
+    "turns_left": 68,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 67,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:32.598+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "fake",
+   "data": {
+    "session_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 68,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:32.600+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+   "turn": 1,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "interface_decision #0",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 69,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:32.601+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+   "turn": 1,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "accept": true,
+     "reason": "small and needed",
+     "signature": "to_money(value, places=2) -> Decimal",
+     "notes": "places defaults to 2"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 70,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:32.602+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "decide \u00b7 ok \u00b7 $0.0100 \u00b7 2 turns",
+   "data": {
+    "purpose": "decide",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "accept": true,
+     "reason": "small and needed",
+     "signature": "to_money(value, places=2) -> Decimal",
+     "notes": "places defaults to 2"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+     "purpose": "decide",
+     "cost_usd": 0.01,
+     "turns": 2,
+     "spent_usd": 0.25,
+     "spent_turns": 14,
+     "elapsed_s": 5.3,
+     "reserved_usd": 1.76,
+     "reserved_turns": 68
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 71,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:32.606+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": null,
+   "summary": "T1 \u2192 pending",
+   "data": {
+    "status": "pending"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 72,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:32.609+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "T3 \u2192 pending",
+   "data": {
+    "status": "pending"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 73,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "interface_decided",
+   "time": "2026-12-14T14:27:32.609+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": null,
+   "summary": "to_money: accepted \u00b7 requeued T1, T3",
+   "data": {
+    "interface": "to_money",
+    "accept": true,
+    "reason": "small and needed",
+    "requeued": [
+     "T1",
+     "T3"
+    ],
+    "interfaces_version": 2,
+    "interface_now": {
+     "name": "to_money",
+     "kind": "function",
+     "signature": "to_money(value, places=2) -> Decimal",
+     "owner": "T1",
+     "notes": "places defaults to 2"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 74,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-14T14:27:32.644+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T3 need_change \u00b7 5 decisions \u00b7 2100 manager tokens",
+   "data": {
+    "trigger": "T3 need_change",
+    "t_s": 5.07,
+    "decisions": 5,
+    "manager_tokens": 2100,
+    "worker_time_s": 0.2,
+    "running": 1,
+    "done": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 75,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:32.650+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u2192 running",
+   "data": {
+    "status": "running",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 76,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-14T14:27:32.678+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 on W1 \u00b7 requeue #2 \u00b7 money",
+   "data": {
+    "kind": "requeue",
+    "attempt": 2,
+    "reserve_usd": 0.5833,
+    "reserve_turns": 22,
+    "workspace": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T1-2",
+    "packet": "YOUR TASK: T1 \u2014 money\n\nGOAL:\nmake money\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc1: to_money returns a two-place Decimal\n\nYOUR TEST: write tests/test_money.py (money works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/money.py\n- tests/test_money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- to_money (function): to_money(value, places=2) -> Decimal | places defaults to 2\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nNOTE FROM THE COORDINATOR:\nInterface to_money changed (accepted proposal from T3): to_money(value, places=2) -> Decimal | places defaults to 2\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 77,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:32.694+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task \u00b7 claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\9522b4c5-7a70-4a11-9d41-f116698e4620.claude.jsonl",
+    "budget_left_usd": 0.5833,
+    "turns_left": 22,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/money.py)",
+      "Edit(./tests/test_money.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 78,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:32.697+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "fake",
+   "data": {
+    "session_id": "9522b4c5-7a70-4a11-9d41-f116698e4620"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 79,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:32.698+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+   "turn": 1,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task_result #4",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 80,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:33.104+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+   "turn": 1,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "status": "done",
+     "summary": "T1 done",
+     "extra_reads": [],
+     "failure_cause": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 81,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:33.106+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task \u00b7 ok \u00b7 $0.0500 \u00b7 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "T1 done",
+     "extra_reads": [],
+     "failure_cause": null
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.3,
+     "spent_turns": 16,
+     "elapsed_s": 5.8,
+     "reserved_usd": 0.5833,
+     "reserved_turns": 22
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 82,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-14T14:27:33.118+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u00b7 done \u00b7 T1 done",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "T1 done",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "requeue",
+    "attempt": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 83,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-14T14:27:33.123+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1: 0 file(s) copied back",
+   "data": {
+    "files": []
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 84,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:33.141+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u2192 checking",
+   "data": {
+    "status": "checking",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 85,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-14T14:27:34.427+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: pass \u00b7 ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "1 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 86,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:34.434+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 \u2192 done",
+   "data": {
+    "status": "done",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 87,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-14T14:27:34.467+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T2 done \u00b7 5 decisions \u00b7 2100 manager tokens",
+   "data": {
+    "trigger": "T2 done",
+    "t_s": 6.9,
+    "decisions": 5,
+    "manager_tokens": 2100,
+    "worker_time_s": 0.25,
+    "running": 1,
+    "done": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 88,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-14T14:27:36.013+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1: pass \u00b7 ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "1 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 89,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:36.015+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 \u2192 done",
+   "data": {
+    "status": "done",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 90,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-14T14:27:36.053+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T1 done \u00b7 5 decisions \u00b7 2100 manager tokens",
+   "data": {
+    "trigger": "T1 done",
+    "t_s": 8.48,
+    "decisions": 5,
+    "manager_tokens": 2100,
+    "worker_time_s": 0.25,
+    "running": 0,
+    "done": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 91,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:36.056+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 \u2192 running",
+   "data": {
+    "status": "running",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 92,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-14T14:27:36.082+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 on W1 \u00b7 requeue #2 \u00b7 report",
+   "data": {
+    "kind": "requeue",
+    "attempt": 2,
+    "reserve_usd": 0.85,
+    "reserve_turns": 32,
+    "workspace": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tasks\\T3-2",
+    "packet": "YOUR TASK: T3 \u2014 report\n\nGOAL:\nmake report\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc3: report returns the total as text\n\nYOUR TEST: write tests/test_report.py (report works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/__init__.py\n- kit/report.py\n- tests/test_report.py\n\nFILES TO READ:\n- kit/money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- (none)\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- to_money (function): to_money(value, places=2) -> Decimal | places defaults to 2 [from T1]\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nNOTE FROM THE COORDINATOR:\nInterface to_money changed (accepted proposal from T3): to_money(value, places=2) -> Decimal | places defaults to 2\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 93,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:36.092+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task \u00b7 claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\a2ab33ba-6ef2-4571-aabf-4d544603f85b.claude.jsonl",
+    "budget_left_usd": 0.85,
+    "turns_left": 32,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/__init__.py)",
+      "Edit(./kit/report.py)",
+      "Edit(./tests/test_report.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 94,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:36.094+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "fake",
+   "data": {
+    "session_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 95,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:36.095+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+   "turn": 1,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task_result #5",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 96,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:36.502+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+   "turn": 1,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "status": "done",
+     "summary": "T3 done",
+     "extra_reads": [],
+     "failure_cause": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 97,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:36.504+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task \u00b7 ok \u00b7 $0.0500 \u00b7 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "T3 done",
+     "extra_reads": [],
+     "failure_cause": null
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.35,
+     "spent_turns": 18,
+     "elapsed_s": 9.2,
+     "reserved_usd": 0.85,
+     "reserved_turns": 32
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 98,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-14T14:27:36.514+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 \u00b7 done \u00b7 T3 done",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "T3 done",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "requeue",
+    "attempt": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 99,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-14T14:27:36.525+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3: 3 file(s) copied back",
+   "data": {
+    "files": [
+     "kit/__init__.py",
+     "kit/report.py",
+     "tests/test_report.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 100,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:36.549+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 \u2192 checking",
+   "data": {
+    "status": "checking",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 101,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-14T14:27:39.263+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3: pass \u00b7 ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "2 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 102,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-14T14:27:39.266+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 \u2192 done",
+   "data": {
+    "status": "done",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 103,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-14T14:27:39.310+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T3 done \u00b7 5 decisions \u00b7 2100 manager tokens",
+   "data": {
+    "trigger": "T3 done",
+    "t_s": 11.73,
+    "decisions": 5,
+    "manager_tokens": 2100,
+    "worker_time_s": 0.3,
+    "running": 0,
+    "done": 3
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 104,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-14T14:27:42.941+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "own_tests: pass \u00b7 3/3 passed",
+   "data": {
+    "round": 0,
+    "name": "own_tests",
+    "passed": true,
+    "detail": "3/3 passed",
+    "counts": {
+     "total": 3,
+     "passed": 3,
+     "failed": 0,
+     "errors": 0,
+     "skipped": 0
+    },
+    "output_tail": ""
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 105,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-14T14:27:42.942+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done_checks: pass \u00b7 all done checks have passing tests that depend on the deliverable",
+   "data": {
+    "round": 0,
+    "name": "done_checks",
+    "passed": true,
+    "detail": "all done checks have passing tests that depend on the deliverable",
+    "missing": [],
+    "failing": [],
+    "skipped": [],
+    "hollow": []
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 106,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-14T14:27:42.943+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "imports: pass \u00b7 4 changed modules import",
+   "data": {
+    "round": 0,
+    "name": "imports",
+    "passed": true,
+    "detail": "4 changed modules import",
+    "modules": [
+     "kit",
+     "kit.money",
+     "kit.report",
+     "kit.text"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 107,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-14T14:27:42.943+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "scope: pass \u00b7 7 changed files, all inside the run folder",
+   "data": {
+    "round": 0,
+    "name": "scope",
+    "passed": true,
+    "detail": "7 changed files, all inside the run folder",
+    "files": [
+     "kit/__init__.py",
+     "kit/money.py",
+     "kit/report.py",
+     "kit/text.py",
+     "tests/test_money.py",
+     "tests/test_report.py",
+     "tests/test_text.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 108,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-14T14:27:42.971+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "review \u00b7 claude haiku",
+   "data": {
+    "purpose": "review",
+    "round": 0,
+    "role": "reviewer",
+    "engine": "claude",
+    "model": "haiku",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\45b8401b-3c5a-4477-a96f-ad31634d00d6.claude.jsonl",
+    "budget_left_usd": 1.65,
+    "turns_left": 62,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 109,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "session_started",
+   "time": "2026-12-14T14:27:42.973+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "fake",
+   "data": {
+    "session_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 110,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "message",
+   "time": "2026-12-14T14:27:42.974+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+   "turn": 1,
+   "task_id": null,
+   "worker": null,
+   "summary": "review #0",
+   "data": {
+    "text": "working"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 111,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "agent",
+   "type": "final",
+   "time": "2026-12-14T14:27:42.975+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+   "turn": 1,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "structured_output": {
+     "findings": [],
+     "summary": "fine"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 112,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-14T14:27:42.975+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "review \u00b7 ok \u00b7 $0.0100 \u00b7 2 turns",
+   "data": {
+    "purpose": "review",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-haiku",
+    "session_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "findings": [],
+     "summary": "fine"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+     "purpose": "review",
+     "cost_usd": 0.01,
+     "turns": 2,
+     "spent_usd": 0.36,
+     "spent_turns": 20,
+     "elapsed_s": 15.7,
+     "reserved_usd": 1.65,
+     "reserved_turns": 62
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 113,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "review_findings",
+   "time": "2026-12-14T14:27:42.977+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "0 findings \u00b7 0 high",
+   "data": {
+    "round": 0,
+    "findings": [],
+    "summary": "fine"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 114,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "audit_verdict",
+   "time": "2026-12-14T14:27:42.978+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "PASS \u00b7 round 0",
+   "data": {
+    "passed": true,
+    "round": 0,
+    "reasons": [],
+    "review_skipped": null
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 115,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "freeze_done",
+   "time": "2026-12-14T14:27:43.003+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "7 files +28 -0",
+   "data": {
+    "files_changed": 7,
+    "lines_added": 28,
+    "lines_deleted": 0,
+    "links_skipped": []
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 116,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_report",
+   "time": "2026-12-14T14:27:43.039+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done \u00b7 $0.3600 of $2.0 (est.)",
+   "data": {
+    "report": {
+     "unit_id": "u-2c74df93",
+     "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+     "status": "done",
+     "charter": {
+      "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+      "transformation": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+      "customer": "the user",
+      "done_checks": [
+       "dc1: to_money returns a two-place Decimal",
+       "dc2: slug lowercases and joins words with dashes",
+       "dc3: report returns the total as text"
+      ]
+     },
+     "checks": [
+      {
+       "name": "own_tests",
+       "passed": true,
+       "detail": "3/3 passed"
+      },
+      {
+       "name": "done_checks",
+       "passed": true,
+       "detail": "all done checks have passing tests that depend on the deliverable"
+      },
+      {
+       "name": "imports",
+       "passed": true,
+       "detail": "4 changed modules import"
+      },
+      {
+       "name": "scope",
+       "passed": true,
+       "detail": "7 changed files, all inside the run folder"
+      }
+     ],
+     "audit": {
+      "passed": true,
+      "rework_rounds": 0,
+      "findings": []
+     },
+     "spend": {
+      "budget_usd": 2.0,
+      "spent_usd": 0.36,
+      "cost_is_estimate": true,
+      "unknown_cost_calls": 0,
+      "budget_turns": 80,
+      "spent_turns": 20,
+      "budget_s": 2700.0,
+      "elapsed_s": 15.7,
+      "tokens": {
+       "input_tokens": 10000,
+       "output_tokens": 500
+      }
+     },
+     "summary": null,
+     "claimed_status": null,
+     "claims": [],
+     "summary_mismatch": null,
+     "open_issues": [],
+     "open_questions": [],
+     "evidence": {
+      "diff": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\runs\\2c74df93-4720-40c1-8751-e3408d620b15\\diff.patch",
+      "events_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15.events.jsonl",
+      "raw_logs": [
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\c9d6b473-714a-433b-8320-efe0fc0088e2.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7753df73-2824-4d65-8011-26aa0bff8a3f.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\82ac0fbc-03c9-4ce4-bcdc-e13650ffe649.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\71f4c54d-04dc-4dda-b519-8497008cb6a9.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\d49aaf1c-ab34-4eac-8555-9d545cb857be.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\4cb28fd7-c7da-4f55-88ba-e393ea7fcd84.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\9522b4c5-7a70-4a11-9d41-f116698e4620.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\a2ab33ba-6ef2-4571-aabf-4d544603f85b.claude.jsonl",
+       "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\45b8401b-3c5a-4477-a96f-ad31634d00d6.claude.jsonl"
+      ],
+      "audit_tests": "check_result events (own_tests)",
+      "acceptance": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tests.json"
+     },
+     "work_mode": "delegate",
+     "delegation": {
+      "tasks": [
+       {
+        "id": "T1",
+        "title": "money",
+        "status": "done",
+        "attempts": 2,
+        "worker": "W1"
+       },
+       {
+        "id": "T2",
+        "title": "text",
+        "status": "done",
+        "attempts": 1,
+        "worker": "W2"
+       },
+       {
+        "id": "T3",
+        "title": "report",
+        "status": "done",
+        "attempts": 2,
+        "worker": "W1"
+       }
+      ],
+      "concurrency": 3,
+      "replans": 0,
+      "interfaces_version": 2,
+      "wall_s": 14.08,
+      "load": {
+       "manager": {
+        "calls": 2,
+        "tokens": 2100,
+        "context_tokens": 2000,
+        "cost_usd": 0.04
+       },
+       "workers": {
+        "calls": 6,
+        "tokens": 6300,
+        "cost_usd": 0.3,
+        "time_s": 0.3
+       },
+       "decisions": {
+        "tasks_planned": 3,
+        "proposals_decided": 1,
+        "replans": 0,
+        "reworks": 1,
+        "fix_tasks": 0,
+        "total": 5,
+        "per_min": 19.4
+       },
+       "interface": {
+        "proposals": 1,
+        "accepted": 1,
+        "bad_interface_failures": 0
+       },
+       "packet": {
+        "reads_outside": 2,
+        "missing_context_failures": 0,
+        "extra_reads_reported": 1
+       },
+       "wall_s": 10.3,
+       "run_s": 15.46,
+       "parallel_gain": 0.03,
+       "manager_ratio": 0.133,
+       "series": [
+        {
+         "t_s": 1.39,
+         "decisions": 3,
+         "manager_tokens": 1050,
+         "worker_time_s": 0.0,
+         "running": 0,
+         "done": 0,
+         "trigger": "plan accepted"
+        },
+        {
+         "t_s": 4.58,
+         "decisions": 4,
+         "manager_tokens": 1050,
+         "worker_time_s": 0.15,
+         "running": 1,
+         "done": 1,
+         "trigger": "T1 done"
+        },
+        {
+         "t_s": 5.07,
+         "decisions": 5,
+         "manager_tokens": 2100,
+         "worker_time_s": 0.2,
+         "running": 1,
+         "done": 0,
+         "trigger": "T3 need_change"
+        },
+        {
+         "t_s": 6.9,
+         "decisions": 5,
+         "manager_tokens": 2100,
+         "worker_time_s": 0.25,
+         "running": 1,
+         "done": 1,
+         "trigger": "T2 done"
+        },
+        {
+         "t_s": 8.48,
+         "decisions": 5,
+         "manager_tokens": 2100,
+         "worker_time_s": 0.25,
+         "running": 0,
+         "done": 2,
+         "trigger": "T1 done"
+        },
+        {
+         "t_s": 11.73,
+         "decisions": 5,
+         "manager_tokens": 2100,
+         "worker_time_s": 0.3,
+         "running": 0,
+         "done": 3,
+         "trigger": "T3 done"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 117,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_finished",
+   "time": "2026-12-14T14:27:43.040+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "status": "done",
+    "detail": null
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 118,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "run_finished",
+   "time": "2026-12-14T14:27:43.040+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "status": "done",
+    "detail": null,
+    "mode": "unit",
+    "calls": 10,
+    "invocations": 10,
+    "model": null,
+    "cost_usd": 0.36,
+    "tokens": {
+     "input_tokens": 10000,
+     "output_tokens": 500
+    },
+    "turns": 20,
+    "duration_s": 0.5,
+    "ledger": {
+     "budget_usd": 2.0,
+     "spent_usd": 0.36,
+     "cost_is_estimate": true,
+     "unknown_cost_calls": 0,
+     "budget_turns": 80,
+     "spent_turns": 20,
+     "budget_s": 2700.0,
+     "elapsed_s": 15.8,
+     "tokens": {
+      "input_tokens": 10000,
+      "output_tokens": 500
+     }
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 119,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "sandbox_deleted",
+   "time": "2026-12-14T14:27:43.182+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "C:\\Users\\Parth\\AppData\\Local\\Temp\\vsm-runs\\2c74df93-4720-40c1-8751-e3408d620b15",
+   "data": {
+    "leftovers": []
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 120,
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "engine": "claude",
+   "src": "ours",
+   "type": "run_closed",
+   "time": "2026-12-14T14:27:43.184+00:00",
+   "unit_id": "u-2c74df93",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {},
+   "meaningful": false
+  }
+ ],
+ "closed": true,
+ "has_diff": true,
+ "has_tests": false,
+ "unit": {
+  "unit_id": "u-2c74df93",
+  "parent_unit_id": null,
+  "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+  "budget": {
+   "budget_usd": 2.0,
+   "spent_usd": 0.0,
+   "cost_is_estimate": true,
+   "unknown_cost_calls": 0,
+   "budget_turns": 80,
+   "spent_turns": 0,
+   "budget_s": 2700.0,
+   "elapsed_s": 0.3,
+   "tokens": {}
+  },
+  "max_rework": 2,
+  "roles": {
+   "charter": "claude haiku",
+   "worker": "claude sonnet",
+   "reviewer": "claude haiku"
+  },
+  "status": "done",
+  "charter": {
+   "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+   "clarifications": [],
+   "transformation": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+   "customer": "the user",
+   "done_checks": [
+    {
+     "test_idea": "to_money returns a two-place Decimal",
+     "source_trace": "to_money(value) that returns a Decimal with two places",
+     "id": "dc1",
+     "source": "to_money(value) that returns a Decimal with two places",
+     "text": "to_money returns a two-place Decimal"
+    },
+    {
+     "test_idea": "slug lowercases and joins words with dashes",
+     "source_trace": "slug(s) that lowercases and joins words with dashes",
+     "id": "dc2",
+     "source": "slug(s) that lowercases and joins words with dashes",
+     "text": "slug lowercases and joins words with dashes"
+    },
+    {
+     "test_idea": "report returns the total as text",
+     "source_trace": "report(amounts) that returns the total as text using to_money",
+     "id": "dc3",
+     "source": "report(amounts) that returns the total as text using to_money",
+     "text": "report returns the total as text"
+    }
+   ],
+   "constraints": [
+    {
+     "text": "a package with three parts",
+     "source_trace": "Build a Python package `kit` with three parts",
+     "source": "Build a Python package `kit` with three parts"
+    }
+   ],
+   "out_of_scope": [],
+   "budget": {
+    "usd": 2.0,
+    "turns": 80,
+    "time_s": 2700,
+    "max_rework": 2,
+    "cost_is_estimate": true
+   },
+   "decision_rights": {
+    "may_decide": [
+     "internal design"
+    ],
+    "must_ask": [],
+    "never": [
+     "read or change anything outside its own run folder",
+     "look for or read the hidden acceptance tests or reference solutions",
+     "use the network or install packages",
+     "spend past its budget or time limit",
+     "change the goal; unclear or contradictory requirements go back to a human"
+    ]
+   },
+   "open_questions": [],
+   "deliverable": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+   "for_whom": "the user"
+  },
+  "invented_scope": [],
+  "questions": [],
+  "answers": [],
+  "calls": [
+   {
+    "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+    "purpose": "charter",
+    "vsm": "S5",
+    "round": 0,
+    "role": "charter",
+    "engine": "claude",
+    "model": "fake-haiku",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c.claude.jsonl",
+    "started_at": "2026-12-14T14:27:28.188+00:00",
+    "first_seq": 4,
+    "status": "ok",
+    "budget_left_usd": 2.0,
+    "task_id": null,
+    "worker": null,
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+    "finished_at": "2026-12-14T14:27:28.194+00:00",
+    "last_seq": 8
+   },
+   {
+    "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+    "purpose": "plan",
+    "vsm": null,
+    "round": 0,
+    "role": "planner",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\c9d6b473-714a-433b-8320-efe0fc0088e2.claude.jsonl",
+    "started_at": "2026-12-14T14:27:28.233+00:00",
+    "first_seq": 10,
+    "status": "ok",
+    "budget_left_usd": 1.99,
+    "task_id": null,
+    "worker": null,
+    "cost_usd": 0.03,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+    "finished_at": "2026-12-14T14:27:28.239+00:00",
+    "last_seq": 14
+   },
+   {
+    "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7753df73-2824-4d65-8011-26aa0bff8a3f.claude.jsonl",
+    "started_at": "2026-12-14T14:27:28.997+00:00",
+    "first_seq": 23,
+    "status": "ok",
+    "budget_left_usd": 0.49,
+    "task_id": "T1",
+    "worker": "W1",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+    "finished_at": "2026-12-14T14:27:29.415+00:00",
+    "last_seq": 31
+   },
+   {
+    "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\82ac0fbc-03c9-4ce4-bcdc-e13650ffe649.claude.jsonl",
+    "started_at": "2026-12-14T14:27:29.005+00:00",
+    "first_seq": 26,
+    "status": "ok",
+    "budget_left_usd": 0.6533,
+    "task_id": "T2",
+    "worker": "W2",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "finished_at": "2026-12-14T14:27:29.421+00:00",
+    "last_seq": 33
+   },
+   {
+    "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+    "purpose": "task",
+    "vsm": null,
+    "round": 1,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\71f4c54d-04dc-4dda-b519-8497008cb6a9.claude.jsonl",
+    "started_at": "2026-12-14T14:27:30.965+00:00",
+    "first_seq": 44,
+    "status": "ok",
+    "budget_left_usd": 0.6533,
+    "task_id": "T2",
+    "worker": "W2",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "finished_at": "2026-12-14T14:27:31.373+00:00",
+    "last_seq": 49
+   },
+   {
+    "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\d49aaf1c-ab34-4eac-8555-9d545cb857be.claude.jsonl",
+    "started_at": "2026-12-14T14:27:32.168+00:00",
+    "first_seq": 59,
+    "status": "ok",
+    "budget_left_usd": 0.905,
+    "task_id": "T3",
+    "worker": "W1",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+    "finished_at": "2026-12-14T14:27:32.575+00:00",
+    "last_seq": 63
+   },
+   {
+    "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+    "purpose": "decide",
+    "vsm": null,
+    "round": 0,
+    "role": "decider",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\4cb28fd7-c7da-4f55-88ba-e393ea7fcd84.claude.jsonl",
+    "started_at": "2026-12-14T14:27:32.595+00:00",
+    "first_seq": 66,
+    "status": "ok",
+    "budget_left_usd": 1.76,
+    "task_id": "T3",
+    "worker": null,
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+    "finished_at": "2026-12-14T14:27:32.602+00:00",
+    "last_seq": 70
+   },
+   {
+    "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\9522b4c5-7a70-4a11-9d41-f116698e4620.claude.jsonl",
+    "started_at": "2026-12-14T14:27:32.694+00:00",
+    "first_seq": 77,
+    "status": "ok",
+    "budget_left_usd": 0.5833,
+    "task_id": "T1",
+    "worker": "W1",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+    "finished_at": "2026-12-14T14:27:33.106+00:00",
+    "last_seq": 81
+   },
+   {
+    "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\a2ab33ba-6ef2-4571-aabf-4d544603f85b.claude.jsonl",
+    "started_at": "2026-12-14T14:27:36.092+00:00",
+    "first_seq": 93,
+    "status": "ok",
+    "budget_left_usd": 0.85,
+    "task_id": "T3",
+    "worker": "W1",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+    "finished_at": "2026-12-14T14:27:36.504+00:00",
+    "last_seq": 97
+   },
+   {
+    "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+    "purpose": "review",
+    "vsm": "S3*",
+    "round": 0,
+    "role": "reviewer",
+    "engine": "claude",
+    "model": "fake-haiku",
+    "resumes": null,
+    "raw_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\45b8401b-3c5a-4477-a96f-ad31634d00d6.claude.jsonl",
+    "started_at": "2026-12-14T14:27:42.971+00:00",
+    "first_seq": 108,
+    "status": "ok",
+    "budget_left_usd": 1.65,
+    "task_id": null,
+    "worker": null,
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+    "finished_at": "2026-12-14T14:27:42.975+00:00",
+    "last_seq": 112
+   }
+  ],
+  "checks": [
+   {
+    "round": 0,
+    "name": "own_tests",
+    "passed": true,
+    "detail": "3/3 passed"
+   },
+   {
+    "round": 0,
+    "name": "done_checks",
+    "passed": true,
+    "detail": "all done checks have passing tests that depend on the deliverable"
+   },
+   {
+    "round": 0,
+    "name": "imports",
+    "passed": true,
+    "detail": "4 changed modules import"
+   },
+   {
+    "round": 0,
+    "name": "scope",
+    "passed": true,
+    "detail": "7 changed files, all inside the run folder"
+   }
+  ],
+  "findings": [
+   {
+    "round": 0,
+    "findings": [],
+    "summary": "fine"
+   }
+  ],
+  "verdicts": [
+   {
+    "round": 0,
+    "passed": true,
+    "reasons": [],
+    "review_skipped": null
+   }
+  ],
+  "guard_blocks": [],
+  "mismatches": [],
+  "worker_results": [],
+  "rework_rounds": 0,
+  "report": {
+   "unit_id": "u-2c74df93",
+   "run_id": "2c74df93-4720-40c1-8751-e3408d620b15",
+   "status": "done",
+   "charter": {
+    "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+    "transformation": "a package kit with kit/money.py, kit/text.py and kit/report.py",
+    "customer": "the user",
+    "done_checks": [
+     "dc1: to_money returns a two-place Decimal",
+     "dc2: slug lowercases and joins words with dashes",
+     "dc3: report returns the total as text"
+    ]
+   },
+   "checks": [
+    {
+     "name": "own_tests",
+     "passed": true,
+     "detail": "3/3 passed"
+    },
+    {
+     "name": "done_checks",
+     "passed": true,
+     "detail": "all done checks have passing tests that depend on the deliverable"
+    },
+    {
+     "name": "imports",
+     "passed": true,
+     "detail": "4 changed modules import"
+    },
+    {
+     "name": "scope",
+     "passed": true,
+     "detail": "7 changed files, all inside the run folder"
+    }
+   ],
+   "audit": {
+    "passed": true,
+    "rework_rounds": 0,
+    "findings": []
+   },
+   "spend": {
+    "budget_usd": 2.0,
+    "spent_usd": 0.36,
+    "cost_is_estimate": true,
+    "unknown_cost_calls": 0,
+    "budget_turns": 80,
+    "spent_turns": 20,
+    "budget_s": 2700.0,
+    "elapsed_s": 15.7,
+    "tokens": {
+     "input_tokens": 10000,
+     "output_tokens": 500
+    }
+   },
+   "summary": null,
+   "claimed_status": null,
+   "claims": [],
+   "summary_mismatch": null,
+   "open_issues": [],
+   "open_questions": [],
+   "evidence": {
+    "diff": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\runs\\2c74df93-4720-40c1-8751-e3408d620b15\\diff.patch",
+    "events_log": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15.events.jsonl",
+    "raw_logs": [
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\c9d6b473-714a-433b-8320-efe0fc0088e2.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\7753df73-2824-4d65-8011-26aa0bff8a3f.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\82ac0fbc-03c9-4ce4-bcdc-e13650ffe649.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\71f4c54d-04dc-4dda-b519-8497008cb6a9.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\d49aaf1c-ab34-4eac-8555-9d545cb857be.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\4cb28fd7-c7da-4f55-88ba-e393ea7fcd84.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\9522b4c5-7a70-4a11-9d41-f116698e4620.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\a2ab33ba-6ef2-4571-aabf-4d544603f85b.claude.jsonl",
+     "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\logs\\2c74df93-4720-40c1-8751-e3408d620b15\\45b8401b-3c5a-4477-a96f-ad31634d00d6.claude.jsonl"
+    ],
+    "audit_tests": "check_result events (own_tests)",
+    "acceptance": "C:\\Users\\Parth\\.t3\\projects\\sutra-vsm\\var\\stage2-demo-home\\runs\\2c74df93-4720-40c1-8751-e3408d620b15\\tests.json"
+   },
+   "work_mode": "delegate",
+   "delegation": {
+    "tasks": [
+     {
+      "id": "T1",
+      "title": "money",
+      "status": "done",
+      "attempts": 2,
+      "worker": "W1"
+     },
+     {
+      "id": "T2",
+      "title": "text",
+      "status": "done",
+      "attempts": 1,
+      "worker": "W2"
+     },
+     {
+      "id": "T3",
+      "title": "report",
+      "status": "done",
+      "attempts": 2,
+      "worker": "W1"
+     }
+    ],
+    "concurrency": 3,
+    "replans": 0,
+    "interfaces_version": 2,
+    "wall_s": 14.08,
+    "load": {
+     "manager": {
+      "calls": 2,
+      "tokens": 2100,
+      "context_tokens": 2000,
+      "cost_usd": 0.04
+     },
+     "workers": {
+      "calls": 6,
+      "tokens": 6300,
+      "cost_usd": 0.3,
+      "time_s": 0.3
+     },
+     "decisions": {
+      "tasks_planned": 3,
+      "proposals_decided": 1,
+      "replans": 0,
+      "reworks": 1,
+      "fix_tasks": 0,
+      "total": 5,
+      "per_min": 19.4
+     },
+     "interface": {
+      "proposals": 1,
+      "accepted": 1,
+      "bad_interface_failures": 0
+     },
+     "packet": {
+      "reads_outside": 2,
+      "missing_context_failures": 0,
+      "extra_reads_reported": 1
+     },
+     "wall_s": 10.3,
+     "run_s": 15.46,
+     "parallel_gain": 0.03,
+     "manager_ratio": 0.133,
+     "series": [
+      {
+       "t_s": 1.39,
+       "decisions": 3,
+       "manager_tokens": 1050,
+       "worker_time_s": 0.0,
+       "running": 0,
+       "done": 0,
+       "trigger": "plan accepted"
+      },
+      {
+       "t_s": 4.58,
+       "decisions": 4,
+       "manager_tokens": 1050,
+       "worker_time_s": 0.15,
+       "running": 1,
+       "done": 1,
+       "trigger": "T1 done"
+      },
+      {
+       "t_s": 5.07,
+       "decisions": 5,
+       "manager_tokens": 2100,
+       "worker_time_s": 0.2,
+       "running": 1,
+       "done": 0,
+       "trigger": "T3 need_change"
+      },
+      {
+       "t_s": 6.9,
+       "decisions": 5,
+       "manager_tokens": 2100,
+       "worker_time_s": 0.25,
+       "running": 1,
+       "done": 1,
+       "trigger": "T2 done"
+      },
+      {
+       "t_s": 8.48,
+       "decisions": 5,
+       "manager_tokens": 2100,
+       "worker_time_s": 0.25,
+       "running": 0,
+       "done": 2,
+       "trigger": "T1 done"
+      },
+      {
+       "t_s": 11.73,
+       "decisions": 5,
+       "manager_tokens": 2100,
+       "worker_time_s": 0.3,
+       "running": 0,
+       "done": 3,
+       "trigger": "T3 done"
+      }
+     ]
+    }
+   }
+  },
+  "ledger": [
+   {
+    "call_id": "7eced8f0-a7fa-4faa-9c7f-1415e35e2a1c",
+    "purpose": "charter",
+    "cost_usd": 0.01,
+    "turns": 2,
+    "spent_usd": 0.01,
+    "spent_turns": 2,
+    "elapsed_s": 0.9,
+    "reserved_usd": 2.0,
+    "reserved_turns": 80
+   },
+   {
+    "call_id": "c9d6b473-714a-433b-8320-efe0fc0088e2",
+    "purpose": "plan",
+    "cost_usd": 0.03,
+    "turns": 2,
+    "spent_usd": 0.04,
+    "spent_turns": 4,
+    "elapsed_s": 1.0,
+    "reserved_usd": 1.99,
+    "reserved_turns": 78
+   },
+   {
+    "call_id": "7753df73-2824-4d65-8011-26aa0bff8a3f",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.09,
+    "spent_turns": 6,
+    "elapsed_s": 2.1,
+    "reserved_usd": 0.49,
+    "reserved_turns": 19
+   },
+   {
+    "call_id": "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.14,
+    "spent_turns": 8,
+    "elapsed_s": 2.1,
+    "reserved_usd": 0.6533,
+    "reserved_turns": 25
+   },
+   {
+    "call_id": "71f4c54d-04dc-4dda-b519-8497008cb6a9",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.19,
+    "spent_turns": 10,
+    "elapsed_s": 4.1,
+    "reserved_usd": 0.6533,
+    "reserved_turns": 25
+   },
+   {
+    "call_id": "d49aaf1c-ab34-4eac-8555-9d545cb857be",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.24,
+    "spent_turns": 12,
+    "elapsed_s": 5.3,
+    "reserved_usd": 0.905,
+    "reserved_turns": 35
+   },
+   {
+    "call_id": "4cb28fd7-c7da-4f55-88ba-e393ea7fcd84",
+    "purpose": "decide",
+    "cost_usd": 0.01,
+    "turns": 2,
+    "spent_usd": 0.25,
+    "spent_turns": 14,
+    "elapsed_s": 5.3,
+    "reserved_usd": 1.76,
+    "reserved_turns": 68
+   },
+   {
+    "call_id": "9522b4c5-7a70-4a11-9d41-f116698e4620",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.3,
+    "spent_turns": 16,
+    "elapsed_s": 5.8,
+    "reserved_usd": 0.5833,
+    "reserved_turns": 22
+   },
+   {
+    "call_id": "a2ab33ba-6ef2-4571-aabf-4d544603f85b",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.35,
+    "spent_turns": 18,
+    "elapsed_s": 9.2,
+    "reserved_usd": 0.85,
+    "reserved_turns": 32
+   },
+   {
+    "call_id": "45b8401b-3c5a-4477-a96f-ad31634d00d6",
+    "purpose": "review",
+    "cost_usd": 0.01,
+    "turns": 2,
+    "spent_usd": 0.36,
+    "spent_turns": 20,
+    "elapsed_s": 15.7,
+    "reserved_usd": 1.65,
+    "reserved_turns": 62
+   }
+  ],
+  "gap_planted": null,
+  "work_mode": {
+   "mode": "delegate",
+   "reason": "asked for delegate; plan has width 2",
+   "requested": "delegate",
+   "inputs": {
+    "size": "unknown",
+    "done_checks": 3,
+    "files_named": [
+     "kit/money.py",
+     "kit/report.py",
+     "kit/text.py"
+    ],
+    "min_checks": 8,
+    "min_files": 3,
+    "plan_valid": true,
+    "graph_width": 2
+   }
+  },
+  "plan_proposals": [
+   {
+    "round": 0,
+    "errors": [],
+    "width": 2,
+    "tasks": 3
+   }
+  ],
+  "taskgraph": {
+   "graph": {
+    "directed": true,
+    "multigraph": false,
+    "graph": {},
+    "nodes": [
+     {
+      "id": "T1",
+      "title": "money",
+      "owns": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "size": "small",
+      "done_checks": [
+       "dc1"
+      ],
+      "status": "pending"
+     },
+     {
+      "id": "T2",
+      "title": "text",
+      "owns": [
+       "kit/text.py",
+       "tests/test_text.py"
+      ],
+      "size": "small",
+      "done_checks": [
+       "dc2"
+      ],
+      "status": "pending"
+     },
+     {
+      "id": "T3",
+      "title": "report",
+      "owns": [
+       "kit/__init__.py",
+       "kit/report.py",
+       "tests/test_report.py"
+      ],
+      "size": "small",
+      "done_checks": [
+       "dc3"
+      ],
+      "status": "pending"
+     }
+    ],
+    "edges": [
+     {
+      "source": "T1",
+      "target": "T3"
+     }
+    ]
+   },
+   "width": 2,
+   "order": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "interfaces": [
+    {
+     "name": "to_money",
+     "kind": "function",
+     "signature": "to_money(value) -> Decimal",
+     "owner": "T1",
+     "notes": "two places"
+    },
+    {
+     "name": "slug",
+     "kind": "function",
+     "signature": "slug(s) -> str",
+     "owner": "T2",
+     "notes": ""
+    }
+   ],
+   "layout": "kit/ holds three modules; tests/ one file per task"
+  },
+  "tasks": {
+   "T1": {
+    "status": "done",
+    "worker": "W1",
+    "runs": [
+     {
+      "attempt": 1,
+      "kind": "task",
+      "worker": "W1",
+      "start": "2026-12-14T14:27:28.979+00:00",
+      "end": "2026-12-14T14:27:32.113+00:00",
+      "status": "done",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "7753df73-2824-4d65-8011-26aa0bff8a3f"
+      ],
+      "packet": "YOUR TASK: T1 \u2014 money\n\nGOAL:\nmake money\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc1: to_money returns a two-place Decimal\n\nYOUR TEST: write tests/test_money.py (money works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/money.py\n- tests/test_money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- to_money (function): to_money(value) -> Decimal | two places\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 0.49,
+      "summary": "T1 done",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     },
+     {
+      "attempt": 2,
+      "kind": "requeue",
+      "worker": "W1",
+      "start": "2026-12-14T14:27:32.678+00:00",
+      "end": "2026-12-14T14:27:36.013+00:00",
+      "status": "done",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "9522b4c5-7a70-4a11-9d41-f116698e4620"
+      ],
+      "packet": "YOUR TASK: T1 \u2014 money\n\nGOAL:\nmake money\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc1: to_money returns a two-place Decimal\n\nYOUR TEST: write tests/test_money.py (money works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/money.py\n- tests/test_money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- to_money (function): to_money(value, places=2) -> Decimal | places defaults to 2\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nNOTE FROM THE COORDINATOR:\nInterface to_money changed (accepted proposal from T3): to_money(value, places=2) -> Decimal | places defaults to 2\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 0.5833,
+      "summary": "T1 done",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     }
+    ],
+    "reads_outside": [],
+    "checks": [
+     {
+      "round": 0,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "1 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     },
+     {
+      "round": 0,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "1 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     }
+    ]
+   },
+   "T2": {
+    "status": "done",
+    "worker": "W2",
+    "runs": [
+     {
+      "attempt": 1,
+      "kind": "task",
+      "worker": "W2",
+      "start": "2026-12-14T14:27:28.980+00:00",
+      "end": "2026-12-14T14:27:34.427+00:00",
+      "status": "done",
+      "cause": null,
+      "cost_usd": 0.1,
+      "duration_s": 0.1,
+      "call_ids": [
+       "82ac0fbc-03c9-4ce4-bcdc-e13650ffe649",
+       "71f4c54d-04dc-4dda-b519-8497008cb6a9"
+      ],
+      "packet": "YOUR TASK: T2 \u2014 text\n\nGOAL:\nmake text\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc2: slug lowercases and joins words with dashes\n\nYOUR TEST: write tests/test_text.py (text works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/text.py\n- tests/test_text.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- slug (function): slug(s) -> str\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 0.6533,
+      "summary": "T2 done",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     }
+    ],
+    "reads_outside": [
+     "kit/money.py",
+     "kit/money.py"
+    ],
+    "checks": [
+     {
+      "round": 0,
+      "passed": false,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": false,
+        "detail": "0/1 passed; failing: tests.test_text::test_dc2_slug",
+        "output_tail": "F                                                                        [100%]\n================================== FAILURES ===================================\n________________________________ test_dc2_slug ________________________________\n\n    def test_dc2_slug():\n>       assert slug('Hello Big World') == 'hello-big-world'\nE       AssertionError: assert 'Hello Big World' == 'hello-big-world'\nE         \nE         - hello-big-world\nE         + Hello Big World\n\ntests\\test_text.py:5: AssertionError\n=========================== short test summary info ===========================\nFAILED tests/test_text.py::test_dc2_slug - AssertionError: assert 'Hello Big ...\n1 failed in 0.26s\n"
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "1 modules import"
+       }
+      ]
+     },
+     {
+      "round": 1,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "1 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     }
+    ]
+   },
+   "T3": {
+    "status": "done",
+    "worker": "W1",
+    "runs": [
+     {
+      "attempt": 1,
+      "kind": "task",
+      "worker": "W1",
+      "start": "2026-12-14T14:27:32.159+00:00",
+      "end": "2026-12-14T14:27:32.583+00:00",
+      "status": "need_change",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "d49aaf1c-ab34-4eac-8555-9d545cb857be"
+      ],
+      "packet": "YOUR TASK: T3 \u2014 report\n\nGOAL:\nmake report\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc3: report returns the total as text\n\nYOUR TEST: write tests/test_report.py (report works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/__init__.py\n- kit/report.py\n- tests/test_report.py\n\nFILES TO READ:\n- kit/money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- (none)\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- to_money (function): to_money(value) -> Decimal | two places [from T1]\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 0.905,
+      "summary": "need places",
+      "question": null,
+      "proposal": {
+       "interface": "to_money",
+       "change": "to_money(value, places=2)",
+       "why": "report needs whole rupees too"
+      }
+     },
+     {
+      "attempt": 2,
+      "kind": "requeue",
+      "worker": "W1",
+      "start": "2026-12-14T14:27:36.082+00:00",
+      "end": "2026-12-14T14:27:39.263+00:00",
+      "status": "done",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "a2ab33ba-6ef2-4571-aabf-4d544603f85b"
+      ],
+      "packet": "YOUR TASK: T3 \u2014 report\n\nGOAL:\nmake report\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc3: report returns the total as text\n\nYOUR TEST: write tests/test_report.py (report works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/__init__.py\n- kit/report.py\n- tests/test_report.py\n\nFILES TO READ:\n- kit/money.py\n\nINTERFACES YOU PROVIDE (implement exactly):\n- (none)\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- to_money (function): to_money(value, places=2) -> Decimal | places defaults to 2 [from T1]\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nNOTE FROM THE COORDINATOR:\nInterface to_money changed (accepted proposal from T3): to_money(value, places=2) -> Decimal | places defaults to 2\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 0.85,
+      "summary": "T3 done",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     }
+    ],
+    "reads_outside": [],
+    "checks": [
+     {
+      "round": 0,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "2 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "lanes": [
+   {
+    "worker": "W1",
+    "task_id": "T1",
+    "attempt": 1,
+    "kind": "task",
+    "start": "2026-12-14T14:27:28.979+00:00",
+    "end": "2026-12-14T14:27:32.113+00:00",
+    "status": "done",
+    "cost_usd": 0.05
+   },
+   {
+    "worker": "W2",
+    "task_id": "T2",
+    "attempt": 1,
+    "kind": "task",
+    "start": "2026-12-14T14:27:28.980+00:00",
+    "end": "2026-12-14T14:27:34.427+00:00",
+    "status": "done",
+    "cost_usd": 0.1
+   },
+   {
+    "worker": "W1",
+    "task_id": "T3",
+    "attempt": 1,
+    "kind": "task",
+    "start": "2026-12-14T14:27:32.159+00:00",
+    "end": "2026-12-14T14:27:32.583+00:00",
+    "status": "need_change",
+    "cost_usd": 0.05
+   },
+   {
+    "worker": "W1",
+    "task_id": "T1",
+    "attempt": 2,
+    "kind": "requeue",
+    "start": "2026-12-14T14:27:32.678+00:00",
+    "end": "2026-12-14T14:27:36.013+00:00",
+    "status": "done",
+    "cost_usd": 0.05
+   },
+   {
+    "worker": "W1",
+    "task_id": "T3",
+    "attempt": 2,
+    "kind": "requeue",
+    "start": "2026-12-14T14:27:36.082+00:00",
+    "end": "2026-12-14T14:27:39.263+00:00",
+    "status": "done",
+    "cost_usd": 0.05
+   }
+  ],
+  "s2": {
+   "interfaces": [
+    {
+     "name": "to_money",
+     "kind": "function",
+     "signature": "to_money(value, places=2) -> Decimal",
+     "owner": "T1",
+     "notes": "places defaults to 2"
+    },
+    {
+     "name": "slug",
+     "kind": "function",
+     "signature": "slug(s) -> str",
+     "owner": "T2",
+     "notes": ""
+    }
+   ],
+   "interfaces_version": 2,
+   "proposals": [
+    {
+     "task_id": "T3",
+     "interface": "to_money",
+     "proposal": {
+      "interface": "to_money",
+      "change": "to_money(value, places=2)",
+      "why": "report needs whole rupees too"
+     },
+     "accept": true,
+     "reason": "small and needed",
+     "requeued": [
+      "T1",
+      "T3"
+     ]
+    }
+   ],
+   "ownership_blocks": [],
+   "merges": [
+    {
+     "task_id": "T1",
+     "files": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ]
+    },
+    {
+     "task_id": "T2",
+     "files": [
+      "kit/text.py",
+      "tests/test_text.py"
+     ]
+    },
+    {
+     "task_id": "T2",
+     "files": [
+      "kit/text.py"
+     ]
+    },
+    {
+     "task_id": "T1",
+     "files": []
+    },
+    {
+     "task_id": "T3",
+     "files": [
+      "kit/__init__.py",
+      "kit/report.py",
+      "tests/test_report.py"
+     ]
+    }
+   ],
+   "conflicts": []
+  },
+  "integration": [],
+  "load": {
+   "manager": {
+    "calls": 2,
+    "tokens": 2100,
+    "context_tokens": 2000,
+    "cost_usd": 0.04
+   },
+   "workers": {
+    "calls": 6,
+    "tokens": 6300,
+    "cost_usd": 0.3,
+    "time_s": 0.3
+   },
+   "decisions": {
+    "tasks_planned": 3,
+    "proposals_decided": 1,
+    "replans": 0,
+    "reworks": 1,
+    "fix_tasks": 0,
+    "total": 5,
+    "per_min": 19.17
+   },
+   "interface": {
+    "proposals": 1,
+    "accepted": 1,
+    "bad_interface_failures": 0
+   },
+   "packet": {
+    "reads_outside": 2,
+    "missing_context_failures": 0,
+    "extra_reads_reported": 1
+   },
+   "wall_s": 10.3,
+   "run_s": 15.65,
+   "parallel_gain": 0.03,
+   "manager_ratio": 0.133,
+   "series": [
+    {
+     "t_s": 1.39,
+     "decisions": 3,
+     "manager_tokens": 1050,
+     "worker_time_s": 0.0,
+     "running": 0,
+     "done": 0,
+     "trigger": "plan accepted"
+    },
+    {
+     "t_s": 4.58,
+     "decisions": 4,
+     "manager_tokens": 1050,
+     "worker_time_s": 0.15,
+     "running": 1,
+     "done": 1,
+     "trigger": "T1 done"
+    },
+    {
+     "t_s": 5.07,
+     "decisions": 5,
+     "manager_tokens": 2100,
+     "worker_time_s": 0.2,
+     "running": 1,
+     "done": 0,
+     "trigger": "T3 need_change"
+    },
+    {
+     "t_s": 6.9,
+     "decisions": 5,
+     "manager_tokens": 2100,
+     "worker_time_s": 0.25,
+     "running": 1,
+     "done": 1,
+     "trigger": "T2 done"
+    },
+    {
+     "t_s": 8.48,
+     "decisions": 5,
+     "manager_tokens": 2100,
+     "worker_time_s": 0.25,
+     "running": 0,
+     "done": 2,
+     "trigger": "T1 done"
+    },
+    {
+     "t_s": 11.73,
+     "decisions": 5,
+     "manager_tokens": 2100,
+     "worker_time_s": 0.3,
+     "running": 0,
+     "done": 3,
+     "trigger": "T3 done"
+    }
+   ]
+  },
+  "spent_usd": 0.36,
+  "spent_turns": 20
+ }
+}

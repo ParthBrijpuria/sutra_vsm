@@ -17,7 +17,8 @@ from log.units import fold_unit
 
 # Columns added after Stage 0: an older index.sqlite gets them on connect (or run `vsm reindex`).
 _ADDED = {"runs": ["mode TEXT", "unit_id TEXT", "calls INTEGER", "budget_usd REAL", "rework_rounds INTEGER",
-                   "audit_passed INTEGER", "title TEXT"],
+                   "audit_passed INTEGER", "title TEXT", "work_mode TEXT", "tasks INTEGER", "workers INTEGER",
+                   "parallel_gain REAL", "manager_ratio REAL", "load_json TEXT"],
           "events_index": ["call_id TEXT", "unit_id TEXT", "task_id TEXT", "worker TEXT"]}
 
 SCHEMA = """
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS runs (
     cli_version TEXT, attempt INTEGER, retry_of TEXT,
     raw_log TEXT, events_log TEXT, header TEXT,
     mode TEXT, unit_id TEXT, calls INTEGER, budget_usd REAL, rework_rounds INTEGER, audit_passed INTEGER,
-    title TEXT
+    title TEXT, work_mode TEXT, tasks INTEGER, workers INTEGER, parallel_gain REAL, manager_ratio REAL, load_json TEXT
 );
 CREATE TABLE IF NOT EXISTS calls (
     run_id TEXT, call_id TEXT, unit_id TEXT, purpose TEXT, round INTEGER, role TEXT, engine TEXT,
@@ -107,7 +108,13 @@ def summarize(events: list[Event]) -> dict:
     if unit:
         row.update(unit_id=unit["unit_id"], calls=len(unit["calls"]), budget_usd=(unit["budget"] or {}).get("budget_usd"),
                    rework_rounds=unit["rework_rounds"],
-                   audit_passed=(int(unit["verdicts"][-1]["passed"]) if unit["verdicts"] else None))
+                   audit_passed=(int(unit["verdicts"][-1]["passed"]) if unit["verdicts"] else None),
+                   work_mode=(unit.get("work_mode") or {}).get("mode") or "execute")
+        load = unit.get("load")
+        if load:  # Stage 2: the load meter, in the index for charts across runs
+            row.update(tasks=len(unit["tasks"]), workers=len({l["worker"] for l in unit["lanes"]}),
+                       parallel_gain=load.get("parallel_gain"), manager_ratio=load.get("manager_ratio"),
+                       load_json=json.dumps({k: v for k, v in load.items() if k != "series"}))
         if unit["status"] == "running" and row.get("status"):
             row["status"] = None  # resumed after a needs_human pause: running again
     return row

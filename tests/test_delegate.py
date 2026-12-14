@@ -161,7 +161,7 @@ def done(tid, summary="done"):
 
 @pytest.mark.slow  # a full delegate run: over 5 s
 def test_delegate_happy_path_runs_tasks_in_parallel_and_merges(denv):
-    out, events, eng = denv()
+    out, events, eng = denv(default_handlers(task_result=honest_task_worker(delay=0.5)))
     assert out.status == UnitStatus.done, out.detail
     assert eng.max_running >= 2  # T1 and T2 really ran at the same time
     started = [(e.task_id, e.worker) for e in of(events, "task_started")]
@@ -386,3 +386,63 @@ def test_need_help_in_delegate_mode_is_a_failure_with_its_cause(denv):
     tg = json.loads((config.RUNS / out.run_id / "taskgraph.json").read_text())
     node = next(n for n in tg["graph"]["nodes"] if n["id"] == "T2")
     assert node["status"] == "failed" and node["cause"] == "missing_context"
+
+
+# --- step 7: the load meter ---------------------------------------------------------------
+
+def test_load_meter_is_a_pure_function_of_the_events_and_lands_in_report_and_index(tmp_path):
+    from kernel import loadmeter
+    from log import store
+    from log.events import EventLog
+    from viewer.show import render
+    log = EventLog(tmp_path / "r.events.jsonl", "r", "claude")
+    log.unit_id = "u-r"
+    log.ours("run_started", "x", header={"task": "goal"})
+    log.ours("unit_started", "u", unit_id="u-r", goal="g", budget={"budget_usd": 2.0})
+    assert loadmeter.compute(read_events(log.path)) is None  # execute runs have no load meter
+    for cid, purpose, cost, dur in (("p", "plan", 0.03, 1.0), ("a", "task", 0.05, 4.0), ("b", "task", 0.05, 4.0),
+                                    ("d", "decide", 0.01, 0.5)):
+        c = log.for_call(cid, task_id=None if purpose in ("plan", "decide") else f"T{cid}")
+        c.ours("call_started", "", purpose=purpose)
+        c.ours("call_finished", "", purpose=purpose, cost_usd=cost, duration_s=dur,
+               tokens={"input_tokens": 900, "output_tokens": 100})
+    log.ours("plan_accepted", "", taskgraph={"graph": {"nodes": [{"id": "Ta"}, {"id": "Tb"}], "edges": []},
+                                             "interfaces": []})
+    log.ours("task_started", "", _task_id="Ta", _worker="W1", attempt=1, kind="task")
+    log.ours("read_outside_packet", "", path="x.py", tool="Read", _task_id="Ta")
+    log.ours("interface_proposed", "", interface="f", _task_id="Tb")
+    log.ours("interface_decided", "", interface="f", accept=True, requeued=["Tb"])
+    log.ours("task_rework", "", round=1, _task_id="Ta")
+    log.ours("task_finished", "", status="failed", failure_cause="missing_context", extra_reads=["y.py"], _task_id="Ta")
+    log.ours("load_sample", "", t_s=1.0, decisions=4, manager_tokens=2000, worker_time_s=8.0, running=1, done=0,
+             trigger="Ta failed")
+    log.ours("run_finished", "failed", status="failed")
+    ld = loadmeter.compute(read_events(log.path))
+    assert ld["manager"] == {"calls": 2, "tokens": 2000, "context_tokens": 1800, "cost_usd": 0.04}
+    assert ld["workers"]["calls"] == 2 and ld["workers"]["time_s"] == 8.0
+    assert ld["decisions"]["tasks_planned"] == 2 and ld["decisions"]["proposals_decided"] == 1
+    assert ld["decisions"]["reworks"] == 1 and ld["decisions"]["total"] == 4
+    assert ld["interface"] == {"proposals": 1, "accepted": 1, "bad_interface_failures": 0}
+    assert ld["packet"] == {"reads_outside": 1, "missing_context_failures": 1, "extra_reads_reported": 1}
+    assert ld["manager_ratio"] == 0.4 and ld["series"][0]["trigger"] == "Ta failed"
+    unit = fold_unit(read_events(log.path))
+    assert unit["load"] == ld and unit["tasks"]["Ta"]["reads_outside"] == ["x.py"]
+    con = store.connect(tmp_path / "i.sqlite")
+    store.index_run(con, log.path)
+    row = dict(con.execute("SELECT * FROM runs").fetchone())
+    assert row["manager_ratio"] == 0.4 and json.loads(row["load_json"])["decisions"]["total"] == 4
+    assert any("load      4 decisions" in line for line in render(read_events(log.path)))
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_delegate_run_reports_its_load_and_samples_after_decisions(denv):
+    out, events, _ = denv()
+    samples = of(events, "load_sample")
+    assert samples[0].data["trigger"] == "plan accepted" and len(samples) >= 4
+    statuses = [(e.task_id, e.data["status"]) for e in of(events, "task_status")]
+    assert ("T1", "running") in statuses and ("T3", "done") in statuses
+    rep = fold_unit(events)["report"]
+    ld = rep["delegation"]["load"]
+    assert ld["manager"]["calls"] == 1 and ld["workers"]["calls"] == 3 and ld["decisions"]["tasks_planned"] == 3
+    con_row = fold_unit(events)
+    assert {l["worker"] for l in con_row["lanes"]} == {"W1", "W2"}

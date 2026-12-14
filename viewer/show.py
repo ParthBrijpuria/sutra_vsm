@@ -170,6 +170,15 @@ def unit_lines(events: list[Event]) -> list[str]:
     if b.get("budget_usd") is not None:
         out.append(f"  spend     ${u['spent_usd']:.4f} of ${b['budget_usd']:.2f} (estimate) · "
                    f"{u['spent_turns']} of {b.get('budget_turns')} turns")
+    if u.get("tasks"):
+        out.append("  tasks     " + " · ".join(f"{t} {v['status']}" + (f" ({v['worker']})" if v.get("worker") else "")
+                                           for t, v in u["tasks"].items())[:200])
+    ld = u.get("load")
+    if ld:
+        out.append(f"  load      {ld['decisions']['total']} decisions · manager {ld['manager']['tokens']} tok "
+                   f"${ld['manager']['cost_usd']:.4f} vs workers ${ld['workers']['cost_usd']:.4f} "
+                   f"(ratio {ld['manager_ratio']}) · parallel gain {ld['parallel_gain']} · "
+                   f"{ld['packet']['reads_outside']} reads outside packets · {ld['interface']['proposals']} proposals")
     r = u.get("report")
     if r and r.get("summary"):
         out.append(f"  summary   {' '.join(str(r['summary']).split())[:200]}")

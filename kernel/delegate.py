@@ -13,10 +13,11 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from kernel import charter as charter_mod, config, mode as mode_mod, plan as plan_mod, s2
+from kernel import charter as charter_mod, config, loadmeter, mode as mode_mod, plan as plan_mod, s2
 from kernel.guard import ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
+from log.events import read_events
 from sandbox.manager import IGNORED_NAMES, _copy_tree, _rmtree, snapshot_files
 
 if TYPE_CHECKING:
@@ -182,6 +183,23 @@ class Delegation:
         self.stop: Exception | None = None
         self.started = time.monotonic()
         self.base_tools = config.role_config("task_worker").tools or []
+        self._watch(tg)
+
+    def _watch(self, tg: plan_mod.TaskGraph) -> None:
+        """Every status change in the graph becomes a task_status event (the UI's node colours)."""
+        def changed(tid, status, info):
+            self.ctx.log.ours("task_status", f"{tid} → {status}", status=status,
+                              **{k: v for k, v in info.items() if k in ("worker", "cause", "by", "detail")},
+                              _task_id=tid, _worker=info.get("worker"))
+        tg.on_change = changed
+
+    def _sample(self, trigger: str) -> None:
+        """A load_sample after each decision: the load meter's series."""
+        tg = self.tg
+        data = loadmeter.sample(read_events(self.ctx.log.path), trigger, running=len(self.sched.lanes),
+                                done=sum(1 for t in tg.order() if tg.status[t] == "done"))
+        self.ctx.log.ours("load_sample", f"{trigger} · {data['decisions']} decisions · "
+                                         f"{data['manager_tokens']} manager tokens", **data)
 
     # -- budget share for the next start (step 5) ----------------------------------------
     def _share(self) -> tuple[float | None, int | None] | None:
@@ -315,7 +333,9 @@ class Delegation:
                 finished, _ = wait(futures, return_when=FIRST_COMPLETED)
                 for f in sorted(finished, key=lambda f: futures[f]):  # same order every time
                     futures.pop(f)
-                    self._handle(f.result())
+                    r = f.result()
+                    self._handle(r)
+                    self._sample(f"{r.tid} {r.status}")
 
     def _handle(self, r: TaskRun) -> None:
         log, tg = self.ctx.log, self.tg
@@ -408,6 +428,7 @@ class Delegation:
         for t in done:
             ntg.status[t.id], ntg.info[t.id] = "done", dict(tg.info[t.id])
         ntg.save()
+        self._watch(ntg)
         self.tg = ntg
         self.sched = Scheduler(ntg, self.concurrency)
         self.ifaces = s2.Interfaces(merged.interfaces, ctx.run_dir / s2.INTERFACES_FILE)
@@ -461,6 +482,7 @@ class Delegation:
 
     def run(self) -> tuple[bool, list[dict], list[dict], int]:
         """Run the plan, then audit the merged result; failures become fix tasks (<= N rounds)."""
+        self._sample("plan accepted")
         self.run_queue()
         lim = self.ctx.task.limits
         passed, checks, findings = False, [], []
@@ -471,6 +493,7 @@ class Delegation:
             targets = self.fix_targets(checks, findings)
             self.ctx.log.ours("integration_round", f"round {round_ + 1}: fix tasks for {', '.join(targets)}"[:120],
                               round=round_ + 1, fix_tasks=[{"task_id": t, "problems": p} for t, p in targets.items()])
+            self._sample(f"integration round {round_ + 1}")
             for t, problems in targets.items():
                 self.kinds[t] = "fix"
                 self.notes[t] = ("The whole-result audit failed on your part:\n" + "\n".join(f"- {p}" for p in problems)
@@ -486,7 +509,8 @@ class Delegation:
                            **{k: v for k, v in tg.info[t].items() if k in ("worker", "cause", "detail", "by")}}
                           for t in tg.order()],
                 "concurrency": self.concurrency, "replans": self.replans,
-                "interfaces_version": self.ifaces.version, "wall_s": round(time.monotonic() - self.started, 2)}
+                "interfaces_version": self.ifaces.version, "wall_s": round(time.monotonic() - self.started, 2),
+                "load": loadmeter.compute(read_events(self.ctx.log.path))}
 
 
 def UnitStopType():

@@ -34,7 +34,7 @@ OUR_EVENTS = {
     # Stage 2: delegation without autonomy (docs/stage2_plan.md)
     "work_mode_chosen", "plan_proposed", "plan_accepted", "replan", "task_started", "task_finished", "task_check",
     "task_rework", "task_blocked", "task_waiting", "read_outside_packet", "merge_done", "merge_conflict",
-    "interface_proposed", "interface_decided", "integration_round", "load_sample",
+    "interface_proposed", "interface_decided", "integration_round", "load_sample", "task_status",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -46,6 +46,7 @@ VSM_OF = {
     "task_started": "S1", "task_finished": "S1", "task_check": "S3*", "task_rework": "S4", "task_blocked": "S3",
     "task_waiting": "S3", "read_outside_packet": "S3", "merge_done": "S2", "merge_conflict": "S2",
     "interface_proposed": "S2", "interface_decided": "S2", "integration_round": "S3*", "load_sample": "S3",
+    "task_status": "S3",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2"}
 # Agent event types produced by the adapters' translators.

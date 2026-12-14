@@ -20,9 +20,17 @@ live runs before step 9 (fake engine: `tests/delegate_fakes.py`); step 9 = one s
   replan ×1, need_change → decider → requeue, integration audit → fix tasks ≤ 2 rounds,
   report `delegation`). 14 new offline tests (`tests/test_delegate.py`); full suite 212 passed.
 
+- Step 7: `kernel/loadmeter.py` (pure function of events; manager vs worker tokens/cost,
+  decisions + per minute, interface + packet trouble, parallel gain, manager ratio, series from
+  `load_sample` after each decision); `task_status` events; fold keys `tasks`, `lanes`, `s2`,
+  `integration`, `load` (the UI contract); index columns work_mode/tasks/workers/parallel_gain/
+  manager_ratio/load_json; report `delegation.load`; `vsm show` tasks + load lines.
+  UI fixture `ui/web/src/fixtures/stage2_delegate_run.json`; demo home `var/stage2-demo-home`
+  (made by `var/make_fixture.py`).
+
 ## Next
-- Step 7: load meter (`kernel/loadmeter.py`, `load_sample`, report + index).
-- Step 8: UI (Astra, in parallel with 7). Step 9: one small live demo, `docs/stage2_report.md`.
+- Step 8: UI, delegated to the design subagent (Astra), running in parallel.
+- Step 9: one small live demo, `docs/stage2_report.md`.
 
 ## Open issues
 - need_help in delegate mode doesn't pause for a human: the task fails with cause
