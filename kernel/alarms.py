@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -158,6 +159,8 @@ def ask_human(ctx: Ctx, question: str, *, source: str, alarm_id: str | None = No
         data["alarm_id"] = alarm_id
     if plan is not None:
         data.update(plan_id=plan.id, plan=plan.as_dict())
+        if tree.og is not None:  # the answer applies only to the structure the plan was made for
+            data["structural_version"] = tree.og.structural_version
     with tree._lock:
         _state(tree)["questions"].append(data)
 
@@ -177,6 +180,27 @@ def check_pause(ctx: Ctx) -> None:
         raise NeedsHuman(questions)
 
 
+_YES = {"yes", "y", "ok", "okay", "approve", "approved", "sure", "yep", "yeah", "proceed", "confirm", "confirmed",
+        "lgtm", "agreed"}
+_FILLER = {"go", "ahead", "please", "do", "it", "apply", "the", "this", "that", "change", "plan", "with", "fine"}
+
+
+def approves(answer: str) -> bool:
+    """A plain approval ("yes", "Yes, go ahead.", "ok", "approve", "y"). Anything else, including a
+    question or a qualified answer ("yes but ...", "not yet"), is a refusal."""
+    text = answer.strip().casefold()
+    words = re.findall(r"[a-z']+", text)
+    if not words or "?" in text or re.search(r"[^a-z' ,.!-]", text):
+        return False
+    return all(w in _YES or w in _FILLER for w in words) and any(w in _YES for w in words)
+
+
+def _refuse(ctx: Ctx, plan: Plan, rule: str, detail: str) -> None:
+    ctx.log.ours("restructure_checked", f"{plan.op}: {rule}"[:120], unit_id=plan.unit,
+                 op=plan.op, plan_id=plan.id, passed=False, ok=False, decision="refuse",
+                 rule=rule, stage="human", by=HUMAN, detail=detail, reason=plan.reason)
+
+
 def answered(ctx: Ctx, questions: list[dict], answer: str | None = None) -> None:
     for question in questions:
         if alarm_id := question.get("alarm_id"):
@@ -187,13 +211,17 @@ def answered(ctx: Ctx, questions: list[dict], answer: str | None = None) -> None
             from kernel.restructure import Plan
 
             plan = Plan(**data)
-            if answer.strip().casefold().rstrip(".!") == "yes":
-                protocol.submit(ctx, plan, decided_by=HUMAN)
+            og = tree_of(ctx).og
+            asked, now = question.get("structural_version"), og.structural_version if og is not None else None
+            if not approves(answer):
+                _refuse(ctx, plan, "human_refused", "The human did not approve the change.")
+            elif asked is None or now != asked:
+                # S4 gap: the plan was built for an earlier structure. Applying it now could, for example,
+                # retire a unit that has since gained a path. The next diagnosis proposes again.
+                _refuse(ctx, plan, "structure_changed",
+                        f"The org graph is at v{now}, not v{asked} as when the human was asked. Not applied.")
             else:
-                ctx.log.ours("restructure_checked", f"{plan.op}: refused by human", unit_id=plan.unit,
-                             op=plan.op, plan_id=plan.id, passed=False, ok=False, decision="refuse",
-                             rule="human_refused", stage="human", by=HUMAN, detail="The human did not approve the change.",
-                             reason=plan.reason)
+                protocol.submit(ctx, plan, decided_by=HUMAN)
 
 
 def resume_restructures(ctx: Ctx) -> None:

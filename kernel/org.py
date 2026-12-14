@@ -385,19 +385,8 @@ class Unfolding:
                      report=report_mod.compact(r.report))
         self.og.update(uid, status=r.status.value, budget={"spent_usd": round(
             self.og.units[uid]["budget"]["spent_usd"] + r.spent_usd, 6)})
-        if r.status == UnitStatus.done:
-            with self.merge_lock:
-                if requires_quality_recheck(ctx, uid):
-                    check = self._spot_checks(only={r.cid}, before_merge=True)[r.cid]
-                    if not check["passed"]:
-                        r.status, r.detail = UnitStatus.failed, check["detail"]
-                        r.partial, r.changes = r.changes, {}
-                        r.checks = [check]
-                        r.report = {**r.report, "status": r.status.value, "checks": r.checks}
-                        self.og.update(uid, status=r.status.value)
-                if r.status == UnitStatus.done:
-                    self._merge(r)
-                    return None
+        if r.status == UnitStatus.done and self._checked_merge(r):
+            return None
         if ctx.cancel.is_set() or alarms.pending(ctx):
             return None
         action, why, dcs = self._failure_rule(r)
@@ -419,6 +408,35 @@ class Unfolding:
         alarms.signal(ctx, "blocked", r.detail or why, unit_id=uid,
                       action="parent repaired the failed work" if r.cid in self.absorbed else "failed result refused")
         return None
+
+    def _checked_merge(self, r, tries: int = 3) -> bool:
+        """Merge a done report. When the unit's quality_bar is narrowed, only after a passing spot check.
+        Audit S7: the spot check's pytest runs outside merge_lock. The lock is held to copy the parent's
+        work, then to compare it with the copy that was checked and merge. If another merge or fix changed
+        the work meanwhile, the check is stale and runs again (the last try holds the lock throughout)."""
+        import contextlib
+        from kernel.unit import UnitStatus
+        from sandbox.manager import snapshot_files
+        ctx, uid = self.ctx, r.unit_id
+        for attempt in range(tries):
+            last = attempt == tries - 1
+            with self.merge_lock if last else contextlib.nullcontext():
+                check, base = None, {}
+                if requires_quality_recheck(ctx, uid):
+                    check = self._spot_checks(only={r.cid}, before_merge=True, base=base)[r.cid]
+                with self.merge_lock:
+                    if check is not None and not last and snapshot_files(ctx.sandbox.work) != base:
+                        continue
+                    if check is not None and not check["passed"]:
+                        r.status, r.detail = UnitStatus.failed, check["detail"]
+                        r.partial, r.changes = r.changes, {}
+                        r.checks = [check]
+                        r.report = {**r.report, "status": r.status.value, "checks": r.checks}
+                        self.og.update(uid, status=r.status.value)
+                        return False
+                    self._merge(r)
+                    return True
+        return False
 
     def _failure_rule(self, r) -> tuple[str, str, list[str]]:
         """retry | absorb | fail, by code: stops that aren't the child's work fail at once; the
@@ -673,12 +691,14 @@ class Unfolding:
         return 0.0, None
 
     # -- step 7: integration ---------------------------------------------------------------
-    def _spot_checks(self, only: set[str] | None = None, *, before_merge: bool = False) -> dict[str, dict]:
+    def _spot_checks(self, only: set[str] | None = None, *, before_merge: bool = False,
+                     base: dict | None = None) -> dict[str, dict]:
         """S3*: re-run each done child's done checks from scratch on the merged result, with the
-        Stage 2 done-check runner (hollow tests caught), and compare with what the child reported."""
+        Stage 2 done-check runner (hollow tests caught), and compare with what the child reported.
+        Only the copy of the parent's work holds merge_lock. `base` receives the files that were copied."""
         from kernel import audit
         from kernel.s2 import apply
-        from sandbox.manager import safe_pytest
+        from sandbox.manager import safe_pytest, snapshot_files
         ctx = self.ctx
         todo = [cid for cid in sorted(self.results.keys() & self.specs.keys()) if self.results[cid].status.value == "done"
                 and (only is None or cid in only)]
@@ -688,9 +708,11 @@ class Unfolding:
             self.n += 1
             n = self.n
             copy = ctx.sandbox.copy_work(f"spot-{n}")
-            if before_merge:
-                for cid in todo:
-                    apply(copy, self.results[cid].changes)
+        if base is not None:
+            base.update(snapshot_files(copy))
+        if before_merge:
+            for cid in todo:
+                apply(copy, self.results[cid].changes)
         tests = safe_pytest(copy, ["."], ctx.sandbox.base / f"spot-{n}-scratch", name="spot")  # once, for all
         checked = {}
         for cid in todo:

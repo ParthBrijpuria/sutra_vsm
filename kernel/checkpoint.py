@@ -48,7 +48,7 @@ def _state(tree) -> dict:
     with tree._lock:
         st = tree.extra.get("checkpoints")
         if st is None:
-            st = tree.extra["checkpoints"] = {"paused": {}, "inflight": Counter(), "n": 0,
+            st = tree.extra["checkpoints"] = {"paused": {}, "paused_self": {}, "inflight": Counter(), "n": 0,
                                               "cond": threading.Condition(tree._lock)}
         return st
 
@@ -59,8 +59,9 @@ def _subtree(tree, unit_id: str, uid: str) -> bool:
 
 def is_paused(ctx: Ctx) -> bool:
     tree = tree_of(ctx)
-    paused = _state(tree)["paused"]
-    return any(u in paused for u in tree.path(ctx.unit_id))
+    st = _state(tree)
+    paused = st["paused"]
+    return ctx.unit_id in st["paused_self"] or any(u in paused for u in tree.path(ctx.unit_id))
 
 
 def wait_until_resumed(ctx: Ctx) -> None:
@@ -155,18 +156,22 @@ def save(ctx: Ctx) -> dict:
     return data
 
 
-def pause(ctx: Ctx, reason: str, *, timeout_s: float = 600.0) -> dict | None:
+def pause(ctx: Ctx, reason: str, *, timeout_s: float = 600.0, subtree: bool = True) -> dict | None:
     """Pause `ctx`'s unit (and its descendants) at a safe point and save its state. None when the
-    calls already running didn't finish within `timeout_s` (the pause is lifted again)."""
+    calls already running didn't finish within `timeout_s` (the pause is lifted again).
+    `subtree=False` pauses the unit's own calls only: its children keep running (audit M2: a merge
+    into the parent pauses the merged unit and the parent, not every sibling)."""
     tree = tree_of(ctx)
     st = _state(tree)
     uid = ctx.unit_id
+    held = st["paused"] if subtree else st["paused_self"]
     with st["cond"]:
-        st["paused"][uid] = reason
+        held[uid] = reason
         safe = st["cond"].wait_for(
-            lambda: sum(n for u, n in st["inflight"].items() if _subtree(tree, uid, u)) == 0, timeout_s)
+            lambda: sum(n for u, n in st["inflight"].items()
+                        if (_subtree(tree, uid, u) if subtree else u == uid)) == 0, timeout_s)
         if not safe:
-            st["paused"].pop(uid, None)
+            held.pop(uid, None)
             st["cond"].notify_all()
     if not safe:
         ctx.log.ours("unit_paused", f"{uid}: no safe point within {timeout_s:.0f}s; not paused", unit_id=uid,
@@ -175,10 +180,12 @@ def pause(ctx: Ctx, reason: str, *, timeout_s: float = 600.0) -> dict | None:
     try:
         cp = save(ctx)
     except BaseException:
-        resume(ctx, None, "checkpoint failed")
+        resume(ctx, {"subtree": subtree}, "checkpoint failed")
         raise
+    cp["subtree"] = subtree
     ctx.log.ours("unit_paused", f"{uid} paused: {reason}"[:120], unit_id=uid, reason=reason, safe=True,
-                 checkpoint=cp["path"], files=len(cp["workspace"]), registry_version=cp["registry_version"])
+                 checkpoint=cp["path"], files=len(cp["workspace"]), registry_version=cp["registry_version"],
+                 subtree=subtree)
     return cp
 
 
@@ -187,10 +194,10 @@ def resume(ctx: Ctx, cp: dict | None, reason: str = "") -> list[str]:
     (expected empty unless the change moved them on purpose); logged with `unit_resumed`."""
     tree = tree_of(ctx)
     st = _state(tree)
-    now = manifest(ctx) if cp is not None else {}
+    now = manifest(ctx) if cp is not None and "workspace" in cp else {}
     lost = sorted(p for p, h in (cp or {}).get("workspace", {}).items() if now.get(p) != h)
     with st["cond"]:
-        st["paused"].pop(ctx.unit_id, None)
+        st["paused" if (cp or {}).get("subtree", True) else "paused_self"].pop(ctx.unit_id, None)
         st["cond"].notify_all()
     ctx.log.ours("unit_resumed", f"{ctx.unit_id} resumed" + (f": {reason}" if reason else "")
                  + (f" · {len(lost)} file(s) changed" if lost else ""), unit_id=ctx.unit_id, reason=reason, lost=lost)

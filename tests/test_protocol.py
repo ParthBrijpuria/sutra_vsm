@@ -514,3 +514,170 @@ def test_a_split_is_measured_only_once_its_new_units_have_evidence(running, monk
     assert ready()  # a change to existing units uses the plain window
     change.plan, change.applied_at = split, time.time() - protocol.EXERCISE_CAP * protocol._window()
     assert ready()  # a unit that never reaches an audit stops holding the measurement
+
+
+def test_activity_reassign_moves_its_done_checks_and_a_pro_rata_share(running):
+    """Audit M5: an activity moves with the done checks it delivers and its share of the source's money.
+    The plan records the money moved; undo restores both."""
+    from kernel.activities import Activity, ActivityGraph
+
+    ctx, children, scores = running
+    calc, words = children["calc"], children["words"]
+    org, graph = ctx.org, ctx.org.og
+    words_charter, calc_charter = org.specs["c2"].charter, org.specs["c1"].charter
+    dc3 = type(words_charter.done_checks[0]).model_validate(
+        {"id": "dc3", "test_idea": "slug keeps digits", "source_trace": DUO_SRC["words"]})
+    words_charter.done_checks.append(dc3)
+    graph.update(words.unit_id, activities=["A2", "A3"], done_checks=["dc2", "dc3"])
+    act = lambda aid, dcs: Activity(id=aid, name=aid, outputs=[], done_checks=dcs, touches=[],
+                                    source_trace=DUO_SRC["words"])
+    org.decision.ag = ActivityGraph(activities=[act("A1", ["dc1"]), act("A2", ["dc2"]), act("A3", ["dc3"])])
+    words.ledger.add("work", "work", 0.2, {}, 1)
+
+    plan = rs.reassign(graph.to_json(), "A3", "activity", words.unit_id, calc.unit_id, [], "balance")
+    assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    assert [d.id for d in words_charter.done_checks] == ["dc2"]
+    assert [d.id for d in calc_charter.done_checks] == ["dc1", "dc3"]
+    assert graph.units[words.unit_id]["done_checks"] == ["dc2"]
+    assert graph.units[calc.unit_id]["done_checks"] == ["dc1", "dc3"]
+    assert graph.units[calc.unit_id]["activities"] == ["A1", "A3"]
+    # Half of its done checks moved, so half of what words had left (1.8) moves with them.
+    assert words.ledger.left_usd() == pytest.approx(0.9) and calc.ledger.left_usd() == pytest.approx(2.9)
+    assert org.specs["c1"].usd == pytest.approx(2.9) and org.specs["c2"].usd == pytest.approx(1.1)
+    assert graph.units[calc.unit_id]["budget"]["carved_usd"] == pytest.approx(2.9)
+    assert graph.units[words.unit_id]["budget"]["carved_usd"] == pytest.approx(1.1)
+    applied = [e.data for e in read_events(ctx.log.path) if e.type == "restructure_applied"][-1]
+    [money] = [m for m in applied["plan"]["moves"] if m["kind"] == "budget"]
+    assert (money["from"], money["to"], money["share"]) == (words.unit_id, calc.unit_id, 0.5)
+    assert money["item"] == pytest.approx(0.9)
+    assert total(ctx.ledger) == pytest.approx(8)
+
+    rollback(ctx, scores)
+    assert [d.id for d in words_charter.done_checks] == ["dc2", "dc3"]
+    assert [d.id for d in calc_charter.done_checks] == ["dc1"]
+    assert words.ledger.left_usd() == pytest.approx(1.8) and calc.ledger.left_usd() == pytest.approx(2.0)
+    assert graph.units[words.unit_id]["done_checks"] == ["dc2", "dc3"]
+    assert graph.units[calc.unit_id]["budget"]["carved_usd"] == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("answer", ["Yes, go ahead.", "ok", "approve", "y"])
+def test_any_plain_approval_applies_the_plan(running, answer):
+    ctx, children, _ = running
+    charter = ctx.org.specs["c1"].charter
+    goal = f"Focus on the calculation. {DUO_SRC['calc']}."
+    plan = rs.recharter(ctx.org.og.to_json(), children["calc"].unit_id, {"goal": goal})
+    assert not protocol.submit(ctx, plan)
+    [question] = alarms.pending(ctx)
+    assert question["structural_version"] == ctx.org.og.structural_version
+    alarms.answered(ctx, [question], answer)
+    assert charter.goal == goal
+    assert read_events(ctx.log.path)[-1].type == "restructure_applied"
+
+
+@pytest.mark.parametrize("answer", ["no", "yes but only the tests", "not yet", "approve?", "maybe", ""])
+def test_a_negative_or_ambiguous_answer_refuses_the_plan(running, answer):
+    ctx, children, _ = running
+    charter = ctx.org.specs["c1"].charter
+    original = charter.goal
+    plan = rs.recharter(ctx.org.og.to_json(), children["calc"].unit_id,
+                        {"goal": f"Focus on the calculation. {DUO_SRC['calc']}."})
+    assert not protocol.submit(ctx, plan)
+    alarms.answered(ctx, alarms.pending(ctx), answer)
+    assert charter.goal == original
+    last = read_events(ctx.log.path)[-1]
+    assert last.type == "restructure_checked" and last.data["rule"] == "human_refused"
+
+
+def test_an_approval_after_the_structure_changed_is_not_applied(running):
+    """S4 gap: the question carries the org graph version it was asked at. A later structural change
+    makes the stored plan stale, so a "yes" refuses it instead of applying it to the new structure."""
+    ctx, children, _ = running
+    calc, words = children["calc"], children["words"]
+    charter = ctx.org.specs["c1"].charter
+    original = charter.goal
+    plan = rs.recharter(ctx.org.og.to_json(), calc.unit_id, {"goal": f"Focus on the calculation. {DUO_SRC['calc']}."})
+    assert not protocol.submit(ctx, plan)
+    [question] = alarms.pending(ctx)
+    asked = question["structural_version"]
+    other = rs.adjust_rights(table_of(ctx).rows, words.unit_id, "interface_changes", "never", "meanwhile")
+    assert protocol.submit(ctx, other, decided_by=ctx.unit_id)
+    protocol._state(ctx.tree).pop("observation", None)  # nothing else would stop the stale plan
+    assert ctx.org.og.structural_version != asked
+    alarms.answered(ctx, [question], "yes")
+    assert charter.goal == original
+    last = read_events(ctx.log.path)[-1]
+    assert last.type == "restructure_checked" and last.data["rule"] == "structure_changed"
+    assert last.data["passed"] is False
+
+
+def test_a_merge_into_the_parent_pauses_only_the_merged_unit_and_the_parent(running, monkeypatch):
+    """Audit M2: siblings of the merged unit keep running. A sibling's call in flight doesn't hold up the
+    pause (it would wait for it if the parent's whole subtree were paused)."""
+    ctx, children, scores = running
+    calc, words = children["calc"], children["words"]
+    st = checkpoint._state(ctx.tree)
+    with st["cond"]:
+        st["inflight"][calc.unit_id] += 1  # calc is mid-call throughout
+    pause = checkpoint.pause
+    monkeypatch.setattr(checkpoint, "pause", lambda c, reason, **kw: pause(c, reason, **{**kw, "timeout_s": 5}))
+    seen = []
+    transfer = protocol._Change.transfer
+
+    def watched(change):
+        seen.append({u.unit_id: checkpoint.is_paused(u) for u in (ctx, calc, words)})
+        return transfer(change)
+
+    monkeypatch.setattr(protocol._Change, "transfer", watched)
+    plan = rs.merge(ctx.org.og.to_json(), words.unit_id, None, "fold words into the parent")
+    assert protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    assert seen == [{ctx.unit_id: True, calc.unit_id: False, words.unit_id: True}]
+    paused = {e.data["unit_id"]: e.data["subtree"] for e in read_events(ctx.log.path) if e.type == "unit_paused"}
+    assert paused == {ctx.unit_id: False, words.unit_id: True}
+    assert not checkpoint.is_paused(ctx) and not checkpoint.is_paused(words)
+    rollback(ctx, scores)  # the rollback pauses the same two
+    with st["cond"]:
+        st["inflight"][calc.unit_id] -= 1
+
+
+def test_quality_spot_check_runs_pytest_outside_the_merge_lock(running, monkeypatch):
+    """Audit S7: the spot check's pytest doesn't hold merge_lock. If the parent's work changes while
+    it runs, the check is stale and runs again before the merge."""
+    import threading
+    from kernel.guard import EscapeWatch
+    from sandbox import manager
+
+    ctx, children, _ = running
+    org, calc = ctx.org, children["calc"]
+    assert protocol.submit(ctx, rs.adjust_rights(table_of(ctx).rows, calc.unit_id, "quality_bar", "never"))
+    org.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
+                            {"orggraph.json": org.og.matches_file}, skip=("children/",))
+    free = []
+    real = manager.safe_pytest
+
+    def probe(*args, **kwargs):
+        got = []
+
+        def try_lock():  # an RLock is released by the thread that took it
+            got.append(org.merge_lock.acquire(blocking=False))
+            if got[0]:
+                org.merge_lock.release()
+        t = threading.Thread(target=try_lock)
+        t.start()
+        t.join()
+        free.append(got[0])
+        if len(free) == 1:  # another merge lands meanwhile
+            note = {"NOTES.md": b"merged meanwhile\n"}
+            with org.watch.lock:
+                (ctx.sandbox.work / "NOTES.md").write_bytes(note["NOTES.md"])
+                org.watch.merged(note)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(manager, "safe_pytest", probe)
+    claims = {"checks": [{"name": "done_checks", "passed": True}]}
+    files = {path: body.encode() for path, body in DUO_FILES["calc"].items()}
+    report = ChildResult("c1", calc.unit_id, UnitStatus.done, None, claims, changes=files)
+    assert org._handle(report) is None and report.status == UnitStatus.done
+    assert free == [True, True]
+    checks = [e.data["passed"] for e in read_events(ctx.log.path) if e.type == "spot_check"]
+    assert checks == [True, True]
+    assert (ctx.sandbox.work / "calc/ops.py").read_bytes() == files["calc/ops.py"]

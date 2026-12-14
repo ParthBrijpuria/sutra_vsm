@@ -135,8 +135,10 @@ def recharter(graph: dict, unit: str, charter: dict, reason: str = "") -> Plan:
 
 
 def reassign(graph: dict, item: str, kind: str, frm: str, to: str, owns: list[str] | None = None,
-             reason: str = "") -> Plan:
-    """Move one task or activity (and the files it owns) from `frm` to `to`."""
+             reason: str = "", done_checks: list[str] | None = None) -> Plan:
+    """Move one task or activity (and the files it owns) from `frm` to `to`. An activity also takes its
+    done checks (`done_checks`, or what the protocol reads from the activity graph) and, when applied, the
+    matching pro-rata share of `frm`'s money."""
     units = _units(graph)
     _need(units, frm, to)
     if kind not in ("task", "activity"):
@@ -149,6 +151,11 @@ def reassign(graph: dict, item: str, kind: str, frm: str, to: str, owns: list[st
     plan = Plan("reassign", frm, reason, affected=sorted({frm, to}))
     plan.moves.append({"kind": kind, "item": item, "from": frm, "to": to})
     plan.moves += [{"kind": "owns", "item": p, "from": frm, "to": to} for p in owns or []]
+    if kind == "activity":
+        stray = [d for d in done_checks or [] if d not in units[frm].get("done_checks", ())]
+        if stray:
+            raise PlanError(f"{frm} doesn't have done check {stray[0]}")
+        plan.moves += [{"kind": "done_check", "item": d, "from": frm, "to": to} for d in done_checks or []]
     return plan
 
 
@@ -195,7 +202,7 @@ def apply_to_graph(og, plan: Plan, approved_by: str, *, registries=(), budgets=N
                     src[key].remove(m["item"])
                 if m["item"] not in dst.setdefault(key, []):
                     dst[key].append(m["item"])
-            elif m["kind"] == "budget" and src is not None and dst is not None and plan.op == "merge":
+            elif m["kind"] == "budget" and src is not None and dst is not None and plan.op in ("merge", "reassign"):
                 dst["budget"]["carved_usd"] = round((dst["budget"].get("carved_usd") or 0.0) + m["item"], 6)
                 src["budget"]["carved_usd"] = round((src["budget"].get("carved_usd") or 0.0) - m["item"], 6)
             elif m["kind"] == "budget" and src is not None and plan.op == "split":
