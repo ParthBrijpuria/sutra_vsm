@@ -10,3 +10,17 @@ Rules (same as Stage 3):
 
 ## Done
 - **Step 0:** plan written ([stage4_plan.md](stage4_plan.md)), with modules, the event names fixed for step 1, and tests. The Stage 3 leftovers were already closed: the stall timer and the report_mismatch assertion (9f81fc9), and the UI branch (merged in ce09ff0).
+
+- **Step 1:** recursion guards in the kernel.
+  - `kernel/tree.py` `RunTree`: one per run, shared through `Ctx.tree`. Caps come from engines.yaml `recursion:` (max_depth 3, max_units 12, max_live_units 8).
+    - `admit` is checked in `run_child` after the unfold limits and before any carve. It refuses with `guard_blocked` kind=depth|units, and a refused unit gets no money. A retry is the same unit.
+    - It tracks live units at every depth. `cancel_all` sets the run's flag and kills every live unit's processes, logged once as `cancel_propagated` (by, reason, units, killed). `Unfolding.stop_all` and the overshoot stop use it.
+  - The depth cap is no longer a constant: a child may unfold while `depth < max_depth`. Asking to unfold at max depth, or creating a child past it, is `guard_blocked` kind=depth.
+  - `unit_created` carries `path` (unit ids root → unit).
+  - A nested Unfolding adds to the run-wide org graph, takes over a child's box watch (like a delegating child), and keeps the run's one worker semaphore.
+  - The evaluator has three new hard rules: depth left, units left in the run, and "inside its own slice" (a child's candidates may only split its own paths).
+  - Budget conservation needed no new code: a nested carve is a reservation in its own parent's ledger (test).
+  - The strictly-smaller check already compares a child with its own parent's charter, so it holds at every depth.
+  - A child's Stage 2 pre-check uses its own charter, not the task's size.
+  - Event names for the whole stage are fixed in `log/events.py`: `cancel_propagated`, `parent_context`, `alarm_*`, `s4_*`, `s5_decision`, `functions_table`.
+  - Tests: `tests/test_recursion.py` covers depth, the unit cap and the retry count, the live cap, the nested carve, cancel reaching grandchildren, and paths. The Stage 3 depth tests now use `max_depth` 1.

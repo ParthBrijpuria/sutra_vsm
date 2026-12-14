@@ -49,7 +49,6 @@ WORKER_SCHEMA = {
     },
     "required": ["status", "summary", "claims"],
 }
-MAX_DEPTH = 1  # Stage 3: the root may create children; children may not (kernel-enforced)
 # Engine statuses that end the unit at once (not the worker's fault, or a hard limit).
 STOP_ON = {Status.over_budget: UnitStatus.over_budget, Status.timed_out: UnitStatus.timed_out,
            Status.usage_limited: UnitStatus.usage_limited, Status.auth_error: UnitStatus.auth_error,
@@ -96,8 +95,8 @@ class Ctx:
     clarifications: list[str] = field(default_factory=list)
     paused: dict | None = None  # {"round", "call_id"} while a worker waits for a human answer
     delegation: object = None  # Stage 2: the Delegation of a delegate-mode run
-    # Stage 3: units nest one level. A child has depth 1, its slice (owns), may_unfold False
-    # (kernel-enforced), and shares the parent's cancel flag, usage gate and worker slots.
+    # Stage 3-4: units nest. A child has its depth, its slice (owns), may_unfold (depth < the
+    # tree's max_depth, kernel-enforced), and shares the run's tree, cancel flag, gate and slots.
     depth: int = 0
     parent_unit_id: str | None = None
     owns: list[str] | None = None  # a child's paths: its workers' Edit rules never go beyond them
@@ -106,6 +105,7 @@ class Ctx:
     cancel: threading.Event = field(default_factory=threading.Event)
     escalate: Callable | None = None  # a child's interface proposal goes up to the parent
     org: object = None  # Stage 3: the Unfolding of an unfold-mode run
+    tree: object = None  # Stage 4: the run's RunTree (kernel/tree.py), shared by every unit
     # Stage 3 (audit B1): a child's lone worker runs in `ws`, a copy; the kernel copies its changes
     # back into the child's work folder, which an EscapeWatch (`box_watch`) holds to a manifest.
     # Any other write into the work folder (a sibling's code, say) is caught at the next check.
@@ -328,12 +328,15 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
 
 def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
     """Step 1 of Stage 2: execute or delegate, by a rule in code (kernel/mode.py)."""
+    from kernel.tree import tree_of
     if ctx.options.get("mode") == "unfold" and not ctx.may_unfold:
-        ctx.log.ours("guard_blocked", f"depth: {ctx.unit_id} may not unfold (depth limit {MAX_DEPTH})", kind="depth",
-                     reason=f"a unit at depth {ctx.depth} can't create children (Stage 3 allows one level)")
+        limit = tree_of(ctx).max_depth
+        ctx.log.ours("guard_blocked", f"depth: {ctx.unit_id} may not unfold (depth limit {limit})", kind="depth",
+                     reason=f"a unit at depth {ctx.depth} can't create children (max depth {limit})")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {ctx.unit_id} may not unfold")
     requested = ctx.options.get("mode") or "auto"
-    choice = mode_mod.choose(requested, ctx.task.size, charter.model_dump(), ctx.task.limits.delegate_min_checks)
+    size = ctx.task.size if ctx.depth == 0 else None  # a child is sized by its own charter, not the task's
+    choice = mode_mod.choose(requested, size, charter.model_dump(), ctx.task.limits.delegate_min_checks)
     if ctx.may_unfold:  # Stage 3: the root decides between execute, delegate and unfold
         from kernel import org
         decision = org.decide_structure(ctx, charter, choice)

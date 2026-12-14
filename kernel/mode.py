@@ -235,11 +235,13 @@ def _mentions(text: str, owns: list[str]) -> bool:
 
 
 def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: float | None, cfg: dict,
-             requested: str = "auto", max_parallel: int = 3) -> Decision:
+             requested: str = "auto", max_parallel: int = 3, depth_left: int = 1, units_left: int | None = None,
+             owns: list[str] | None = None) -> Decision:
     """Score execute, delegate and each unfold grouping; choose the best that passes its rules
     (ties go to the simpler structure). Pure: everything it uses is in its arguments."""
     from kernel import activities as act_mod
     w = cfg["weights"]
+    unit_owns = owns  # a child's own slice (Stage 4); `owns` below is each candidate child's
     acts = {a.id: a for a in ag.activities}
     by = {r["id"]: r for r in rows}
     links = coupling.get("links") or []
@@ -254,7 +256,7 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
               "projected_delegate_context": proj_ctx, "projected_delegate_decisions": proj_dec,
               "breaking_context": cfg["breaking_context"], "breaking_decisions": cfg["breaking_decisions"],
               "overloaded_as_delegate": overloaded, "budget_usd": budget_usd, "links": len(links),
-              "calibration_runs": cfg.get("calibration_runs")}
+              "calibration_runs": cfg.get("calibration_runs"), "depth_left": depth_left, "units_left": units_left}
     cands: list[dict] = []
 
     # execute: always available; one worker drowns past execute_max_tasks
@@ -291,7 +293,7 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
                 if any(_mentions(dc_text.get(d, ""), g_owns[j]) for j in range(k) if j != i):
                     held_dcs.add(d)
         held_dcs_sorted = sorted(held_dcs, key=lambda d: parent_dcs.index(d) if d in parent_dcs else 99)
-        from kernel.plan import overlap as _ov
+        from kernel.plan import covers as _covers, overlap as _ov
         held_paths = sorted({t for a in held for t in acts[a].touches
                              if not any(_ov(t, o) for ow in g_owns for o in ow)})
         children, rules = [], []
@@ -327,6 +329,8 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
                           "detail": (f"activities {', '.join(held) or 'none'}; done checks "
                                      f"{', '.join(held_dcs_sorted) or 'none'}: checked and fixed by the parent "
                                      f"at integration")})
+        outside = [] if unit_owns is None else sorted({o for ch in children for o in ch["owns"]
+                                                       if not any(_covers(p, o) for p in unit_owns)})
         rules += [
             {"rule": "coupling ratio", "passed": ratio <= cfg["max_coupling"],
              "detail": f"{len(crossing)}/{len(inner)} links cross children = {ratio} (max {cfg['max_coupling']})"},
@@ -336,6 +340,13 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
                        ("" if overloaded or requested != "unfold" else "; not required: unfold was asked for")},
             {"rule": "max children", "hard": True, "passed": k <= cfg["max_children"],
              "detail": f"{k} children (max {cfg['max_children']})"},
+            {"rule": "depth left", "hard": True, "passed": depth_left >= 1,
+             "detail": f"{depth_left} level(s) left below this unit"},
+            {"rule": "units left in the run", "hard": True, "passed": units_left is None or k <= units_left,
+             "detail": f"{k} new units, {units_left if units_left is not None else 'no'} cap left"},
+            {"rule": "inside its own slice", "hard": True, "passed": not outside,
+             "detail": "every child's paths are inside this unit's paths" if not outside else
+                       f"{', '.join(outside[:3])} outside {', '.join(unit_owns or [])}"},
             {"rule": "min budget per child", "hard": True,
              "passed": per_child_usd is None or per_child_usd >= cfg["min_child_usd"],
              "detail": f"${per_child_usd} each (min ${cfg['min_child_usd']})"},

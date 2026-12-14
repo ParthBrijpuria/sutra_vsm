@@ -347,6 +347,8 @@ def test_stop_all_kills_every_live_childs_processes(root):
 
     class Kid:
         sandbox = Box()
-    u.live = {"c1": Kid, "c2": Kid}
+    u.tree.live.update({"u.c1": Kid, "u.c2": Kid})  # Stage 4: the run tree knows every live unit, at every depth
     u.stop_all()
     assert ctx.cancel.is_set() and len(killed) == 2
+    ev = [e.data for e in read_events(ctx.log.path) if e.type == "cancel_propagated"]
+    assert len(ev) == 1 and {"u.c1", "u.c2"} <= set(ev[0]["units"]) and ev[0]["killed"] == 2

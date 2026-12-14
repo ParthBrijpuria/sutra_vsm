@@ -41,6 +41,9 @@ OUR_EVENTS = {
     "interface_notified", "commitment_sample", "renegotiation", "child_report", "spot_check",
     # Stage 3 audit fixes: the parent's choice after a failed child, a child's overshoot, the parent's own fixes
     "child_decision", "over_carve", "parent_fix",
+    # Stage 4: recursion with VSM regulation (docs/stage4_plan.md). Names fixed in step 1: the UI builds on them.
+    "cancel_propagated", "parent_context", "alarm_raised", "alarm_routed", "alarm_resolved",
+    "s4_triggered", "s4_proposal", "s5_decision", "functions_table",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -60,9 +63,13 @@ VSM_OF = {
     "unfold_decision": "S3", "registry_version": "S2", "interface_notified": "S2", "commitment_sample": "S3",
     "renegotiation": "S3", "child_report": "S1", "spot_check": "S3*",
     "child_decision": "S3", "over_carve": "S3", "parent_fix": "S3*",
+    "cancel_propagated": "S3", "parent_context": "S3", "alarm_raised": "algedonic", "alarm_routed": "algedonic",
+    "alarm_resolved": "algedonic", "s4_triggered": "S4", "s4_proposal": "S4", "s5_decision": "S5",
+    "functions_table": "S5",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
-               "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3"}
+               "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3",
+               "s4": "S4", "s5": "S5", "alarm": "algedonic"}
 # Agent event types produced by the adapters' translators.
 AGENT_EVENTS = {"session_started", "message", "thinking", "tool_call", "tool_result",
                 "permission_denied", "limit_info", "final", "notice", "other"}

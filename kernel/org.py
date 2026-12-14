@@ -38,8 +38,11 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice) ->
         _log(ctx, d)
         return d
     rows, coupling = drv_mod.assess(ctx, ag)
+    from kernel.tree import tree_of
+    tree = tree_of(ctx)
     d = mode_mod.evaluate(ag, rows, coupling, charter.model_dump(), ctx.ledger.left_usd(), mode_mod.unfold_config(),
-                          requested, ctx.task.limits.max_parallel)
+                          requested, ctx.task.limits.max_parallel, depth_left=tree.max_depth - ctx.depth,
+                          units_left=tree.units_left(), owns=ctx.owns)
     d.inputs = {**choice.inputs, **d.inputs, "activity_model": True}
     d.ag, d.rows, d.coupling = ag, rows, coupling
     _log(ctx, d)
@@ -95,9 +98,16 @@ class Unfolding:
         self.registry = None
         self.escaped: str | None = None
         self.n = 0  # numbering for scratch copies
-        self.og = OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
-                           on_change=lambda v, data: ctx.log.ours("orggraph_version", f"org graph v{v}", version=v,
-                                                                  orggraph=data))
+        from kernel.tree import tree_of
+        self.tree = tree_of(ctx)
+        if self.tree.og is None:  # one org graph per run: a nested unfolding adds to it (Stage 4)
+            root_log = getattr(ctx.log, "root", None) or ctx.log
+            self.tree.og = OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
+                                    on_change=lambda v, data: root_log.ours("orggraph_version", f"org graph v{v}",
+                                                                            version=v, orggraph=data))
+        elif ctx.unit_id not in self.tree.og.units:
+            self.tree.og.add(ctx.unit_id, parent=ctx.parent_unit_id, depth=ctx.depth, title=ctx.unit_id)
+        self.og = self.tree.og
 
     def uid(self, cid: str) -> str:
         return f"{self.ctx.unit_id}.{cid}"
@@ -105,12 +115,7 @@ class Unfolding:
     def stop_all(self) -> None:
         """Stop every unit of the run now: the shared cancel flag, and the running processes of
         every live child are killed (not just refused at their next call)."""
-        self.ctx.cancel.set()
-        for c in list(self.live.values()):
-            try:
-                c.sandbox.executor().kill_all()
-            except Exception:  # noqa: BLE001  best effort: the flag still stops them at the next call
-                pass
+        self.tree.cancel_all(self.ctx.unit_id, "the unit stopped")
 
     # -- step 5: contracts first -----------------------------------------------------------
     def _contracts(self) -> list:
@@ -634,11 +639,17 @@ class Unfolding:
         specs, why = self._contracts()
         if not specs:
             raise UnitStop(UnitStatus.failed, f"unfold: no valid interface registry ({why})")
-        self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
-                                 {"orggraph.json": self.og.matches_file, REGISTRY_FILE: self.registry.matches_file},
+        if ctx.box_watch is not None:  # a child that unfolds: check its box, then this watch takes over
+            ctx.check_box("before unfolding")
+            ctx.box_watch = None
+        kernel_files = {REGISTRY_FILE: self.registry.matches_file}
+        if self.og.path is not None and self.og.path.parent == ctx.run_dir:
+            kernel_files["orggraph.json"] = self.og.matches_file
+        self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id, kernel_files,
                                  skip=("children/",))
         ctx.escalate = self.propose
-        ctx.slots = threading.Semaphore(int(self.cfg["max_workers_total"]))
+        if ctx.slots is None:  # one worker cap for the whole run, made by the first unfolding unit
+            ctx.slots = threading.Semaphore(int(self.cfg["max_workers_total"]))
         lim = ctx.task.limits
         passed, checks, findings, rounds = False, [], [], 0
         with ThreadPoolExecutor(max_workers=max(1, len(specs))) as pool:

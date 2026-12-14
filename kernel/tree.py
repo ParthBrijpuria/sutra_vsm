@@ -1,0 +1,99 @@
+"""Stage 4, step 1: the run tree. One per run, shared by every unit's Ctx, so the kernel can
+enforce what no single unit can see:
+
+  max_depth        a unit deeper than this is never made (the root is depth 0)
+  max_units        units made in the whole run (each unit id once; a retry is the same unit)
+  max_live_units   units running at the same time
+  cancel           one flag for the run; cancel_all also kills in-flight processes at every depth
+  goal             the user's original words (S5 checks every charter against them, not only the parent's)
+
+Knobs live in engines.yaml `recursion:`. Budget conservation needs no tree: every child's carve
+is a reservation in its own parent's ledger, so a grandchild can never draw on the run pool.
+"""
+
+from __future__ import annotations
+
+import threading
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from kernel.unit_runner import Ctx
+
+DEFAULTS = {"max_depth": 3, "max_units": 12, "max_live_units": 8}
+
+
+def recursion_config() -> dict:
+    from kernel import config
+    return {**DEFAULTS, **(config.load_engines().get("recursion") or {})}
+
+
+class RunTree:
+    def __init__(self, root: "Ctx", cfg: dict | None = None):
+        self.cfg = {**DEFAULTS, **(cfg if cfg is not None else recursion_config())}
+        self.root_id = root.unit_id
+        self.goal = (root.options or {}).get("goal") or ""
+        self.log = root.log
+        self.cancel = root.cancel
+        self.units: dict[str, dict] = {root.unit_id: {"depth": 0, "parent": None, "path": [root.unit_id]}}
+        self.live: dict[str, "Ctx"] = {root.unit_id: root}
+        self.og = None  # the run-wide org graph (made by the first unit that unfolds)
+        self.extra: dict = {}  # later steps keep run-wide state here (alarms, S4 counts, the functions table)
+        self.cancelled_by: str | None = None
+        self._lock = threading.RLock()
+
+    @property
+    def max_depth(self) -> int:
+        return int(self.cfg["max_depth"])
+
+    def units_left(self) -> int:
+        with self._lock:
+            return max(0, int(self.cfg["max_units"]) - len(self.units))
+
+    def path(self, unit_id: str) -> list[str]:
+        return list(self.units.get(unit_id, {}).get("path") or [unit_id])
+
+    def admit(self, parent_id: str, unit_id: str, depth: int) -> tuple[str, str] | None:
+        """May this unit be made? None, or (guard kind, reason). Counts it when admitted."""
+        with self._lock:
+            if depth > self.max_depth:
+                return "depth", f"{unit_id} would be at depth {depth} (max {self.max_depth})"
+            if unit_id not in self.units and len(self.units) >= int(self.cfg["max_units"]):
+                return "units", f"{len(self.units)} units already made in this run (max {self.cfg['max_units']})"
+            if len(self.live) >= int(self.cfg["max_live_units"]):
+                return "units", f"{len(self.live)} units running now (max {self.cfg['max_live_units']})"
+            self.units[unit_id] = {"depth": depth, "parent": parent_id, "path": [*self.path(parent_id), unit_id]}
+            return None
+
+    def started(self, ctx: "Ctx") -> None:
+        with self._lock:
+            self.live[ctx.unit_id] = ctx
+
+    def finished(self, unit_id: str) -> None:
+        with self._lock:
+            self.live.pop(unit_id, None)
+
+    def cancel_all(self, by: str, reason: str) -> None:
+        """Stop every unit of the run, at every depth: the shared flag refuses their next call,
+        and their running processes are killed now. Logged once."""
+        with self._lock:
+            if self.cancelled_by is not None:
+                return
+            self.cancelled_by = by
+            units = sorted(self.live)
+            ctxs = list(self.live.values())
+        self.cancel.set()
+        killed = 0
+        for c in ctxs:
+            try:
+                killed += c.sandbox.executor().kill_all() or 0
+            except Exception:  # noqa: BLE001  best effort: the flag still stops them at the next call
+                pass
+        self.log.ours("cancel_propagated", f"{by} stopped {len(units)} unit(s): {reason}"[:120], by=by,
+                      reason=reason, units=units, killed=killed)
+
+
+def tree_of(ctx: "Ctx") -> RunTree:
+    """The run's tree; a root made without one (tests, old callers) gets it on first use."""
+    if getattr(ctx, "tree", None) is None:
+        ctx.tree = RunTree(ctx)
+    return ctx.tree

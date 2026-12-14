@@ -5,7 +5,8 @@ made by its parent, with limits the kernel enforces, not prompt sentences:
                child's own ledger can't go past it; what it doesn't spend goes back
   slice        the paths it owns: its workers' Edit rules cover only them, and at the end
                any change outside them (the registry included) is a guard block, nothing merged
-  depth        may_unfold False: asking to unfold is a guard block (MAX_DEPTH = 1)
+  depth        Stage 4: the run tree's max_depth, units and live caps (kernel/tree.py); a child
+               may unfold again only while depth < max_depth
   cancel       it shares the parent's cancel flag: when the parent stops, its next call is refused
   reads        the parent reads its report, never its transcript
 
@@ -149,11 +150,14 @@ def push_registry(child: "Ctx", data: bytes, note: str) -> None:
 def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, live: dict | None = None) -> ChildResult:
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
     from kernel.guard import EscapeWatch
-    from kernel.unit_runner import MAX_DEPTH, Ctx, NeedsHuman, UnitStop, after_charter
+    from kernel.tree import tree_of
+    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, after_charter
     uid = unit_id_of(parent, spec.cid)
-    if parent.depth >= MAX_DEPTH:  # the kernel's depth limit, whatever the caller asks
+    tree = tree_of(parent)
+    if parent.depth + 1 > tree.max_depth:  # the kernel's depth limit, whatever the caller asks
         parent.log.ours("guard_blocked", f"depth: {parent.unit_id} may not create children", kind="depth",
-                        reason=f"a unit at depth {parent.depth} can't create children (limit {MAX_DEPTH})")
+                        unit_id=uid, reason=f"a unit at depth {parent.depth} can't create children "
+                                            f"(max depth {tree.max_depth})")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {parent.unit_id} may not create children")
     limits = limit_problems(parent, spec, live)
     if limits:
@@ -162,6 +166,12 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         why = "; ".join(limits)[:300]
         rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": limits}
         return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"limits: {why}", rep)
+    refused = tree.admit(parent.unit_id, uid, parent.depth + 1)
+    if refused:  # the run-wide unit caps (Stage 4)
+        parent.log.ours("guard_blocked", f"{refused[0]} ({uid}): {refused[1]}"[:120], kind=refused[0], unit_id=uid,
+                        reason=refused[1])
+        rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": [refused[1]]}
+        return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"{refused[0]}: {refused[1]}", rep)
     held, why = carve(parent, spec)
     if held is None:
         rep = {"unit_id": uid, "status": UnitStatus.over_budget.value, "open_issues": [why]}
@@ -178,8 +188,9 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
               guard=parent.guard, run_dir=run_dir,
               options={**parent.options, "goal": goal, "mode": spec.mode, "plant_gap": False},
               engines=parent.engines, gate=parent.gate, depth=parent.depth + 1, parent_unit_id=parent.unit_id,
-              owns=list(spec.owns), may_unfold=False, slots=parent.slots, cancel=parent.cancel,
-              escalate=parent.escalate)
+              owns=list(spec.owns), may_unfold=parent.depth + 1 < tree.max_depth, slots=parent.slots,
+              cancel=parent.cancel, escalate=parent.escalate, tree=tree)
+    tree.started(ctx)
     if live is not None:
         live[spec.cid] = ctx  # the parent's commitments tracker reads progress and spend from it
     status, detail, passed, checks, findings, rounds, worker = UnitStatus.infra_error, None, None, [], [], 0, None
@@ -201,7 +212,8 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         ctx.box_watch = EscapeWatch(box.work, run_dir, parent.log.path.parent, parent.run_id, skip=("",))
         ctx.ws = box.base / "ws"
         parent.log.ours("unit_created", f"{uid} · {spec.title} · owns {', '.join(spec.owns)}"[:120], unit_id=uid,
-                        parent_unit_id=parent.unit_id, depth=ctx.depth, title=spec.title, owns=spec.owns,
+                        parent_unit_id=parent.unit_id, depth=ctx.depth, path=tree.path(uid), title=spec.title,
+                        owns=spec.owns,
                         charter=spec.charter.model_dump(), budget={"usd": held["usd"], "turns": held["turns"]},
                         attempt=spec.attempt, mode=spec.mode)
         log.ours("unit_started", f"{uid} · child of {parent.unit_id} · ${held['usd']} · {spec.title}"[:120],
@@ -253,6 +265,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         log.ours("unit_report", f"{status.value} · ${ledger.spent_usd:.4f} of ${ledger.budget_usd}", report=rep)
         log.ours("unit_finished", status.value, status=status.value, detail=detail)
     finally:
+        tree.finished(uid)
         entry = parent.ledger.settle(f"carve:{spec.cid}#{spec.attempt}", "child", ledger.spent_usd, ledger.tokens,
                                      ledger.spent_turns)
         over = round(max(0.0, ledger.spent_usd - ledger.budget_usd), 6) if ledger.budget_usd is not None else 0.0
@@ -270,8 +283,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
             if out:
                 parent.log.ours("guard_blocked", f"budget: the parent's reserve is spent (${left})", kind="budget",
                                 reason="a child's overshoot used up the parent's reserve: every unit stops")
-                stop_all = getattr(getattr(parent, "org", None), "stop_all", None)
-                stop_all() if stop_all else parent.cancel.set()
+                tree.cancel_all(parent.unit_id, f"{uid} overshot and the reserve of {parent.unit_id} is spent")
         box.delete()
     done, total = progress(ctx)
     return ChildResult(spec.cid, uid, status, detail, rep, changes, start_owned, ledger.spent_usd,

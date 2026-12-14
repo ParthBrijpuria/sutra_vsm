@@ -106,8 +106,10 @@ def test_a_child_editing_the_registry_is_blocked(parent):
     assert "interfaces/registry.json" in r.detail
 
 
-def test_a_child_can_not_unfold(parent):
+def test_a_child_at_max_depth_can_not_unfold(parent):
+    from kernel.tree import RunTree
     ctx, eng = parent()
+    ctx.tree = RunTree(ctx, {"max_depth": 1})  # the child would be at depth 1 = max: no unfolding below it
     r = run_child(ctx, spec(mode="unfold"))
     assert r.status == UnitStatus.guard_blocked and "depth limit" in r.detail
     block = next(e for e in read_events(ctx.log.path) if e.type == "guard_blocked")
@@ -115,8 +117,10 @@ def test_a_child_can_not_unfold(parent):
     assert not [s for s in eng.specs if s.json_schema["title"] in ("plan", "worker_result")]
 
 
-def test_a_child_can_not_create_children(parent):
+def test_a_unit_at_max_depth_can_not_create_children(parent):
+    from kernel.tree import RunTree
     ctx, _ = parent(depth=1)
+    ctx.tree = RunTree(ctx, {"max_depth": 1})
     with pytest.raises(UnitStop):
         run_child(ctx, spec())
 
