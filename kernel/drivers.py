@@ -46,10 +46,17 @@ LABEL_SCHEMA = {
 TEST_DIRS = {"tests", "test", "spec", "__tests__"}
 
 
+DOC_DIRS = {"docs", "doc"}
+DOC_SUFFIXES = (".md", ".rst", ".txt")
+
+
 def area(path: str) -> str | None:
-    """The part of the world a path is in: its top folder (tests don't count: every part has some)."""
+    """The part of the world a path is in: its top folder. Tests and docs don't count: every part
+    has some (found live: demo-05's README note and demo-06's tests became children of their own)."""
     parts = PurePosixPath(norm_path(path).rstrip("/")).parts
     if not parts or parts[0] in TEST_DIRS or PurePosixPath(parts[-1]).name.startswith("test_"):
+        return None
+    if parts[0] in DOC_DIRS or (len(parts) == 1 and parts[0].lower().endswith(DOC_SUFFIXES)):
         return None
     return parts[0] + "/" if len(parts) > 1 or norm_path(path).endswith("/") else "./"
 

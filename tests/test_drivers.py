@@ -35,7 +35,7 @@ def test_environment_is_the_top_folder_and_services_tests_do_not_count():
     rows, _ = drv.compute(app())
     by = {r["id"]: r for r in rows}
     assert by["A1"]["environment"]["areas"] == ["api/"]  # tests/test_store.py isn't an area
-    assert by["A3"]["environment"]["areas"] == ["web/"] and by["A4"]["environment"]["areas"] == ["./"]
+    assert by["A3"]["environment"]["areas"] == ["web/"] and by["A4"]["environment"]["areas"] == []  # docs are no area
     assert by["A1"]["environment"]["shared_with"] == ["A2"]
     assert by["A3"]["environment"]["shared_with"] == ["A2"]  # same service, different folder
 

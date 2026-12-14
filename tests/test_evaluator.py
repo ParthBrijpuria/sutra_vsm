@@ -103,3 +103,17 @@ def test_a_tests_only_activity_joins_what_it_tests_not_a_child_of_its_own():
     rows, coupling = rows_for(ag)
     groups = mode.candidate_groupings(ag, rows, coupling, 4)
     assert groups and all(sorted(map(sorted, g)) == [["A1", "A3"], ["A2"]] for g in groups)
+
+
+def test_demo05s_live_activity_model_splits_api_from_web():
+    """The live demo-05 activity model (run of 2026-12-14): a root README note made a child of its own."""
+    acts = [act("A1", "JSON HTTP API over Ledger", ["dc1"], ["sharing/api.py"], uncertainty="high"),
+            act("A2", "Web UI", ["dc2"], ["web/index.html", "web/src/app.ts", "web/dist/app.js"],
+                skills=["typescript"], uncertainty="high"),
+            act("A3", "Serve web UI from the API", ["dc3"], ["sharing/api.py"], deps=["A1", "A2"]),
+            act("A4", "Rebuild note", ["dc4"], ["README.md"], deps=["A2"], uncertainty="low"),
+            act("A5", "API and UI tests", ["dc5"], ["tests/test_api.py"], deps=["A1", "A2", "A3"])]
+    ag = ActivityGraph.model_validate({"activities": acts})
+    rows, coupling = rows_for(ag)
+    groups = mode.candidate_groupings(ag, rows, coupling, 4)
+    assert sorted(map(sorted, groups[0])) == [["A1", "A3", "A5"], ["A2", "A4"]]
