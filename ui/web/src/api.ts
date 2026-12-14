@@ -259,7 +259,7 @@ export interface Unit {
   guard_blocks: { seq: number; kind: string; reason: string }[];
   mismatches: { kind: string; claimed: string; actual: string }[];
   report: null | {
-    structure?: { load?: OrganizationLoad };
+    structure?: { load?: OrganizationLoad; absorbed?: string[]; trimmed?: Record<string, string[]> };
     status: string;
     summary: string;
     checks: Check[];
@@ -290,7 +290,7 @@ export interface Commitment {
 export interface Organization {
   orggraph: null | {
     version: number;
-    units: { unit_id: string; parent: string | null; title: string; owns: string[]; status: string; trust: string; attempts: number }[];
+    units: { unit_id: string; parent: string | null; title: string; owns: string[]; done_checks?: string[]; status: string; trust: string; attempts: number }[];
     channels: { from: string; to: string; kind: string }[];
   };
   children: Record<string, {
@@ -319,11 +319,11 @@ export interface Organization {
     version: number;
     interfaces: { name: string; kind: string; signature: string; owner: string; users: string[]; notes: string }[];
     history: { version: number; time: string; reason: string }[];
-    proposals: { unit_id: string; interface: string; proposal: string; accept: boolean | null; reason: string }[];
+    proposals: { unit_id: string; interface: string; proposal: string | { interface: string; change: string; why: string }; accept: boolean | null; reason: string }[];
     notified: { interface: string; version: number; units: string[] }[];
   };
   commitments: Record<string, Commitment[]>;
   renegotiations: { unit_id: string; action: string; usd: number | null; source: string | null; reason: string | null }[];
-  spot_checks: { unit_id: string; passed: boolean; claimed: string; detail: string; tests: string[] }[];
-  integration: { round: number; fix_units: { unit_id: string; problems: string[] }[] }[];
+  spot_checks: { unit_id: string; passed: boolean; claimed: string; detail: string; tests: string[] | null }[];
+  integration: { round: number; fix_units: { unit_id: string; problems: string[]; paths?: string[] }[] }[];
 }

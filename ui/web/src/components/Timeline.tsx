@@ -1,3 +1,4 @@
+import { checkText, decisionText, fixText, overText, triggerText } from "../lib/unfold";
 import { Fragment, useState } from "react";
 import type { VsmEvent } from "../api";
 import { buildRows, elapsed, groupByUnit, isKnown, jsonPreview, type Row } from "../lib/timeline";
@@ -57,24 +58,30 @@ function action(ev: VsmEvent): string {
   return ev.type.replace(/_/g, " ");
 }
 
-function eventSummary({ type, data: d, summary }: VsmEvent) {
+function eventSummary({ unit_id, type, data: d, summary }: VsmEvent) {
   const id = d.unit_id;
   switch (type) {
     case "unit_created": return id + " · " + d.title + " · attempt " + d.attempt;
     case "unit_status": return id + " · " + d.status;
     case "budget_carved": return id + " · $" + d.usd + " · attempt " + d.attempt;
-    case "budget_returned": return id + " · spent $" + d.spent + " · " + (d.returned < 0 ? "overspent" : "returned") + " $" + Math.abs(d.returned);
+    case "budget_returned": return id + " · spent $" + d.spent + " · " + (d.returned < 0 ? "overspent" : "returned") + " $" + Math.abs(d.returned)
+      + (d.over_usd > 0 ? " · overspent $" + d.over_usd : "");
+    case "over_carve": return id + " · " + overText(d);
+    case "child_decision": return [id, decisionText(d), d.reason].join(" · ");
+    case "parent_fix": return fixText(d);
+    case "integration_round": return "Round " + d.round + " · " + d.fix_units.map((f: { unit_id: string; paths?: string[] }) =>
+      f.unit_id === unit_id ? "Parent fix · " + f.paths?.join(", ") : f.unit_id).join(" · ");
     case "orggraph_version": return "v" + d.version + " · " + d.orggraph.units.length + " units";
     case "activities_proposed": return "Round " + d.round + " · " + (d.activities?.length ?? 0) + " activities · " + (d.errors?.length ?? 0) + " errors";
     case "activities_accepted": return d.activities.map((a: {name: string}) => a.name).join(" · ");
     case "drivers_set": return d.drivers.length + " activities · " + d.coupling.total + " coupling links";
     case "unfold_decision": return d.reason;
     case "registry_version": return "v" + d.version + " · " + d.reason;
-    case "interface_notified": return d.interface + " v" + d.version + " · " + d.units.join(", ");
+    case "interface_notified": return d.interface + " v" + d.version + " · " + d.units.join(", ") + (d.pushed?.length ? " · Pushed to " + d.pushed.join(", ") : "");
     case "commitment_sample": return id + " · " + d.done + "/" + d.total + " done · " + Math.round(100 * d.spend) + "% spent";
-    case "renegotiation": return [id, d.action, d.usd == null ? null : "$" + d.usd, d.reason].filter(Boolean).join(" · ");
+    case "renegotiation": return [id, d.action, triggerText(d), d.usd == null ? null : "$" + d.usd, d.reason].filter(Boolean).join(" · ");
     case "child_report": return id + " · " + d.status + " · " + (d.detail || d.report?.summary || "");
-    case "spot_check": return id + (d.passed ? " · Pass · " : " · MISMATCH · ") + d.detail;
+    case "spot_check": return id + (d.passed ? " · Pass · " : " · MISMATCH · ") + [checkText(d), d.detail].filter(Boolean).join(" · ");
     default: return summary;
   }
 }
@@ -84,7 +91,10 @@ function TimelineRow({ row, t0 }: { row: Row; t0?: string }) {
   const { ev, result } = row;
   const known = isKnown(ev);
   const err = ev.type === "permission_denied" || ev.data.is_error || result?.data.is_error ||
-    (ev.type === "spot_check" && !ev.data.passed) || (ev.type === "budget_returned" && ev.data.returned < 0) ||
+    (ev.type === "spot_check" && !ev.data.passed) || ev.type === "over_carve" ||
+    (ev.type === "child_decision" && ev.data.action === "fail") ||
+    (ev.type === "parent_fix" && ev.data.status !== "done") ||
+    (ev.type === "budget_returned" && (ev.data.returned < 0 || ev.data.over_usd > 0)) ||
     ["guard_blocked", "report_mismatch", "infra_error", "auth_error", "usage_limited", "config_file_written"].includes(ev.type);
   const summary = known ? eventSummary(ev) : `${ev.summary ? ev.summary + " · " : ""}${jsonPreview(ev.data)}`;
   return (

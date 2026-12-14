@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Background, Handle, MarkerType, Position, ReactFlow, type BuiltInEdge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Commitment, Organization, OrganizationLoad, Unit, VsmEvent } from "../api";
+import { checkText, decisionText, fixText, overText, triggerText } from "../lib/unfold";
 import { StatusBadge } from "./common";
 
 const money = (n: number) => (n < 0 ? "−" : "") + "$" + Math.abs(n).toFixed(4);
@@ -32,26 +33,33 @@ function Tree({ unit, org, events, inspect }: Props) {
   if (!graph) return <p>Waiting for the organization graph…</p>;
   const kids = graph.units.filter(c => c.parent === unit.unit_id);
   const width = Math.max(1, kids.length) * 370 - 100;
+  const fixes = events.filter(e => e.type === "parent_fix" && e.unit_id === unit.unit_id);
+  const offset = fixes.length ? 100 : 0;
   const nodes: Card[] = [{
     id: unit.unit_id, type: "card", position: { x: (width - 270) / 2, y: 14 },
-    data: { root: true, body: <header><b>Root · {unit.unit_id}</b><StatusBadge status={unit.status} /></header> },
+    data: { root: true, body: <><header><b>Root · {unit.unit_id}</b><StatusBadge status={unit.status} /></header>
+      {!!fixes.length && <div className="org-fixes nowheel nodrag">
+        {fixes.map(e => <div key={e.seq}>{fixText(e.data)}</div>)}
+      </div>}</> },
   }];
   kids.forEach((c, i) => {
     const id = c.unit_id, totals = org.children[id];
     const attempts = totals?.attempts || c.attempts;
     const low = c.trust === "low" || totals?.trust === "low";
     const returns = events.filter(e => e.type === "budget_returned" && e.data.unit_id === id);
-    nodes.push({ id, type: "card", position: { x: i * 370, y: 116 }, data: { body:
+    nodes.push({ id, type: "card", position: { x: i * 370, y: 116 + offset }, data: { body:
       <button className="nodrag" aria-expanded={selected === id} onClick={() => select(id === selected ? undefined : id)}>
-        <header><b>{short(id)} · {c.title}</b><StatusBadge status={totals?.status ?? c.status} /></header>
+        <header><b>{short(id)} · {c.title}</b><StatusBadge status={c.status === "absorbed" ? c.status : totals?.status ?? c.status} /></header>
         <span className={low ? "fail" : "muted"}>{low ? "Low" : "Normal"} trust</span> · {attempts} attempt{attempts === 1 ? "" : "s"}
+        {c.done_checks && <div>Done checks · {c.done_checks.join(", ") || "none"}</div>}
         <code className="nowheel">{c.owns.join("\n")}</code>
         {totals && <div className="org-money">
           <span>Carved<b>{money(totals.carved_usd)}</b></span>
           <span>Spent<b>{money(totals.spent_usd)}</b></span>
           <span className={totals.returned_usd < 0 ? "fail" : ""}>Returned<b>{money(totals.returned_usd)}</b></span>
         </div>}
-        {returns.map(({ data }, j) => data.returned < 0 &&
+        {returns.map(({ data }, j) => data.over_usd > 0 ?
+          <strong key={j} className="fail">Attempt {j + 1} overspent · {money(data.over_usd)}</strong> : data.returned < 0 &&
           <strong key={j} className="fail">Attempt {j + 1} overspent · returned {money(data.returned)}</strong>)}
         <small>{selected === id ? "Close inspector" : "Inspect unit"}</small>
       </button> } });
@@ -65,7 +73,7 @@ function Tree({ unit, org, events, inspect }: Props) {
       style: { stroke: "var(--accent)" }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--accent)" } });
   });
   return <>
-    <div className="org-scroll"><div style={{ width: width + 24, height: 440 + channels.length * 26, margin: "auto" }}>
+    <div className="org-scroll"><div style={{ width: width + 24, height: 440 + offset + channels.length * 26, margin: "auto" }}>
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} defaultViewport={{ x: 12, y: 0, zoom: 1 }}
         nodesConnectable={false} nodesDraggable={false} elementsSelectable={false} panOnDrag={false}
         zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} preventScrolling={false}>
@@ -74,6 +82,8 @@ function Tree({ unit, org, events, inspect }: Props) {
     </div></div>
     {selected && <section className="org-inspector" key={selected}>
       <header><b>{short(selected)} · {org.children[selected]?.title}</b><button onClick={() => select(undefined)}>Close</button></header>
+      {events.filter(e => e.type === "child_decision" && e.data.unit_id === selected).map(e =>
+        <p key={e.seq}><b>{decisionText(e.data)}</b><br/>{e.data.reason}</p>)}
       {child ? inspect(child) : "Waiting for child charter…"}
     </section>}
   </>;
@@ -123,17 +133,19 @@ function Activities({ org }: { org: Organization }) {
   </article>;
 }
 
-function Registry({ registry: r }: { registry: Organization["registry"] }) {
+function Registry({ registry: r, events }: { events: VsmEvent[]; registry: Organization["registry"] }) {
   return <article className="unit-card">
     <h2><small>S2</small> Interface registry · v{r.version}</h2>
     {r.interfaces.map(x => <p key={x.name}><b>{x.name}</b> · {x.kind} · {x.owner} → {x.users.join(", ")}
       <br/><code>{x.signature}</code> · {x.notes}</p>)}
     {!r.interfaces.length && <p>No interfaces registered.</p>}
+    {events.filter(e => e.type === "interface_notified" && e.data.pushed?.length).map(({seq, data}) =>
+      <p key={seq}>{data.interface} v{data.version} · Pushed to running {data.pushed.map(short).join(", ")}</p>)}
     <details><summary>Version history · {r.history.length}</summary>
       {r.history.map(h => <p key={h.version}>v{h.version} · {h.reason} · <time>{h.time}</time></p>)}
     </details>
     <details><summary>Proposals · {r.proposals.length} · Notifications · {r.notified.length}</summary>
-      {r.proposals.map((p, i) => <p key={i}>{p.unit_id} · {p.interface} · {p.proposal} ·
+      {r.proposals.map((p, i) => <p key={i}>{p.unit_id} · {p.interface} · {typeof p.proposal === "string" ? p.proposal : [p.proposal.change, p.proposal.why].join(" · ")} ·
         <b> {p.accept == null ? "Pending" : p.accept ? "Accepted" : "Rejected"}</b> {p.reason}</p>)}
       {r.notified.map((n, i) => <p key={i}>{n.interface} v{n.version} · Notified {n.units.join(", ") || "nobody"}</p>)}
     </details>
@@ -168,7 +180,12 @@ function Chart({ samples }: { samples: Commitment[] }) {
   </>;
 }
 
-function Oversight({ org, load, events }: { org: Organization; load?: OrganizationLoad; events: VsmEvent[] }) {
+function Oversight({ org, load, events, root }: { org: Organization; load?: OrganizationLoad; events: VsmEvent[]; root: string }) {
+  // The organization snapshot omits audit fields. Match repeated events in run order.
+  const audit = (type: string, id?: string) => events.filter(e => e.type === type &&
+    e.unit_id === root && (!id || e.data.unit_id === id)).map(e => e.data);
+  const spots = audit("spot_check");
+  const rounds = audit("integration_round");
   return <>
     <article className="unit-card">
       <h2><small>S3</small> Commitments</h2>
@@ -177,20 +194,35 @@ function Oversight({ org, load, events }: { org: Organization; load?: Organizati
           <b>{short(c.unit_id)} · {c.title}</b>
           <Chart samples={org.commitments[c.unit_id] ?? []} />
           {org.renegotiations.filter(r => r.unit_id === c.unit_id).map((r, i) =>
-            <p key={i}><b>Renegotiation · {r.action}</b> {[r.usd == null ? null : money(r.usd), r.source, r.reason].filter(Boolean).join(" · ")}</p>)}
+            <p key={i}><b>Renegotiation · {r.action}</b> {[r.usd == null ? null : money(r.usd), r.source, r.reason,
+              triggerText(audit("renegotiation", c.unit_id)[i] ?? r)].filter(Boolean).join(" · ")}</p>)}
+          {audit("over_carve", c.unit_id).map((d, i) => <p className="fail" key={i}>{overText(d)}</p>)}
         </section>)}
       </div>
     </article>
     <article className="unit-card">
       <h2><small>S3*</small> Spot checks and integration</h2>
-      {org.spot_checks.map((s, i) => <p key={i}>Spot check · {short(s.unit_id)} · <b className={s.passed ? "pass" : "fail"}>{s.passed ? "Pass" : "MISMATCH"}</b>
-        {" · "}{s.detail} · {s.tests?.join(", ")}</p>)}
+      {org.spot_checks.map((s, i) => {
+        const spot = spots[i]?.unit_id === s.unit_id ? spots[i] : s;
+        return <p key={i}>Spot check · {short(s.unit_id)} · <b className={s.passed ? "pass" : "fail"}>{s.passed ? "Pass" : "MISMATCH"}</b>
+        {" · "}<span className={"hollow" in spot && spot.hollow?.length ? "fail" : ""}>{checkText(spot)}</span>
+        {" "}{s.detail} {s.tests?.join(", ")}</p>;
+      })}
+      {audit("parent_fix").map((d, i) => <section key={i}>
+        <b>Root · {root}</b>
+        <p>{fixText(d)}</p>
+        <p className="muted">{d.problems.join(" · ")}</p>
+      </section>)}
       {org.integration.map(r => <section key={r.round}>
         <b>Integration round {r.round}</b>
-        {r.fix_units.map(f => <div key={f.unit_id}>Fix requested · {short(f.unit_id)} · {f.problems.join(" · ")}</div>)}
+        {r.fix_units.map(f => {
+          const paths = f.paths ?? rounds.find(d => d.round === r.round)?.fix_units.find((u: {unit_id: string}) => u.unit_id === f.unit_id)?.paths;
+          return <div key={f.unit_id}>Fix requested · {f.unit_id === root ? "Parent fix" : short(f.unit_id)}
+            {paths && " · Allowed paths · " + paths.join(", ")} · {f.problems.join(" · ")}</div>;
+        })}
       </section>)}
       {Object.keys(org.children).map(id => events.filter(e => e.type === "child_report" && e.data.unit_id === id)
-        .slice(1).map(({data}, i) => <p key={id + i}>Fix attempt {i + 2} · {short(id)} · <b className={data.status === "over_budget" ? "fail" : ""}>{data.status}</b> {data.detail}</p>))}
+        .slice(1).map(({data}, i) => <p key={id + i}>{audit("child_decision", id).some(d => d.attempt === i + 1 && d.action === "retry") ? "Retry" : "Fix"} attempt {i + 2} · {short(id)} · <b className={data.status === "over_budget" ? "fail" : ""}>{data.status}</b> {data.detail}</p>))}
     </article>
     {load && <article className="unit-card">
       <h2>Management load</h2>
@@ -206,14 +238,18 @@ function Oversight({ org, load, events }: { org: Organization; load?: Organizati
 
 export function Unfold(props: Props) {
   const { org, unit, events } = props;
+  const structure = unit.report?.structure;
+  const trimmed = Object.entries(structure?.trimmed ?? {});
   return <div className="org-view">
     <article className="unit-card">
       <h2>Organization {org.orggraph && <small>v{org.orggraph.version}</small>}</h2>
+      {!!structure?.absorbed?.length && <p>Absorbed by parent · {structure.absorbed.join(", ")}</p>}
+      {trimmed.map(([id, checks]) => <p key={id}>Trimmed · {id} · Parent took over {checks.join(", ")}</p>)}
       <Tree {...props} />
     </article>
     {org.decision && <Decision decision={org.decision} />}
     <Activities org={org} />
-    <Registry registry={org.registry} />
-    <Oversight org={org} load={unit.report?.structure?.load} events={events} />
+    <Registry events={events} registry={org.registry} />
+    <Oversight root={unit.unit_id} org={org} load={unit.report?.structure?.load} events={events} />
   </div>;
 }

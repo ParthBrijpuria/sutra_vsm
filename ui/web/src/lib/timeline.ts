@@ -6,6 +6,7 @@ import type { VsmEvent } from "../api";
 export const KNOWN_TYPES = new Set([
   "unit_created", "unit_status", "budget_carved", "budget_returned", "orggraph_version",
   "activities_proposed", "activities_accepted", "drivers_set", "unfold_decision", "registry_version",
+  "child_decision", "parent_fix", "over_carve", "integration_round",
   "interface_notified", "commitment_sample", "renegotiation", "child_report", "spot_check",
   "session_started", "message", "thinking", "tool_call", "tool_result", "permission_denied",
   "limit_info", "final", "notice", "other",

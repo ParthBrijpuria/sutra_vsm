@@ -65,6 +65,16 @@
 .org-scroll th { font-weight: 500; color: var(--muted); }
 .org-scroll td:first-child { max-width: 220px; }
 .org-scroll td:last-child { min-width: 175px; }
+.st-absorbed { color: var(--accent); }
+.org-fixes {
+  max-height: 94px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  background: var(--panel);
+  border-left: 2px solid var(--accent);
+}
 .org-node {
   width: 270px;
   pointer-events: auto;
