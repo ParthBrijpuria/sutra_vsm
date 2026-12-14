@@ -158,8 +158,16 @@ def org_load(events, root_id: str, inputs: dict | None = None) -> dict:
     wt = sum(u["work_tokens"] for u in units.values())
     for u in units.values():
         u["ratio"] = round(u["management_tokens"] / u["work_tokens"], 3) if u["work_tokens"] else None
+    parents: dict[str, dict] = {}  # Stage 4: what each parent's own calls read (should stay flat)
+    for e in events:
+        if e.type == "parent_context":
+            p = parents.setdefault(e.data.get("unit_id") or root_id, {"depth": e.data.get("depth"), "calls": 0,
+                                                                      "max_prompt_tokens": 0, "children": 0})
+            p["calls"] += 1
+            p["max_prompt_tokens"] = max(p["max_prompt_tokens"], e.data.get("prompt_tokens") or 0)
+            p["children"] = max(p["children"], e.data.get("children") or 0)
     root = units.get(root_id) or {}
-    return {"units": units, "management_tokens": mt, "work_tokens": wt,
+    return {"units": units, "parents": parents, "management_tokens": mt, "work_tokens": wt,
             "management_to_work": round(mt / wt, 3) if wt else None,
             "root_max_context_tokens": root.get("max_context_tokens", 0),
             "projected_delegate_context": (inputs or {}).get("projected_delegate_context"),

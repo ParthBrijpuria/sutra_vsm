@@ -35,3 +35,11 @@ Rules (same as Stage 3):
   - The kernel's unfold limits also refuse a nested child whose paths leave its parent's slice.
   - Fake fixture `tests/stage4_fakes.py` `trio`: the root splits `calc/` | `words/`, and the calc child, from its own model, splits `calc/add/` | `calc/mul/`. The load threshold is lowered for the fake (test calibration; the rules are the real ones).
   - Tests: a child with a decoupled slice unfolds a second level, integrates, and the root's ledger books every call exactly once (conservation over 3 levels); a small slice executes without modelling; at max depth no unfold candidate passes ("depth left" is a hard rule).
+
+- **Step 3:** variety control.
+  - A parent's own LLM calls (registry, contract wording, interface decisions, renegotiation) read charters, contracts and numbers, never transcripts. Each logs `parent_context` (unit, depth, children, purpose, prompt tokens, engine tokens in).
+  - What a parent keeps of a child's report is `report.compact`: capped fields, counts, a pointer, and only `subtree` counts from the child's `structure`, never grandchild reports.
+  - The load meter has a per-parent view (`org_load.parents`).
+  - Test, in the 3-level fake run: the root's prompts stay under a fixed bound (1500 tokens); the c1 report it keeps is under 3 KB with no grandchild ids; only the root and c1 (the two parents) log parent context.
+  - The integration reviewer still reads the merged diff, which grows with the subtree. It is a fresh S3* agent, not the parent's context, but it is noted for step 10's numbers.
+- **Fan-out (as asked):** steps 4–6 (subagent A, branch `s4-regulation`), step 7 (subagent B, `s4-functions`) and step 9 (design subagent, `s4-ui`) run in parallel worktrees off stage4. The functions-table read API (`kernel/functions.py`: `table_of`, `right`, `owner_for`, `add_unit`) was fixed first (1488dde), so A and B build against the same interface.

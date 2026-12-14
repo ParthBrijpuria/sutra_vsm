@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kernel import activities as act_mod, drivers as drv_mod, mode as mode_mod
+from kernel import activities as act_mod, drivers as drv_mod, mode as mode_mod, report as report_mod
 
 if TYPE_CHECKING:
     from kernel.charter import Charter
@@ -251,8 +251,7 @@ class Unfolding:
         ctx.log.ours("child_report", f"{uid}: {r.status.value} · ${r.spent_usd:.4f}" +
                      (f" · {r.detail}" if r.detail else "")[:100], unit_id=uid, status=r.status.value,
                      detail=r.detail, over_usd=r.over_usd,
-                     report={k: r.report.get(k) for k in ("status", "summary", "checks", "open_issues",
-                                                           "changed_files", "spend", "work_mode")})
+                     report=report_mod.compact(r.report))
         self.og.update(uid, status=r.status.value, budget={"spent_usd": round(
             self.og.units[uid]["budget"]["spent_usd"] + r.spent_usd, 6)})
         if r.status == UnitStatus.done:

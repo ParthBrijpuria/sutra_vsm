@@ -155,7 +155,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
     from kernel.guard import EscapeWatch
     from kernel.tree import tree_of
-    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, after_charter
+    from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
     uid = unit_id_of(parent, spec.cid)
     tree = tree_of(parent)
     if parent.depth + 1 > tree.max_depth:  # the kernel's depth limit, whatever the caller asks
@@ -263,7 +263,8 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
                                verdict_passed=passed, rounds=rounds, ledger=ledger.summary(), worker=worker,
                                questions=[], evidence={"events_log": str(parent.log.path)},
                                notes=[detail] if detail and status != UnitStatus.done else [],
-                               delegation=ctx.delegation.summary() if ctx.delegation else None)
+                               delegation=ctx.delegation.summary() if ctx.delegation else None,
+                               structure=_structure(ctx) if ctx.org is not None else None)
         rep["changed_files"] = sorted(changes)
         (run_dir / "report.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
         log.ours("unit_report", f"{status.value} · ${ledger.spent_usd:.4f} of ${ledger.budget_usd}", report=rep)

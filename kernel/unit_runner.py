@@ -149,6 +149,18 @@ class Ctx:
             apply(self.sandbox.work, changes)
             self.box_watch.merged(changes)
 
+    def _parent_context(self, purpose: str, prompt: str, tokens: dict | None) -> None:
+        """Stage 4 variety control: what a parent's own calls read, per call. It must stay flat as
+        the subtree grows (a parent reads its children's reports and spot checks, never more)."""
+        tk = tokens or {}
+        tin = int(sum(tk.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                               "cache_creation_input_tokens")))
+        kids = len(getattr(self.org, "specs", None) or (getattr(self.org.decision, "best", None) or {}).get(
+            "children") or [])
+        self.log.ours("parent_context", f"{self.unit_id} · {purpose} · ~{len(prompt) // 4} prompt tokens · "
+                                        f"{kids} children", unit_id=self.unit_id, depth=self.depth, children=kids,
+                      purpose=purpose, prompt_tokens=len(prompt) // 4, tokens_in=tin)
+
     def _engine(self, name: str):
         with self._lock:
             if name not in self.engines:
@@ -249,6 +261,8 @@ class Ctx:
             self.calls.append(call)
         if capture is not None:
             capture.extend(clog.events)
+        if self.org is not None and (role == "parent" or purpose == "contract"):
+            self._parent_context(purpose, prompt, result.tokens)
 
         if self.cancel.is_set():  # the parent stopped while this call ran (its processes were killed)
             raise UnitStop(UnitStatus.cancelled, "cancelled: the parent unit stopped")

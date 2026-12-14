@@ -10,6 +10,22 @@ from __future__ import annotations
 from kernel.unit import UnitStatus
 
 
+def compact(rep: dict, path: str | None = None) -> dict:
+    """Stage 4 variety control: what a parent keeps of a child's report. Capped fields, counts and
+    a pointer; never evidence bodies, transcripts or the child's own children's reports (the child
+    summarises its subtree in `structure`, of which only counts come up)."""
+    checks = [{"name": c.get("name"), "passed": c.get("passed"), "detail": str(c.get("detail") or "")[:160]}
+              for c in (rep.get("checks") or [])[:8]]
+    files = rep.get("changed_files") or []
+    st = rep.get("structure") or {}
+    return {"status": rep.get("status"), "summary": str(rep.get("summary") or "")[:300], "checks": checks,
+            "open_issues": [str(x)[:200] for x in (rep.get("open_issues") or [])[:5]],
+            "changed_files": files[:20], "changed_count": len(files), "spend": rep.get("spend"),
+            "work_mode": rep.get("work_mode"),
+            "subtree": {"children": len(st.get("children") or []), "chosen": st.get("chosen")} if st else None,
+            "report": path}
+
+
 def summary_mismatch(claimed: str | None, status: UnitStatus) -> str | None:
     """The worker's claim vs. what the checks found. None when they agree (or nothing was claimed)."""
     if claimed is None:

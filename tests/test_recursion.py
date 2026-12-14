@@ -141,6 +141,16 @@ def test_a_child_that_finds_a_decoupled_slice_unfolds_a_second_level(root, monke
     assert all(abs(r["carved"] - r["spent"] - r["returned"]) < 1e-6 or r["over_usd"] for r in ret)
     total_calls = sum(e.data.get("cost_usd") or 0 for e in ev if e.type == "call_finished")
     assert abs(ctx.ledger.spent_usd - total_calls) < 1e-6  # every call's cost lands once in the root's ledger
+    # step 3, variety: the root reads only its children's compact reports, never the grandchildren's
+    import json
+    rep = next(e.data["report"] for e in ev if e.type == "child_report" and e.data["unit_id"] == f"{u}.c1")
+    assert rep["subtree"]["children"] == 2 and len(json.dumps(rep)) < 3000
+    assert ".c1.c" not in json.dumps(rep)  # no grandchild ids reach the root
+    pc = [e.data for e in ev if e.type == "parent_context"]
+    root_pc = [p for p in pc if p["unit_id"] == u]
+    assert root_pc and {p["unit_id"] for p in pc} == {u, f"{u}.c1"}
+    assert max(p["prompt_tokens"] for p in root_pc) < 1500  # a fixed bound, whatever the tree below does
+    assert ctx.org.summary()["load"]["parents"][f"{u}.c1"]["depth"] == 1
     # the same run: the words child has a small slice, so it executes without modelling
     words = f"{ctx.unit_id}.c2"
     assert all(not e.data["inputs"]["activity_model"] for e in ev if e.type == "unfold_decision" and e.unit_id == words)
