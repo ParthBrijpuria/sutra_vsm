@@ -187,6 +187,9 @@ def default_handlers(**over) -> dict:
         "interface_decision": lambda spec, n, emit: {"accept": True, "reason": "needed"},
         "s4_proposal": lambda spec, n, emit: {
             "action": "change_approach", "why": "Continue the current bounded recovery.", "details": {}},
+        "health_diagnosis": lambda spec, n, emit: {
+            "kind": "non_structural", "reason": "Check for a local cause.",
+            "fix": {"kind": "re_prompt", "note": "Review the observed failures before the next attempt."}},
         "worker_result": lambda spec, n, emit: (
             [write_files(Path(spec.workdir), f) for f in FILES.values()],
             {"status": "done", "summary": "all of it", "claims": ["did it"]})[1],

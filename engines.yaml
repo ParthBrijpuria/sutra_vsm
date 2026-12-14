@@ -126,8 +126,26 @@ roles:
     max_turns: 4   # structured output needs at least 2 turns (found live: 830da318 ended error_max_turns at 1)
     tools: [Read]
 
+  diagnosis:
+    engine: claude
+    model: sonnet
+    max_turns: 4   # Leave room for structured output.
+    tools: [Read]
+
 s4:
   max_proposals_per_unit: 2
+
+health:
+  cadence_s: 5                       # Sample across polls without scanning on each task transition.
+  window_s: 120                      # Observe sustained behavior across multiple calls.
+  escalation_increase: 2             # One extra request can be a routine clarification.
+  min_spend_share: 0.65              # Give planning and early work time to finish.
+  budget_progress_gap: 0.45          # Diagnose drift beyond the Stage 3 renegotiation threshold.
+  audit_failures: 2                   # One failed audit is part of ordinary rework.
+  pair_messages: 6                    # A normal interface change and notification are insufficient.
+  max_quiet_decisions: 0              # Flag a full window of work with no observed decisions.
+  report_mismatches: 2               # One reporting error may be accidental.
+  max_diagnoses_per_unit: 2           # Allow a local fix and one follow-up without repeated S4 calls.
 
 # Stage 2 scheduler: how many task workers may run at once (a task's max_parallel may lower it).
 scheduler:

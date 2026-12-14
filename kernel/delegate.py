@@ -13,7 +13,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from kernel import alarms, charter as charter_mod, config, loadmeter, mode as mode_mod, plan as plan_mod, s2, s4
+from kernel import alarms, charter as charter_mod, config, diagnosis, loadmeter, mode as mode_mod, plan as plan_mod, s2, s4
 from kernel.guard import EscapeWatch, ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
@@ -504,6 +504,7 @@ class Delegation:
             alarms.poll(self.ctx, self._handle_alarm)
             alarms.check_pause(self.ctx)
             s4.requirements(self.ctx, self.charter)
+            diagnosis.poll(self.ctx)
             tg = self.tg
             if self.stop is None:
                 for tid in self.sched.ready():
@@ -756,6 +757,7 @@ class Delegation:
                 self.watch.leave(token)
             self._verify(f"after audit {round_}")
             advice = s4.audit_feedback(self.ctx, self.charter, passed, checks, findings)
+            diagnosis.poll(self.ctx)
             if passed or round_ == lim.integration_rounds:
                 if advice and self.ctx.parent_unit_id:
                     s4.retry_note(self.ctx, self.ctx.unit_id, advice)

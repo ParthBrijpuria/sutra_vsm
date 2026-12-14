@@ -11,3 +11,7 @@
   The load meter includes diagnosis and restructuring in management spend and reports them in a separate bucket.
 - **Step 7:** Register `decide.check` to validate affordability, checkpoint readiness, functions-table authority, and charter changes. Use the `by` field from `decide.decide` for protocol submission.
   Decisions log their deciding rule. Goal changes and loosened constraints queue a question for the human.
+- **Step 2:** Unfold and delegate polls read six health signals from unit events. Configured windows and cadence limit duplicate signals.
+  Signal events carry their thresholds and evidence sequence numbers.
+- **Step 3:** Sonnet diagnoses each unit's signal batch, with a per-unit call limit and local fixes within its rights.
+  A recurring signal after local recovery can produce a pure restructure plan for the protocol.
