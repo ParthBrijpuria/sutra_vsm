@@ -463,7 +463,7 @@ def _audit_at_checkpoint(ctx: Ctx, charter: charter_mod.Charter, round_: int) ->
     """S3*: code checks on a clean copy, then a fresh reviewer that never sees the transcript."""
     copy = ctx.sandbox.copy_work(f"audit-{round_}")
     _patch, _stats, changed = ctx.sandbox.diff()
-    checks = audit.code_checks(copy, ctx.sandbox.base / f"audit-{round_}-scratch", charter, changed)
+    checks = audit.code_checks(copy, ctx.sandbox.base / f"audit-{round_}-scratch", charter, changed, ctx.owns)
     for c in checks:
         ctx.log.ours("check_result", f"{c['name']}: {'pass' if c['passed'] else 'FAIL'} · {c['detail']}"[:120],
                      round=round_, **c)

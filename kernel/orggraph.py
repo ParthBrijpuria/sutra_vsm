@@ -102,8 +102,9 @@ class OrgGraph:
             ) -> None:
         with self._lock:
             self.units[unit_id] = {"unit_id": unit_id, "parent": parent, "depth": depth, "title": title,
-                                   "owns": owns or [], "done_checks": done_checks or [],
-                                   "activities": activities or [], "status": "running", "mode": None,
+                                   # copies: a structural move edits these lists, never a caller's
+                                   "owns": list(owns or []), "done_checks": list(done_checks or []),
+                                   "activities": list(activities or []), "status": "running", "mode": None,
                                    "trust": "normal", "attempts": 0,
                                    "budget": {"carved_usd": None, "spent_usd": 0.0, "returned_usd": None,
                                               **(budget or {})}}
@@ -119,7 +120,7 @@ class OrgGraph:
                 if k == "budget":
                     u["budget"].update(v)
                 else:
-                    u[k] = v
+                    u[k] = list(v) if isinstance(v, list) else v
             self._changed()
 
     def link(self, a: str, b: str, kind: str) -> None:

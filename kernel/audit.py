@@ -113,8 +113,22 @@ def done_check_status(tests: dict, copy_dir, scratch, charter: Charter, changed:
             "missing": missing, "failing": failing, "skipped": skipped, "hollow": hollow}
 
 
-def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list[dict]:
-    """Return [{name, passed, detail, ...}] for the four code checks."""
+def owned_files(copy_dir, owns) -> list[str]:
+    """Files in the copy that a unit owns (a path, or a folder ending in /)."""
+    root = Path(copy_dir)
+    out = set()
+    for o in owns or []:
+        if o.endswith("/"):
+            if (root / o).is_dir():
+                out.update(p.relative_to(root).as_posix() for p in (root / o).rglob("*") if p.is_file())
+        elif (root / o).is_file():
+            out.add(o)
+    return sorted(out)
+
+
+def code_checks(copy_dir, scratch, charter: Charter, changed: list[str], owns=()) -> list[dict]:
+    """Return [{name, passed, detail, ...}] for the four code checks. `owns`: the unit's slice; files of it
+    that it inherited unchanged (a split child starts from its parent's work) count as its deliverable too."""
     out: list[dict] = []
     tests = safe_pytest(copy_dir, ["."], scratch, name="audit")
     ran = tests["total"] > 0 and tests["exit_code"] is not None
@@ -129,7 +143,8 @@ def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list
                 "counts": {k: tests[k] for k in ("total", "passed", "failed", "errors", "skipped")},
                 "output_tail": tests["output_tail"][-1500:] if not ok else ""})
 
-    out.append(done_check_status(tests, copy_dir, scratch, charter, changed))
+    deliverable = sorted({*changed, *owned_files(copy_dir, owns)})
+    out.append(done_check_status(tests, copy_dir, scratch, charter, deliverable))
 
     mods = sorted({m for p in changed if (m := _module_name(p))})
     errors = {m: e for m, e in import_check(copy_dir, mods).items() if e}
