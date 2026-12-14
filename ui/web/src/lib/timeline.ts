@@ -4,6 +4,9 @@ import type { VsmEvent } from "../api";
 // Event types with a custom row design. Anything else renders as a generic row,
 // so new event kinds from later stages appear immediately.
 export const KNOWN_TYPES = new Set([
+  "unit_created", "unit_status", "budget_carved", "budget_returned", "orggraph_version",
+  "activities_proposed", "activities_accepted", "drivers_set", "unfold_decision", "registry_version",
+  "interface_notified", "commitment_sample", "renegotiation", "child_report", "spot_check",
   "session_started", "message", "thinking", "tool_call", "tool_result", "permission_denied",
   "limit_info", "final", "notice", "other",
   "run_started", "sandbox_created", "limits_set", "followup_sent", "config_file_written",

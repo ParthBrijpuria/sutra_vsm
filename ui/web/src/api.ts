@@ -229,6 +229,8 @@ export interface Load {
   series: { t_s: number; decisions: number; manager_tokens: number; trigger: string }[];
 }
 export interface Unit {
+  org?: Organization | null;
+  children?: Unit[];
   taskgraph?: { graph: {
     nodes: { id: string; title: string; status: string; worker?: string }[];
     edges: { source: string; target: string }[];
@@ -257,6 +259,7 @@ export interface Unit {
   guard_blocks: { seq: number; kind: string; reason: string }[];
   mismatches: { kind: string; claimed: string; actual: string }[];
   report: null | {
+    structure?: { load?: OrganizationLoad };
     status: string;
     summary: string;
     checks: Check[];
@@ -266,4 +269,61 @@ export interface Unit {
     open_questions: unknown[];
     evidence: Record<string, string | string[]>;
   };
+}
+
+export interface OrganizationLoad {
+  management_to_work: number | null;
+  root_max_context_tokens: number;
+  projected_delegate_context: number;
+  units: Record<string, { management_tokens: number; work_tokens: number; ratio: number | null; max_context_tokens: number }>;
+}
+
+export interface Commitment {
+  t_s: number;
+  progress: number;
+  spend: number;
+  drift: number;
+  done: number;
+  total: number;
+}
+
+export interface Organization {
+  orggraph: null | {
+    version: number;
+    units: { unit_id: string; parent: string | null; title: string; owns: string[]; status: string; trust: string; attempts: number }[];
+    channels: { from: string; to: string; kind: string }[];
+  };
+  children: Record<string, {
+    unit_id: string; title: string | null; owns: string[]; attempts: number; status: string; trust: string;
+    carved_usd: number; spent_usd: number; returned_usd: number;
+  }>;
+  decision: null | {
+    requested: string; reason: string;
+    inputs: { projected_delegate_context: number; breaking_context: number; est_tasks: number; calibration_runs: string[] };
+    candidates: {
+      name: string; passed: boolean; chosen: boolean; terms: Record<string, number>; net: number;
+      children: { cid: string; title: string; activities: string[] }[];
+      rules: { rule: string; passed: boolean; hard?: boolean; detail: string }[];
+    }[];
+  };
+  activities: null | {
+    id: string; name: string; outputs: string[]; done_checks: string[]; depends_on: string[];
+    uncertainty: string; source_trace: string;
+  }[];
+  drivers: null | {
+    drivers: { id: string; labels: Record<string, string>; label_source: Record<string, string>;
+      coupling: { links: number; linked_to: string[] } }[];
+    coupling: { total: number; links: { a: string; b: string; kind: string; paths?: string[]; services?: string[] }[] };
+  };
+  registry: {
+    version: number;
+    interfaces: { name: string; kind: string; signature: string; owner: string; users: string[]; notes: string }[];
+    history: { version: number; time: string; reason: string }[];
+    proposals: { unit_id: string; interface: string; proposal: string; accept: boolean | null; reason: string }[];
+    notified: { interface: string; version: number; units: string[] }[];
+  };
+  commitments: Record<string, Commitment[]>;
+  renegotiations: { unit_id: string; action: string; usd: number | null; source: string | null; reason: string | null }[];
+  spot_checks: { unit_id: string; passed: boolean; claimed: string; detail: string; tests: string[] }[];
+  integration: { round: number; fix_units: { unit_id: string; problems: string[] }[] }[];
 }

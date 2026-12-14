@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Delegation } from "./Delegation";
+import { Unfold } from "./Unfold";
 import { api, type Charter, type Check, type Finding, type SourceItem, type Unit, type VsmEvent } from "../api";
 import { fmtCost, fmtDur, StatusBadge } from "./common";
 import { Timeline } from "./Timeline";
@@ -214,8 +215,8 @@ function Verdict({ passed }: { passed?: boolean | null }) {
 export function Checks({ checks }: { checks: Check[] }) {
   return (
     <div>
-      {checks.map((c) => (
-        <div className="check" key={c.name}>
+      {checks.map((c, i) => (
+        <div className="check" key={c.name + i}>
           <Verdict passed={c.passed} />
           <code>{c.name}</code>
           <span>{c.detail}</span>
@@ -333,6 +334,24 @@ export function UnitView({
         </div>
       )}
       {u.work_mode?.mode === "delegate" && <Delegation unit={u} time={events.at(-1)?.time} />}
+      {u.work_mode?.mode === "unfold" && u.org && (
+        <Unfold unit={u} org={u.org} events={events} inspect={(child) => (
+          <>
+            {child.charter && <CharterCard charter={child.charter} removed={child.invented_scope} />}
+            <article className="unit-card">
+              <h2>Child audit</h2>
+              <Checks checks={child.checks} />
+              {child.verdicts.map((v, i) => <p key={i}>
+                Round {v.round} · <Verdict passed={v.passed} /> {v.reasons.join(" · ")} {v.review_skipped}
+              </p>)}
+            </article>
+            <article className="unit-card">
+              <h2>Child report · {child.status}</h2>
+              {child.report ? <>{child.report.summary}{!!child.report.open_issues?.length && <Items items={child.report.open_issues} />}</> : "Report pending"}
+            </article>
+          </>
+        )} />
+      )}
       {u.charter ? (
         <CharterCard charter={u.charter} removed={u.invented_scope} />
       ) : (

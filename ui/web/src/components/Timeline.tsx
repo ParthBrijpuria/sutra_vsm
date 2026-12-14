@@ -57,13 +57,36 @@ function action(ev: VsmEvent): string {
   return ev.type.replace(/_/g, " ");
 }
 
+function eventSummary({ type, data: d, summary }: VsmEvent) {
+  const id = d.unit_id;
+  switch (type) {
+    case "unit_created": return id + " · " + d.title + " · attempt " + d.attempt;
+    case "unit_status": return id + " · " + d.status;
+    case "budget_carved": return id + " · $" + d.usd + " · attempt " + d.attempt;
+    case "budget_returned": return id + " · spent $" + d.spent + " · " + (d.returned < 0 ? "overspent" : "returned") + " $" + Math.abs(d.returned);
+    case "orggraph_version": return "v" + d.version + " · " + d.orggraph.units.length + " units";
+    case "activities_proposed": return "Round " + d.round + " · " + (d.activities?.length ?? 0) + " activities · " + (d.errors?.length ?? 0) + " errors";
+    case "activities_accepted": return d.activities.map((a: {name: string}) => a.name).join(" · ");
+    case "drivers_set": return d.drivers.length + " activities · " + d.coupling.total + " coupling links";
+    case "unfold_decision": return d.reason;
+    case "registry_version": return "v" + d.version + " · " + d.reason;
+    case "interface_notified": return d.interface + " v" + d.version + " · " + d.units.join(", ");
+    case "commitment_sample": return id + " · " + d.done + "/" + d.total + " done · " + Math.round(100 * d.spend) + "% spent";
+    case "renegotiation": return [id, d.action, d.usd == null ? null : "$" + d.usd, d.reason].filter(Boolean).join(" · ");
+    case "child_report": return id + " · " + d.status + " · " + (d.detail || d.report?.summary || "");
+    case "spot_check": return id + (d.passed ? " · Pass · " : " · MISMATCH · ") + d.detail;
+    default: return summary;
+  }
+}
+
 function TimelineRow({ row, t0 }: { row: Row; t0?: string }) {
   const [open, setOpen] = useState(false);
   const { ev, result } = row;
   const known = isKnown(ev);
   const err = ev.type === "permission_denied" || ev.data.is_error || result?.data.is_error ||
+    (ev.type === "spot_check" && !ev.data.passed) || (ev.type === "budget_returned" && ev.data.returned < 0) ||
     ["guard_blocked", "report_mismatch", "infra_error", "auth_error", "usage_limited", "config_file_written"].includes(ev.type);
-  const summary = known ? ev.summary : `${ev.summary ? ev.summary + " · " : ""}${jsonPreview(ev.data)}`;
+  const summary = known ? eventSummary(ev) : `${ev.summary ? ev.summary + " · " : ""}${jsonPreview(ev.data)}`;
   return (
     <div className={`trow ${open ? "open" : ""} ${err ? "is-err" : ""}`}>
       <button className="trow-head" onClick={() => setOpen(!open)} aria-expanded={open}>

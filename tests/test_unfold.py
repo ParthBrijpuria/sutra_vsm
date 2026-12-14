@@ -44,6 +44,7 @@ def test_an_unfolded_run_builds_both_parts_in_children_and_integrates(root):
     u = fold_unit(ev, ctx.unit_id)
     assert set(u["org"]["children"]) == kids and all(c["status"] == "done" for c in u["org"]["children"].values())
     assert all(s["passed"] for s in u["org"]["spot_checks"])
+    assert ctx.org.og.units[ctx.unit_id]["status"] == "done"
     s = ctx.org.summary()
     assert s["chosen"].startswith("unfold 2") and len(s["children"]) == 2
     assert s["load"]["work_tokens"] > 0 and s["load"]["management_to_work"] is not None

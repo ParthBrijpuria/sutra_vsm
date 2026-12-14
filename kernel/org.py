@@ -455,9 +455,12 @@ class Unfolding:
                         sp.charter.budget.usd = sp.usd
                     self.cfg["child_retries"] = 0  # a fix run that fails isn't retried: the next audit decides
                     self._run_children(fixes, pool)
-            except BaseException:
+            except BaseException as e:
                 ctx.cancel.set()  # stopping the parent stops its children
+                st = getattr(e, "status", None)
+                self.og.update(ctx.unit_id, status=st.value if st is not None else "failed")
                 raise
+        self.og.update(ctx.unit_id, status="done" if passed else "failed", mode="unfold")
         return passed, checks, findings, rounds
 
     def summary(self) -> dict:

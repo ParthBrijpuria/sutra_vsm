@@ -85,8 +85,17 @@ Rules (same as Stage 2):
   - Suite: default run 225 passed in 37 s; full run (`-m "slow or not slow"`) 270 passed in 107 s. Five unfold tests are marked slow; the full run is over 90 s because of them and the Stage 2 delegate tests.
   - Bug found while testing: a retry spec wasn't stored, so the retry bound never applied (an endless loop). Fixed.
 
+- **Step 8:** UI by the design subagent (Codex gpt-6.3-astra), built against `ui/web/src/fixtures/stage3_unfold_run.json` (a fake-engine unfold run).
+  - Run → Unit for an unfold run shows: Organization (a React Flow tree, child cards with budget/trust/attempts, interface edges, inspectors), Decision (candidates, rules, hard limits, terms, reason), Activities (with driver labels and coupling), Registry (signatures, history, proposals, notified), and Oversight (progress-vs-spend charts, renegotiations, spot checks, integration fixes, load).
+  - Custom timeline rows for the 15 Stage 3 events.
+  - I verified it: `npm run build` passes; vitest 29/29, including the new `unfold.test.tsx`. Screenshots wait for the live unfold run (step 9).
+  - Contract findings from the subagent:
+    - The root's status in the org graph went stale. Fixed: it is now set at the end.
+    - Per-attempt overspend isn't visible in the child totals; the UI reads `budget_returned` for it.
+    - Retry attempts reuse audit round numbers (they are per attempt).
+
 ## Next
-- Step 8: UI (design subagent, against a fixture from a fake unfold run).
+- Step 9: live demos (demo-02 auto, demo-06 unfold), then the report.
 
 ## Open issues
 - Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.
