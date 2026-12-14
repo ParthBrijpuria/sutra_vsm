@@ -116,6 +116,7 @@ class Ctx:
     ws: Path | None = None
     notes: list = field(default_factory=list)  # the parent's notes for the next work/task call (S2)
     checkpoint: dict = field(default_factory=dict)  # root work saved for a run-wide human pause
+    charter: charter_mod.Charter | None = None
 
     gate: UsageGate = field(default_factory=UsageGate)
     plan_prefetch: object = None  # Stage 5 speed: the planner's call, started while the activity model runs
@@ -484,6 +485,15 @@ def _audit_at_checkpoint(ctx: Ctx, charter: charter_mod.Charter, round_: int) ->
     copy = ctx.sandbox.copy_work(f"audit-{round_}")
     _patch, _stats, changed = ctx.sandbox.diff()
     checks = audit.code_checks(copy, ctx.sandbox.base / f"audit-{round_}-scratch", charter, changed, ctx.owns)
+    from kernel.functions import requires_quality_recheck
+    if all(c["passed"] for c in checks) and requires_quality_recheck(ctx, ctx.unit_id):
+        from sandbox.manager import safe_pytest
+
+        rerun = ctx.sandbox.copy_work(f"audit-{round_}-quality")
+        scratch = ctx.sandbox.base / f"audit-{round_}-quality-scratch"
+        tests = safe_pytest(rerun, ["."], scratch, name="quality")
+        deliverable = sorted({*changed, *audit.owned_files(rerun, ctx.owns)})
+        checks.append({**audit.done_check_status(tests, rerun, scratch, charter, deliverable), "name": "quality_bar"})
     for c in checks:
         ctx.log.ours("check_result", f"{c['name']}: {'pass' if c['passed'] else 'FAIL'} · {c['detail']}"[:120],
                      round=round_, **c)
@@ -622,6 +632,10 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
               guard=Guard(config.guard_roots()), run_dir=config.RUNS / run_id, options=options,
               calls=[Call(**c) for c in state["calls"]], clarifications=[*state["clarifications"], answer],
               paused=state.get("paused"), checkpoint=state.get("checkpoint") or {})
+    restructure_questions = [q for q in state.get("questions", []) if q.get("source") == "restructure" and "plan" in q]
+    if restructure_questions:
+        ctx.checkpoint["restructure_answer"] = {"questions": restructure_questions, "answer": answer}
+        ctx.checkpoint["use_charter"] = True
     if any("unit_id" in q and q.get("source") in ("alarm", "s5") for q in state.get("questions", [])):
         ctx.checkpoint["use_charter"] = True  # also resume alarm pauses saved by older kernels
     if units := ctx.checkpoint.get("units"):
@@ -650,10 +664,10 @@ def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     Returns (status, detail, passed, checks, findings, rounds, worker)."""
     from kernel.functions import table_of
     from kernel.protocol import attach_tasks, restore_carves
-    if ctx.parent_unit_id is None:
-        table_of(ctx).add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
-    else:
-        table_of(ctx)
+    ctx.charter = charter
+    table = table_of(ctx)
+    if ctx.parent_unit_id is None and not (ctx.checkpoint.get("use_charter") and ctx.unit_id in table.rows):
+        table.add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
     s4.requirements(ctx, charter)
     restore_carves(ctx)
     assigned = attach_tasks(ctx, charter)
@@ -754,6 +768,15 @@ def _drive(ctx: Ctx) -> Outcome:
             saved_work = ctx.run_dir / "paused_work"
             if ctx.paused or saved_work.is_dir():
                 sandbox.restore_work(saved_work)
+        if ctx.checkpoint.get("restructure_answer") and not ctx.checkpoint.get("unfold"):
+            from kernel.orggraph import OrgGraph
+
+            graph_path = ctx.run_dir / "orggraph.json"
+            if graph_path.is_file():
+                tree_of(ctx).og = OrgGraph(ctx.unit_id, graph_path,
+                                           saved=json.loads(graph_path.read_text(encoding="utf-8")))
+            ctx.charter = charter
+            alarms.resume_restructures(ctx)
         if ctx.paused:  # continuing a worker that asked the human something
             paused, ctx.paused = ctx.paused, None
             prev = next(c for c in ctx.calls if c.call_id == paused["call_id"])

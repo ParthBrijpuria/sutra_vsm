@@ -16,6 +16,8 @@ import math
 from dataclasses import asdict, dataclass, field
 from uuid import uuid4
 
+from kernel.plan import covers, overlap
+
 OPS = ("split", "merge", "recharter", "reassign", "adjust_rights")
 LEVELS = ("decide", "propose", "never")
 
@@ -80,7 +82,7 @@ def split(graph: dict, unit: str, groups: list[dict] | None = None, reason: str 
         if uid in units or uid in seen:
             raise PlanError(f"{uid} already exists")
         seen.add(uid)
-        stray = [p for p in g["owns"] if p not in owned]
+        stray = [p for p in g["owns"] if not any(covers(scope, p) for scope in owned)]
         if stray:
             raise PlanError(f"{uid} would own {stray[0]}, which {unit} doesn't own")
         budget = g.get("budget_usd") or 0.0
@@ -141,15 +143,26 @@ def reassign(graph: dict, item: str, kind: str, frm: str, to: str, owns: list[st
         raise PlanError(f"can't reassign a {kind}")
     if frm == to:
         raise PlanError("reassign needs two different units")
+    _check_reassignment(units, frm, to, owns or [])
     if kind == "activity" and item not in units[frm]["activities"]:
         raise PlanError(f"{frm} doesn't have activity {item}")
-    stray = [p for p in owns or [] if p not in units[frm]["owns"]]
-    if stray:
-        raise PlanError(f"{frm} doesn't own {stray[0]}")
     plan = Plan("reassign", frm, reason, affected=sorted({frm, to}))
     plan.moves.append({"kind": kind, "item": item, "from": frm, "to": to})
     plan.moves += [{"kind": "owns", "item": p, "from": frm, "to": to} for p in owns or []]
     return plan
+
+
+def _check_reassignment(units: dict, frm: str, to: str, paths: list[str]) -> None:
+    _need(units, frm, to)
+    parent = units[frm]["parent"]
+    if parent is None or parent != units[to]["parent"]:
+        raise PlanError(f"{frm} and {to} aren't siblings")
+    for path in paths:
+        if path not in units[frm]["owns"]:
+            raise PlanError(f"{frm} doesn't own {path}")
+        for uid, unit in units.items():
+            if uid != frm and unit["parent"] == parent and any(overlap(path, p) for p in unit["owns"]):
+                raise PlanError(f"{path} overlaps ownership already assigned to {uid}")
 
 
 def adjust_rights(rows: dict, unit: str, function: str, level: str, reason: str = "") -> Plan:
@@ -193,6 +206,8 @@ def apply_to_graph(og, plan: Plan, approved_by: str, *, registries=(), budgets=N
             g.channels = [c for c in g.channels if uid not in (c["from"], c["to"])]
         if plan.op == "recharter":
             g.units[plan.unit]["charter_goal"] = (plan.charter or {}).get("goal", "")[:300]
+            if "done_checks" in plan.charter:
+                g.units[plan.unit]["done_checks"] = [check["id"] for check in plan.charter["done_checks"]]
         if plan.op == "adjust_rights":
             g.units[plan.unit].setdefault("rights", {})[plan.rights["function"]] = plan.rights["to"]
         for uid, budget in (budgets or {}).items():

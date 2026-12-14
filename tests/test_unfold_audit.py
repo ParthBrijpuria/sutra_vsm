@@ -283,23 +283,29 @@ def test_when_the_reserve_is_gone_every_unit_stops(root):
 # --- S6: a stalled child triggers a renegotiation; trim drops named done checks --------------
 
 def test_a_stall_triggers_one_renegotiation_and_trim_drops_named_done_checks(root):
+    from dataclasses import replace
+    from kernel.functions import table_of
     from kernel.ledger import Ledger
     from kernel.org import PARENT, Unfolding
+    from kernel.tree import CancelScope
     ctx, eng = root(duo_handlers(renegotiation=lambda s, n, e: {"action": "trim", "drop_done_checks": ["dc2"],
                                                                 "reason": "parent finishes it"}), budget=3.0)
     from tests.stage3_fakes import DUO_GOAL, DUO_SRC
     ctx.options["goal"] = DUO_GOAL  # Stage 4: S5 checks the trimmed charter against the original goal
-    u = Unfolding(ctx, duo_charter(), mode_mod.Decision("unfold", "t", [], {}), lambda *a: (True, [], []))
+    ctx.org = u = Unfolding(ctx, duo_charter(), mode_mod.Decision("unfold", "t", [], {}), lambda *a: (True, [], []))
     u.cfg["stall_s"] = 0.0
     sp = ChildSpec("c1", duo_charter(), ["calc/", "words/"], 1.0, None, title="both",
                    sources=[DUO_SRC["calc"], DUO_SRC["words"]])
     u.specs = {"c1": sp}
     u.og.add(u.uid("c1"), parent=ctx.unit_id, depth=1, title="both")
 
-    class Kid:
-        ledger = Ledger(budget_usd=1.0, budget_turns=None, budget_s=None)
-        delegation, notes, _lock = None, [], threading.Lock()
-    u.live = {"c1": Kid}
+    uid = u.uid("c1")
+    kid = replace(ctx, unit_id=uid, parent_unit_id=ctx.unit_id, depth=1, org=None, notes=[],
+                  log=ctx.log.for_unit(uid, ctx.unit_id), cancel=CancelScope(ctx.cancel),
+                  run_dir=ctx.run_dir / "children" / "c1", ledger=Ledger(1.0, None, None))
+    table_of(ctx).add_unit(uid, ctx.unit_id, sp.charter, depth=1)
+    u.tree.started(kid)
+    u.live = {"c1": kid}
     u._sample("c1")  # the first sample; nothing moves after it
     u.last_progress["c1"] = (0, u.last_progress["c1"][1] - 5)
     u._commitments()
@@ -307,7 +313,8 @@ def test_a_stall_triggers_one_renegotiation_and_trim_drops_named_done_checks(roo
     rn = [e.data for e in read_events(ctx.log.path) if e.type == "renegotiation"]
     assert len(rn) == 1 and rn[0]["trigger"] == "stall" and rn[0]["action"] == "trim" and rn[0]["dropped"] == ["dc2"]
     assert [d.id for d in sp.charter.done_checks] == ["dc1"] and u.trimmed == {"dc2": "c1"}
-    assert Kid.notes and "dc2" in Kid.notes[0]
+    assert kid.notes and "dc2" in kid.notes[0]
+    assert u.og.history[-1]["op"] == "recharter" and u.og.units[uid]["done_checks"] == ["dc1"]
     out = u.fix_targets([{"name": "done_checks", "passed": False, "detail": "x", "failing": ["dc2"]}], [])
     assert set(out) == {PARENT} and u.parent_paths == {"calc/", "words/"}
 

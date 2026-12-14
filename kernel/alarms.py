@@ -12,6 +12,7 @@ from kernel.tree import tree_of
 from log.events import read_events
 
 if TYPE_CHECKING:
+    from kernel.restructure import Plan
     from kernel.unit_runner import Ctx
 
 TYPES = ("blocked", "unsafe_action", "goal_looks_wrong", "budget_exhausted")
@@ -150,11 +151,13 @@ def from_worker(ctx: Ctx, result: object) -> None:
                 raise UnitStop(UnitStatus.guard_blocked, why)
 
 
-def ask_human(ctx: Ctx, question: str, *, source: str, alarm_id: str | None = None) -> None:
+def ask_human(ctx: Ctx, question: str, *, source: str, alarm_id: str | None = None, plan: Plan | None = None) -> None:
     tree = tree_of(ctx)
     data = {"question": question, "source": source, "unit_id": ctx.unit_id}
     if alarm_id is not None:
         data["alarm_id"] = alarm_id
+    if plan is not None:
+        data.update(plan_id=plan.id, plan=plan.as_dict())
     with tree._lock:
         _state(tree)["questions"].append(data)
 
@@ -174,11 +177,29 @@ def check_pause(ctx: Ctx) -> None:
         raise NeedsHuman(questions)
 
 
-def answered(ctx: Ctx, questions: list[dict]) -> None:
+def answered(ctx: Ctx, questions: list[dict], answer: str | None = None) -> None:
     for question in questions:
         if alarm_id := question.get("alarm_id"):
             ctx.log.ours("alarm_resolved", "human answered the alarm", alarm_id=alarm_id,
                          by=HUMAN, action="answered")
+        if answer is not None and question.get("source") == "restructure" and (data := question.get("plan")):
+            from kernel import protocol
+            from kernel.restructure import Plan
+
+            plan = Plan(**data)
+            if answer.strip().casefold().rstrip(".!") == "yes":
+                protocol.submit(ctx, plan, decided_by=HUMAN)
+            else:
+                ctx.log.ours("restructure_checked", f"{plan.op}: refused by human", unit_id=plan.unit,
+                             op=plan.op, plan_id=plan.id, passed=False, ok=False, decision="refuse",
+                             rule="human_refused", by=HUMAN, detail="The human did not approve the change.",
+                             reason=plan.reason)
+
+
+def resume_restructures(ctx: Ctx) -> None:
+    """Apply answers once the saved assignments and workspace have been restored."""
+    if saved := ctx.checkpoint.pop("restructure_answer", None):
+        answered(ctx, saved["questions"], saved["answer"])
 
 
 def summary(ctx: Ctx) -> dict:

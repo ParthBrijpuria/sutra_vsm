@@ -93,7 +93,20 @@ def _common_scope(table, unit: str | None, affected: set[str]) -> str | None:
     return None
 
 
-def _charter_policy(ctx: Ctx, plan: Plan) -> tuple[str, str, str]:
+def parent_takes_over(ctx: Ctx, unit: str, current: Charter, candidate: Charter) -> set[str]:
+    """A parent may take over checks already in its own charter."""
+    org = ctx.org
+    if org is None or tree_of(ctx).og.units[unit]["parent"] != ctx.unit_id:
+        return set()
+    dropped = [check for check in current.done_checks if check not in candidate.done_checks]
+    kept = [check for check in current.done_checks if check not in dropped]
+    if (candidate.done_checks and candidate.done_checks == kept
+            and all(check in org.charter.done_checks for check in dropped)):
+        return {check.id for check in dropped}
+    return set()
+
+
+def _charter_policy(ctx: Ctx, plan: Plan, *, approved: bool = False) -> tuple[str, str, str]:
     tree = tree_of(ctx)
     current_ctx = tree.live.get(plan.unit)
     parent_id = table_of(ctx).rows.get(plan.unit, {}).get("parent")
@@ -104,10 +117,6 @@ def _charter_policy(ctx: Ctx, plan: Plan) -> tuple[str, str, str]:
         current = parent_charter(current_ctx)
     data = plan.charter or {}
     goal = current.goal if current is not None else None
-    if plan.unit == tree.root_id:
-        goal = tree.goal
-    if goal is not None and data.get("goal") and data["goal"] != goal:
-        return "human", "goal_change", f"Approve changing {plan.unit}'s goal to {data['goal']!r}?"
     if current is None:
         return "refuse", "current_charter", f"No current charter is available for {plan.unit}."
     try:
@@ -115,11 +124,15 @@ def _charter_policy(ctx: Ctx, plan: Plan) -> tuple[str, str, str]:
         candidate = Charter.model_validate({**current.model_dump(), **data})
     except ValidationError:
         return "refuse", "invalid_charter", "The recharter doesn't make a valid charter."
-    for field in ("constraints", "out_of_scope", "done_checks"):
-        if any(item not in getattr(candidate, field) for item in getattr(current, field)):
-            return "human", "preserve_charter", f"Approve removing or changing {plan.unit}'s {field.replace('_', ' ')}?"
     if candidate.decision_rights != current.decision_rights or candidate.budget != current.budget:
         return "refuse", "preserve_charter", "Charter changes must preserve the recorded rights and budget."
+    if not approved and candidate.goal != goal:
+        return "human", "goal_change", f"Approve changing {plan.unit}'s goal to {candidate.goal!r}?"
+    for field in ("constraints", "out_of_scope", "done_checks"):
+        if not approved and any(item not in getattr(candidate, field) for item in getattr(current, field)):
+            if field == "done_checks" and parent_takes_over(ctx, plan.unit, current, candidate):
+                continue
+            return "human", "preserve_charter", f"Approve removing or changing {plan.unit}'s {field.replace('_', ' ')}?"
     sources = spec.sources if spec is not None else [check.source_trace for check in current.done_checks]
     if not sources and plan.unit == tree.root_id and tree.goal:
         sources = [tree.goal]
@@ -128,7 +141,7 @@ def _charter_policy(ctx: Ctx, plan: Plan) -> tuple[str, str, str]:
     return "apply", "quality_bar", ""
 
 
-def _rule(ctx: Ctx, plan: Plan) -> tuple[str, str, str, str]:
+def _rule(ctx: Ctx, plan: Plan, *, approved: bool = False) -> tuple[str, str, str, str]:
     tree = tree_of(ctx)
     affected = {plan.unit, *plan.affected}
     if detail := _affordability(tree, plan):
@@ -139,7 +152,7 @@ def _rule(ctx: Ctx, plan: Plan) -> tuple[str, str, str, str]:
     table = table_of(ctx)
     scope = _common_scope(table, plan.unit, affected)
     if plan.op == "recharter":
-        decision, function, detail = _charter_policy(ctx, plan)
+        decision, function, detail = _charter_policy(ctx, plan, approved=approved)
         if decision != "apply":
             return decision, HUMAN if decision == "human" else ctx.unit_id, function, detail
     elif plan.op == "adjust_rights":
@@ -157,25 +170,27 @@ def _rule(ctx: Ctx, plan: Plan) -> tuple[str, str, str, str]:
             return "refuse", ctx.unit_id, "operation", f"Unknown restructuring operation {plan.op!r}."
 
     owner = table.owner_for(scope, function) if scope is not None else HUMAN
+    if approved:
+        return "apply", HUMAN, function, f"The human approved {plan.op} for {plan.unit}."
     if owner == HUMAN:
         return "human", HUMAN, function, f"Approve {plan.op} for {plan.unit}? It requires {function} authority."
     return "apply", owner, function, f"{owner} may decide {function} for this change."
 
 
-def decide(ctx: Ctx, plan: Plan) -> dict[str, str]:
+def decide(ctx: Ctx, plan: Plan, *, decided_by: str | None = None) -> dict[str, str]:
     """Return and log the decision. The protocol owns applying an approved plan."""
-    decision, by, rule, detail = _rule(ctx, plan)
+    decision, by, rule, detail = _rule(ctx, plan, approved=decided_by == HUMAN)
     result = {"decision": decision, "by": by, "rule": rule, "detail": detail}
     ctx.log.ours("restructure_checked", f"{plan.op}: {decision} ({rule})", unit_id=plan.unit, op=plan.op,
                  plan_id=plan.id,
                  ok=decision == "apply", **result)
     if decision == "human":
-        alarms.ask_human(ctx, detail, source="restructure")
+        alarms.ask_human(ctx, detail, source="restructure", plan=plan)
     return result
 
 
-def check(ctx: Ctx, plan: Plan) -> tuple[bool, str, str]:
-    result = decide(ctx, plan)
+def check(ctx: Ctx, plan: Plan, *, decided_by: str | None = None) -> tuple[bool, str, str]:
+    result = decide(ctx, plan, decided_by=decided_by)
     return result["decision"] == "apply", result["rule"], result["detail"]
 
 

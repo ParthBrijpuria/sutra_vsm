@@ -252,6 +252,8 @@ class Delegation:
                         s2.INTERFACES_FILE: lambda f: self.ifaces.matches_file(f)}
         if ctx.parent_unit_id is None:
             kernel_files[s4.REQUIREMENTS_FILE] = lambda f: not f.is_symlink()
+        from kernel.child import charter_file_check
+        kernel_files["charter.json"] = charter_file_check(ctx)
         self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id, kernel_files)
         self._events: list[Event] = []  # the load meter reads the log incrementally
         self._log_pos = 0
