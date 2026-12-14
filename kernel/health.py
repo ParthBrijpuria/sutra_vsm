@@ -209,8 +209,12 @@ def check(ctx: Ctx) -> list[dict]:
             children = children_by_unit[uid]
             managing = bool(children or getattr(tree.live.get(uid), "delegation", None))
             recent_work = recent + [e for child in children for e in recent_by_unit[child]]
-            count, evidence = _quiet_decisions(events, recent_work, decisions_by_unit[uid], quiet_start, managing)
-            emit("few_decisions", count, cfg["max_quiet_decisions"], evidence, low=True, seconds=quiet_span)
+            # The root has no parent to fold into, and a top-level manager whose children work without
+            # needing it is the healthy case: only a middle manager can have "nothing to decide".
+            if uid != tree.root_id:
+                count, evidence = _quiet_decisions(events, recent_work, decisions_by_unit[uid], quiet_start,
+                                                   managing)
+                emit("few_decisions", count, cfg["max_quiet_decisions"], evidence, low=True, seconds=quiet_span)
             mismatches = [e for e in recent if e.type == "report_mismatch" and e.data.get("claimed", "done") == "done"]
             emit("report_mismatch", len(mismatches), cfg["report_mismatches"], mismatches)
         return signals

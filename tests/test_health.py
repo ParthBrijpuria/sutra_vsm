@@ -70,7 +70,11 @@ def test_health_signal(root, clock, signal, value):
         for _ in range(3):
             log.ours("interface_proposed", "proposal", from_unit=sibling)
             log.ours("interface_notified", "pushed registry note", from_unit=ctx.unit_id, pushed=[sibling])
-    elif signal == "few_decisions":
+    elif signal == "few_decisions":  # a middle manager: the root has no parent to fold into
+        subject = f"{ctx.unit_id}.mid"
+        assert tree_of(ctx).admit(ctx.unit_id, subject, 1) is None
+        log = log.for_unit(subject, ctx.unit_id)
+        log.ours("unit_started", "mid starts")
         log.ours("plan_accepted", "3 tasks", taskgraph={"graph": {"nodes": [{"id": f"T{i}"} for i in range(3)]}})
         log.ours("load_sample", "3 decisions so far", decisions=3)
         clock(window + 1)
@@ -85,7 +89,8 @@ def test_health_signal(root, clock, signal, value):
         log.ours("report_mismatch", "claimed failure, passed check", claimed="failed", actual="done")
     fixture_seqs = {e.seq for e in events.read_events(log.path)}
     [hit] = health.check(ctx)
-    assert (hit["unit_id"], hit["signal"], hit["value"]) == (ctx.unit_id, signal, value)
+    subject = f"{ctx.unit_id}.mid" if signal == "few_decisions" else ctx.unit_id
+    assert (hit["unit_id"], hit["signal"], hit["value"]) == (subject, signal, value)
     assert hit["evidence"] and set(hit["evidence"]) <= fixture_seqs
     assert hit["window"]["seconds"] == (2 * window if signal == "few_decisions" else window)
     assert health.check(ctx) == []
@@ -108,6 +113,19 @@ def test_health_cadence_and_delegated_task_progress(root, clock):
     [hit] = health.check(ctx)
     assert hit["signal"] == "budget_ahead_of_progress"
     assert hit["value"] == 0.8
+
+
+def test_a_quiet_root_with_working_children_is_not_flagged(root, clock):
+    """Audit B2 follow-up: a top-level manager whose children work for minutes is the healthy case."""
+    ctx, _ = root()
+    tree = tree_of(ctx)
+    ctx.log.ours("unfold_decision", "unfold into 2")
+    for cid in ("c1", "c2"):
+        assert tree.admit(ctx.unit_id, f"{ctx.unit_id}.{cid}", 1) is None
+    clock(2 * settings()["window_s"] + 1)
+    for cid in ("c1", "c2"):
+        ctx.log.for_unit(f"{ctx.unit_id}.{cid}", ctx.unit_id).ours("worker_result", "done", status="done")
+    assert not any(hit["signal"] == "few_decisions" for hit in health.check(ctx))
 
 
 @pytest.mark.parametrize("windows", [1, 2])
