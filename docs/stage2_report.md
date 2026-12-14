@@ -59,12 +59,12 @@ An audit of the Stage 2 code found two blockers and several should-fix items. Al
 | S1 | Any "failed" report gets the kernel check. If the check passes: done + `report_mismatch`. If it fails: the rework round. (The earlier fix only covered a failed report with files written.) |
 | S2 | The packet gives the exact `python -m pytest -q <test>` command. Exact `tail`/`head` pipe forms are allowed; no wildcard, so tail can't read other files. |
 | S3 | Plan validation: a task reads only its own files and its ancestors' files. The planner and the packet are told. |
-| S4 | The check runs on a candidate (merged copy + the task's files). Only a passing task is copied back. |
+| S4 | The check runs on a candidate (merged copy + the task's files). Only a passing task is copied back. The test asserts that a round-0 BROKEN marker never reaches work, other tasks' copies or the final folder, and that T2 is merged once, after its passing check. |
 | S5 | An accepted interface change marks running users stale; they are requeued when they return (`task_requeued`). |
 | S6 | In integration rounds, a failed fix task doesn't block or replan; the next audit decides. |
 | S7 | `manager_calls`: context tokens per manager call and the plan's task count then. Context counts cached input. |
 | S8 | New tests: budget running out mid-graph, folder ownership, escapes by worker-run code, by check-run code and into var/, a failed claim on passing code, a failed claim with no code, an interface change reaching a running task, a failed fix task. |
-| S9 | Live Haiku fence test for per-file `Edit(./file)` rules (marked live). **Not run:** the only live run allowed was the demo re-run. |
+| S9 | Live Haiku fence test for per-file `Edit(./file)` rules (marked live). **Run once afterwards: passed** (Haiku, 8 s). With `Edit(./owned.py)` in dontAsk mode, the worker created owned.py; its attempt at unowned.py was denied and the file was never created. |
 | Minor | The load meter reads only new log lines; the decider decision is shown as ACCEPTED/REJECTED; 5 delegate runs are back in the default test run. |
 
 Tests: 227 pass offline (full suite 95 s, a bit over the 90 s target).
@@ -82,6 +82,6 @@ Tests: 227 pass offline (full suite 95 s, a bit over the 90 s target).
 - **need_help in delegate mode doesn't pause for a human.** The task fails with cause `missing_context`, and the replan or fix tasks have to recover.
 - **A rejected interface proposal re-runs the task fresh**, with a note, rather than resuming its session.
 - **Parallel Codex workers share one CODEX_HOME per run.** Claude is the default.
-- **The live per-file fence test (S9) is written but not yet run.**
+- **A worker that honestly fails without writing anything costs one extra rework call** (S1 checks every failed claim). Fine for now.
 - **The escape watch's reach:** it covers work, the run's var/ folders and the project, not the rest of the disk. A sibling's owned files changed in that sibling's own copy can't be told apart from its own work.
 - **Parallel gain is small when per-task checks dominate.** Checking a task in its own copy without waiting would recover some of it.

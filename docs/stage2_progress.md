@@ -65,8 +65,12 @@ live runs before step 9 (fake engine: `tests/delegate_fakes.py`); step 9 = one s
 
 - Live re-run 1623e7fc: done, $0.115, no denials, no false escape alarms.
 
-## Next
-- Stage 2 is done. Still to do: run the S9 live fence test once (`pytest -m live -k per_file`).
+- S9 live fence test run once: passed (Haiku, 8 s). S4 test strengthened (BROKEN marker never
+  reaches work; T2 merged once, after the passing check).
+- Known cost: an honest-fail worker that wrote nothing still gets the check, then one extra
+  rework call (S1). Fine for now.
+
+## Stage 2 closed. Next: Stage 3 (docs/stage3_progress.md).
 
 ## Open issues
 - need_help in delegate mode doesn't pause for a human: the task fails with cause

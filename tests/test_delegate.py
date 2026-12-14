@@ -263,18 +263,38 @@ def test_need_change_rejected_keeps_the_original(denv):
 
 @pytest.mark.slow  # a full delegate run: over 5 s
 def test_a_failing_task_check_gets_one_rework_then_passes(denv):
+    seen_broken = []  # S4: a failing round's files never reach work or any other task's copy
+
+    def look(spec):
+        ws = Path(spec.workdir)
+        for root in (ws, ws.parent.parent / "work"):
+            f = root / "kit" / "text.py"
+            if f.is_file() and "BROKEN" in f.read_text():
+                seen_broken.append((task_of(spec.prompt), str(root)))
+
     def flaky(spec, n, emit):
         ws = Path(spec.workdir)
         if spec.resume_session is None:  # first try: a test that fails
-            write_files(ws, {**FILES["T2"], "kit/text.py": "def slug(s):\n    return s\n"})
+            write_files(ws, {**FILES["T2"], "kit/text.py": "BROKEN = 1\n\n\ndef slug(s):\n    return s\n"})
         else:
             assert "failed" in spec.prompt
+            look_work = ws.parent.parent / "work" / "kit" / "text.py"
+            assert not (look_work.is_file() and "BROKEN" in look_work.read_text())
             write_files(ws, FILES["T2"])
         return done("T2")
-    out, events, _ = denv(default_handlers(task_result=by_task({"T2": flaky})))
+
+    def others(spec, n, emit):
+        look(spec)
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": flaky}, default=others)))
     assert out.status == UnitStatus.done
-    checks = [e.data["passed"] for e in of(events, "task_check") if e.task_id == "T2"]
-    assert checks == [False, True] and len([e for e in of(events, "task_rework") if e.task_id == "T2"]) == 1
+    checks = [e for e in of(events, "task_check") if e.task_id == "T2"]
+    assert [e.data["passed"] for e in checks] == [False, True]
+    assert len([e for e in of(events, "task_rework") if e.task_id == "T2"]) == 1
+    merges = [e for e in of(events, "merge_done") if e.task_id == "T2"]
+    assert len(merges) == 1 and merges[0].seq > checks[1].seq  # copied back once, after the passing check
+    assert seen_broken == []
+    assert "BROKEN" not in (config.RUNS / out.run_id / "final" / "kit" / "text.py").read_text()
 
 
 @pytest.mark.slow  # a full delegate run: over 5 s
