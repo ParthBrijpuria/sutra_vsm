@@ -98,6 +98,25 @@ on effects (events, files, statuses), not on words:
 8. **Turn budget:** a unit's turns default to 2× the task's `max_turns` across all calls. Time defaults to
    3× the per-call timeout. Both can be set per task (`unit_max_turns`, `unit_timeout_s`).
 
+## Fixes after the tic-tac-toe run (`e490cac8`)
+
+"build me a tic tac toe game" failed after 2 reworks ($0.39) although the game was fine. Four causes, all ours:
+
+1. **The charter ruled tests out of scope**, while the kernel requires a test per done check; the reviewer then
+   flagged the tests as scope creep. Now code removes any out-of-scope item about tests (logged under the charter's
+   removed items with a reason), and the charter and reviewer prompts say tests are always required.
+2. **`need_help` was ignored.** The worker asked a real question twice and got rework instead. Now a worker
+   `need_help` pauses the unit (`needs_human`, asked by the worker), keeps its files in `var/runs/<id>/paused_work`,
+   and the answer resumes the same worker session on them. The question costs no rework round.
+3. **No Node.** Checks only run pytest, and Node wasn't on the agent's PATH, so tests of a web page's script could
+   only skip (or test a Python copy, which the reviewer rightly rejected). Now Node's folder is on the PATH when
+   installed, the worker may run `node *` (npm/npx stay denied), and tests run the real script from pytest.
+4. **`own_tests` passed with 0/13 passed (all skipped).** Now at least one test must really pass, and a done check
+   whose tests only skip fails with "only skipped tests".
+
+Re-runs: `d808d94c` "build me a tic tac toe game" → done in round 0, $0.08 (a Python console game);
+`ebaa9cec` "... that runs in the browser" → done in round 0, $0.11, 5/5 tests running `game.js` under Node.
+
 ## Known gaps
 
 - **Bash and test code still run as you.** The Bash rules are narrow, but `python -m pytest` runs

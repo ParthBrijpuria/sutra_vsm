@@ -157,6 +157,8 @@ export interface SourceItem {
   text: string;
   source: string;
   id?: string;
+  kind?: string;
+  reason?: string;
 }
 export interface Check {
   name: string;
@@ -197,7 +199,7 @@ export interface Unit {
   goal: string;
   charter: Charter | null;
   calls: Call[];
-  questions: { question: string; source: string }[];
+  questions: { question: string; source: string; from?: string; round?: number }[];
   answers: string[];
   invented_scope: SourceItem[];
   budget: { budget_usd: number; budget_turns: number; budget_s: number };

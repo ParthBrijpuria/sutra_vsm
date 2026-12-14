@@ -38,4 +38,4 @@ def test_worker_bash_is_narrow():
     tools = config.role_config("worker").tools
     bash = [t for t in tools if t.startswith("Bash")]
     assert "Bash(python *)" not in bash and "Bash(git *)" not in bash  # step 0: no blanket rules
-    assert all(t.startswith(("Bash(python -m pytest", "Bash(pytest", "Bash(git ", "Bash(cd ")) for t in bash), bash
+    assert all(t.startswith(("Bash(python -m pytest", "Bash(pytest", "Bash(git ", "Bash(cd ", "Bash(node ")) for t in bash), bash

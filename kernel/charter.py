@@ -172,7 +172,20 @@ def ground(draft: CharterDraft, goal: str, clarifications: list[str]) -> tuple[C
             else:
                 removed.append({"kind": kind, "text": item.text, "source": item.source})
         kept[kind] = keep
+    # Kernel rule: every done check needs a test (the auditor runs them), so the charter can
+    # never put tests out of scope; otherwise the worker and reviewer get contradictory orders.
+    oos = []
+    for item in draft.out_of_scope:
+        if TESTS_WORDS.search(item):
+            removed.append({"kind": "out_of_scope", "text": item, "source": "",
+                            "reason": "tests are always required: the auditor runs one per done check"})
+        else:
+            oos.append(item)
+    kept["out_of_scope"] = oos
     return draft.model_copy(update=kept), removed
+
+
+TESTS_WORDS = re.compile(r"\b(tests?|testing|test suite|unit tests?|pytest)\b", re.I)
 
 
 def build(draft: CharterDraft, goal: str, clarifications: list[str], budget: Budget) -> Charter:
@@ -197,7 +210,10 @@ def for_worker(c: Charter) -> str:
         lines += ["CLARIFICATIONS from the user:", *[f"- {x}" for x in c.clarifications], ""]
     lines += ["DELIVERABLE:", c.deliverable, "", f"FOR: {c.for_whom}", "",
               "DONE CHECKS: each one needs at least one test of its own, in the project's tests, whose test "
-              "function name starts with test_<id>_ (for example test_dc1_rounding). An auditor runs these.",
+              "function name starts with test_<id>_ (for example test_dc1_rounding). An auditor runs these with "
+              "pytest. Tests are always part of the job, whatever the goal's language: for non-Python code, a "
+              "pytest test may run it (for example `node`) with subprocess. A skipped test counts as failing, "
+              "and a test must exercise the real deliverable, never a copy of its logic.",
               *[f"- {d.id}: {d.text}" for d in c.done_checks], ""]
     if c.constraints:
         lines += ["CONSTRAINTS:", *[f"- {x.text}" for x in c.constraints], ""]

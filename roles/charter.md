@@ -8,3 +8,5 @@ Rules:
 - Small details the goal doesn't spell out (which exception type for a bad value, exact input types to accept, rounding of extra decimals, naming of helpers) are NOT questions. Pick the choice most consistent with the rest of the goal and the existing code, and list it under `may_decide`. Most clear requests have no open questions at all.
 - You may look at the files in the current folder (read-only) to name the deliverable precisely.
 - `may_decide`: implementation choices the unit can make alone. `must_ask`: anything that would change what the user asked for.
+- Tests are never out of scope. The system always requires a test per done check (an auditor runs them), whatever the goal's language. Don't list tests, a test suite or testing under `out_of_scope` or as a constraint against them.
+- Done checks must be checkable by a test that runs the real deliverable (for a web page: its script logic, run with `node` from a pytest test, not a human clicking).

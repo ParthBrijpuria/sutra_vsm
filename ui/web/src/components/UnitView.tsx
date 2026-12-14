@@ -89,13 +89,14 @@ export function CharterCard({ charter: c, removed = [] }: { charter: Charter; re
       </details>
       {!!removed.length && (
         <details>
-          <summary className="warn">Invented scope removed · {removed.length}</summary>
-          No matching source in the request or clarifications.
+          <summary className="warn">Removed from the charter · {removed.length}</summary>
           {removed.map((d, i) => (
             <p key={i}>
               <s>{d.text}</s>
               <br />
-              <span className="muted">{d.source}</span>
+              <span className="muted">
+                {d.reason ?? (d.source ? `No matching source in the request: “${d.source}”` : "No matching source in the request")}
+              </span>
             </p>
           ))}
         </details>
@@ -117,7 +118,9 @@ export function Questions({ unit: u, id, resume }: { unit: Unit; id: string; res
         <p key={i}>
           {q.question}
           <br />
-          <span className="muted">Source · {q.source}</span>
+          <span className="muted">
+            {q.from === "worker" ? `Asked by the worker (S1) · round ${q.round ?? 0} · its work is kept and resumes after your answer` : `Source · ${q.source}`}
+          </span>
         </p>
       ))}
       {u.answers.map((a, i) => (

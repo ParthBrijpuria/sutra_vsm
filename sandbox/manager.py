@@ -62,6 +62,9 @@ def tool_path_dirs() -> list[str]:
     git = shutil.which("git")
     if git:
         dirs.append(str(Path(git).parent))
+    node = shutil.which("node")  # optional: lets tests run a web page's JavaScript
+    if node:
+        dirs.append(str(Path(node).parent))
     if IS_WINDOWS:
         dirs.append(os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32"))
     else:
@@ -348,6 +351,18 @@ class LocalSandbox:
         _rmtree(dest)
         _copy_tree(self.work, dest, IGNORED_NAMES)
         return dest
+
+    # Stage 1: a worker paused to ask a human. Keep its files in the run folder, and put them
+    # back (replacing the starter) when the unit continues; the diff is still against 'start'.
+    def save_work(self, dest: Path) -> None:
+        _rmtree(dest)
+        _copy_tree(self.work, dest, IGNORED_NAMES)
+
+    def restore_work(self, src: Path) -> None:
+        for p in self.work.iterdir():
+            if p.name != ".git":
+                _rmtree(p) if p.is_dir() else p.unlink()
+        _copy_tree(src, self.work, IGNORED_NAMES)
 
     # 5. check: a separate copy that the agent never touched, plus the tests
     def check(self, final_dir: Path, acceptance_dir: Path, out_dir: Path, timeout_s: int = 300) -> dict:

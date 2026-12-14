@@ -30,7 +30,7 @@ from adapters.base import (AgentEvent, Executor, OnEvent, RunResult, RunSpec, St
 DENY = [
     "Bash(python -m pip *)", "Bash(pip *)", "Bash(pip3 *)", "Bash(curl *)", "Bash(wget *)",
     "Bash(git push *)", "Bash(git remote *)", "Bash(git fetch *)", "Bash(git pull *)",
-    "Bash(git clone *)", "Bash(git config *)",
+    "Bash(git clone *)", "Bash(git config *)", "Bash(npm *)", "Bash(npx *)", "Bash(node *npm*)",
     "WebFetch", "WebSearch",
 ]
 # Hooks off, and Claude's file tools refuse any path outside the working folder (Claude Code

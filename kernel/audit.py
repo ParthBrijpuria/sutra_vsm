@@ -63,26 +63,33 @@ def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list
     out: list[dict] = []
     tests = safe_pytest(copy_dir, ["."], scratch, name="audit")
     ran = tests["total"] > 0 and tests["exit_code"] is not None
-    ok = ran and tests["failed"] == 0 and tests["errors"] == 0
+    # skipped tests prove nothing: at least one must really pass, and none may fail
+    ok = ran and tests["passed"] > 0 and tests["failed"] == 0 and tests["errors"] == 0
     detail = (f"{tests['passed']}/{tests['total']} passed" if ran else "no tests ran") + \
+        (f", {tests['skipped']} skipped" if ran and tests.get("skipped") else "") + \
+        ("; nothing actually passed" if ran and not tests["passed"] else "") + \
         (f"; failing: {', '.join(c['name'] for c in tests['cases'] if c['outcome'] in ('failed', 'error'))[:400]}"
          if ran and not ok else "")
     out.append({"name": "own_tests", "passed": ok, "detail": detail,
                 "counts": {k: tests[k] for k in ("total", "passed", "failed", "errors", "skipped")},
                 "output_tail": tests["output_tail"][-1500:] if not ok else ""})
 
-    missing, failing = [], []
+    missing, failing, skipped = [], [], []
     for dc in charter.done_checks:
         mine = [c for c in tests["cases"] if re.search(rf"(^|::|\.)test_{dc.id}(_|$|\[)", c["name"], re.I)]
         if not mine:
             missing.append(dc.id)
+        elif all(c["outcome"] == "skipped" for c in mine):
+            skipped.append(dc.id)
         elif any(c["outcome"] != "passed" for c in mine):
             failing.append(dc.id)
-    out.append({"name": "done_checks", "passed": not missing and not failing,
-                "detail": "all done checks have passing tests" if not (missing or failing) else
+    bad = missing or failing or skipped
+    out.append({"name": "done_checks", "passed": not bad,
+                "detail": "all done checks have passing tests" if not bad else
                 ("; ".join(x for x in (f"no test for {', '.join(missing)}" if missing else "",
-                                      f"failing tests for {', '.join(failing)}" if failing else "") if x)),
-                "missing": missing, "failing": failing})
+                                      f"failing tests for {', '.join(failing)}" if failing else "",
+                                      f"only skipped tests for {', '.join(skipped)}" if skipped else "") if x)),
+                "missing": missing, "failing": failing, "skipped": skipped})
 
     mods = sorted({m for p in changed if (m := _module_name(p))})
     errors = {m: e for m, e in import_check(copy_dir, mods).items() if e}

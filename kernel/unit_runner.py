@@ -38,6 +38,8 @@ WORKER_SCHEMA = {
         "status": {"type": "string", "enum": ["done", "failed", "need_help"]},
         "summary": {"type": "string", "description": "2-3 lines: what you did and how you checked it"},
         "claims": {"type": "array", "items": {"type": "string"}, "description": "things you claim to have done"},
+        "question": {"type": "string", "description": "only with status need_help: the one decision you need "
+                                                      "from the user, as a clear question"},
     },
     "required": ["status", "summary", "claims"],
 }
@@ -62,9 +64,13 @@ class UnitStop(Exception):
 
 
 class NeedsHuman(Exception):
-    def __init__(self, questions: list[dict]):
+    """Algedonic signal: stop and ask the human. `paused` is set when the worker (not the
+    charter) asked, so the unit can continue the same work session after the answer."""
+
+    def __init__(self, questions: list[dict], paused: dict | None = None):
         super().__init__("needs a human")
         self.questions = questions
+        self.paused = paused
 
 
 @dataclass
@@ -81,6 +87,7 @@ class Ctx:
     calls: list[Call] = field(default_factory=list)
     engines: dict = field(default_factory=dict)
     clarifications: list[str] = field(default_factory=list)
+    paused: dict | None = None  # {"round", "call_id"} while a worker waits for a human answer
 
     # -- one engine call, with S3 limits around it ------------------------------------------
     def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
@@ -167,7 +174,7 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
         raise UnitStop(UnitStatus.failed, f"the charter call gave no usable charter: {str(e)[:300]}")
     draft, removed = charter_mod.ground(draft, goal, ctx.clarifications)
     if removed:
-        ctx.log.ours("invented_scope", f"removed {len(removed)} item(s) with no real source in the goal",
+        ctx.log.ours("invented_scope", f"removed {len(removed)} charter item(s): no real source in the goal, or tests ruled out",
                      removed=removed)
     limits = ctx.task.limits
     budget = charter_mod.Budget(usd=ctx.ledger.budget_usd, turns=ctx.ledger.budget_turns,
@@ -198,6 +205,20 @@ def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call
                  round=round_, call_id=call.call_id, **(worker or {"status": None, "summary": res.result_text,
                                                                   "claims": []}))
     return call, worker
+
+
+def _ask_if_stuck(worker: dict | None, round_: int, call: Call) -> None:
+    """A worker that says need_help is asking for a decision only a human can make: pause and
+    ask, rather than sending it round the rework loop with nobody to answer."""
+    if worker and worker.get("status") == "need_help":
+        q = (worker.get("question") or "").strip() or worker.get("summary") or "The worker needs help."
+        raise NeedsHuman([{"question": q, "source": "worker", "from": "worker", "round": round_}],
+                         paused={"round": round_, "call_id": call.call_id})
+
+
+def _answer_prompt(answer: str) -> str:
+    return ("The user answered your question:\n<<<\n" + answer + "\n>>>\n\nContinue the same job under the same "
+            "charter, taking the answer into account. Run the tests, then report as before.")
 
 
 def _plant_gap(ctx: Ctx, charter: charter_mod.Charter) -> None:
@@ -339,8 +360,9 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
 
 
 def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] | None = None) -> Outcome:
-    """Continue a unit that stopped with needs_human: the answer becomes a clarification
-    (a valid source for the charter), and the unit starts again from the charter."""
+    """Continue a unit that stopped with needs_human. The answer becomes a clarification (a valid
+    source for the charter). If the charter asked, the unit starts again from the charter; if the
+    worker asked, its files come back and its session continues with the answer."""
     state_path = config.RUNS / run_id / "unit.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     if state["status"] != UnitStatus.needs_human.value:
@@ -360,7 +382,8 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
         sandbox.delete()
     ctx = Ctx(task=task, run_id=run_id, unit_id=state["unit_id"], log=log, sandbox=sandbox, ledger=ledger,
               guard=Guard(config.guard_roots()), run_dir=config.RUNS / run_id, options=options,
-              calls=[Call(**c) for c in state["calls"]], clarifications=[*state["clarifications"], answer])
+              calls=[Call(**c) for c in state["calls"]], clarifications=[*state["clarifications"], answer],
+              paused=state.get("paused"))
     log.ours("run_resumed", "continuing after a human answer")
     log.ours("human_answer", answer.splitlines()[0][:100] if answer.strip() else "(empty answer)", answer=answer,
              questions=state.get("questions", []))
@@ -388,12 +411,23 @@ def _drive(ctx: Ctx) -> Outcome:
                  **sandbox.limits.as_dict(), max_turns=task.limits.max_turns,
                  max_budget_usd=task.limits.max_budget_usd, unit=ctx.ledger.summary())
 
-        charter = _charter(ctx)
-        work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
-        if opts.get("plant_gap"):
-            _plant_gap(ctx, charter)
-        for round_ in range(task.limits.max_rework + 1):
+        first = 0
+        if ctx.paused:  # continuing a worker that asked the human something
+            paused, ctx.paused = ctx.paused, None
+            charter = charter_mod.Charter.model_validate_json(
+                (ctx.run_dir / "charter.json").read_text(encoding="utf-8"))
+            sandbox.restore_work(ctx.run_dir / "paused_work")
+            prev = next(c for c in ctx.calls if c.call_id == paused["call_id"])
+            first = paused["round"]
+            work_call, worker = _work(ctx, _answer_prompt(ctx.clarifications[-1]), first, prev)
+        else:
+            charter = _charter(ctx)
+            work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
+            if opts.get("plant_gap"):
+                _plant_gap(ctx, charter)
+        for round_ in range(first, task.limits.max_rework + 1):
             rounds = round_
+            _ask_if_stuck(worker, round_, work_call)
             passed, checks, findings = _audit(ctx, charter, round_)
             if passed:
                 status = UnitStatus.done
@@ -409,8 +443,12 @@ def _drive(ctx: Ctx) -> Outcome:
     except NeedsHuman as nh:
         status, questions = UnitStatus.needs_human, nh.questions
         detail = f"{len(questions)} open question(s)"
-        log.ours("needs_human", f"{len(questions)} question(s): {questions[0]['question']}"[:120],
-                 questions=questions)
+        if nh.paused:  # keep the worker's files; the answer resumes its session on them
+            sandbox.save_work(ctx.run_dir / "paused_work")
+            ctx.paused = nh.paused
+        log.ours("needs_human", f"{'worker asks' if nh.paused else str(len(questions)) + ' question(s)'}: "
+                                f"{questions[0]['question']}"[:120],
+                 questions=questions, asked_by="worker" if nh.paused else "charter", paused=nh.paused)
     except UnitStop as stop:
         status, detail = stop.status, stop.reason
         notes.append(f"stopped: {stop.reason}")
@@ -510,7 +548,7 @@ def _save_state(ctx: Ctx, status: UnitStatus, questions: list[dict]) -> None:
              "engine": ctx.log.engine, "status": status.value, "goal": ctx.options["goal"],
              "clarifications": ctx.clarifications, "questions": questions, "options": ctx.options,
              "ledger": ctx.ledger.summary() | {"tokens": ctx.ledger.tokens},
-             "calls": [c.model_dump() for c in ctx.calls]}
+             "calls": [c.model_dump() for c in ctx.calls], "paused": ctx.paused}
     (ctx.run_dir / "unit.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 

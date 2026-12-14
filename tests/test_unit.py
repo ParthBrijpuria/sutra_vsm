@@ -104,6 +104,8 @@ class ScriptedEngine:
                             data={"tool": "Bash", "call_id": f"t{r}", "input": {"command": "python -m pytest"}}))
             emit(AgentEvent(type="tool_result", summary="ok", data={"call_id": f"t{r}", "is_error": False}))
             out = {"status": self.s.claim(r), "summary": "Added split_equally and tests.", "claims": ["added it"]}
+            if out["status"] == "need_help":
+                out["question"] = "Should the captain come first?"
         else:
             out = {"findings": self.s.review(r), "summary": "reviewed"}
         cost = self.s.cost[kind] if not callable(self.s.cost[kind]) else self.s.cost[kind](r)
@@ -420,6 +422,67 @@ def test_agent_written_config_file_fails_scope_and_is_removed_before_rework(unit
     ev = next(e for e in events if e.type == "config_file_written")
     assert ev.data["files"] == ["CLAUDE.md"] and ev.data["when"] == "before_resume" and ev.data["removed"]
     assert not (config.RUNS / out.run_id / "final" / "CLAUDE.md").exists()
+
+
+# --- fixes from the tic-tac-toe run (e490cac8) --------------------------------------------
+
+def test_worker_need_help_pauses_then_continues_the_same_session(unit_env):
+    # round 0: the worker writes the code, then asks; after the answer it only says done
+    def work(spec, r):
+        if r == 0:
+            honest_work(Path(spec.workdir), ["dc1", "dc2"])
+    script = Script(work=work, claim=lambda r: "need_help" if r == 0 else "done")
+    out, events, eng = unit_env(script)
+    assert out.status == UnitStatus.needs_human
+    assert [s.json_schema["title"] for s in eng.specs] == ["charter", "worker_result"]  # no audit, no rework
+    nh = next(e for e in events if e.type == "needs_human")
+    assert nh.data["asked_by"] == "worker" and nh.data["questions"][0]["question"] == "Should the captain come first?"
+    assert (config.RUNS / out.run_id / "paused_work" / "expenses" / "split.py").exists()
+
+    out2 = unit_runner.answer_unit(out.run_id, "Yes, captain first.")
+    assert out2.status == UnitStatus.done, out2.detail
+    titles = [s.json_schema["title"] for s in eng.specs]
+    assert titles == ["charter", "worker_result", "worker_result", "review"]  # the charter is not redone
+    first, second = eng.specs[1], eng.specs[2]
+    assert second.resume_session == first.call_id and "Yes, captain first." in second.prompt
+    events = read_events(config.LOGS / f"{out.run_id}.events.jsonl")
+    assert [v["round"] for v in fold_unit(events)["verdicts"]] == [0]  # the question cost no rework round
+    assert out2.tests["passed"] == out2.tests["total"] == 17  # the restored files are what got frozen
+
+
+def test_tests_can_never_be_ruled_out_of_scope():
+    from kernel.charter import ground
+    d = CharterDraft.model_validate(draft() | {"out_of_scope": ["AI opponent", "Automated test suite or CI setup",
+                                                               "Unit tests"]})
+    d2, removed = ground(d, " ".join(s for _t, s in GOAL_SOURCES), [])
+    assert d2.out_of_scope == ["AI opponent"]
+    assert [r["kind"] for r in removed] == ["out_of_scope", "out_of_scope"]
+
+
+def test_only_skipped_tests_fail_both_test_checks(unit_env):
+    def work(spec, r):
+        honest_work(Path(spec.workdir), ["dc1", "dc2"])
+        t = Path(spec.workdir) / "tests" / "test_split_unit.py"
+        t.write_text("import pytest\npytestmark = pytest.mark.skip('no node')\n" + t.read_text(), encoding="utf-8")
+        (Path(spec.workdir) / "tests" / "test_money.py").unlink(missing_ok=True)
+    out, events, _ = unit_env(Script(work=work))
+    assert out.status == UnitStatus.failed
+    checks = {c["name"]: c for c in fold_unit(events)["checks"] if c["round"] == 0}
+    assert not checks["own_tests"]["passed"] and "nothing actually passed" in checks["own_tests"]["detail"]
+    assert "only skipped tests for dc1, dc2" in checks["done_checks"]["detail"]
+
+
+def test_node_is_on_the_tool_path_when_installed(monkeypatch, tmp_path):
+    from sandbox import manager
+    real = manager.shutil.which
+    monkeypatch.setattr(manager.shutil, "which", lambda n: str(tmp_path / "nodejs" / "node.exe") if n == "node" else real(n))
+    assert str(tmp_path / "nodejs") in manager.tool_path_dirs()
+
+
+def test_roles_carry_the_test_rules():
+    assert "Tests are never out of scope" in (config.ROLES / "charter.md").read_text(encoding="utf-8")
+    assert "Never report them as out of scope" in (config.ROLES / "reviewer.md").read_text(encoding="utf-8")
+    assert "need_help" in (config.ROLES / "worker.md").read_text(encoding="utf-8")
 
 
 def test_answer_refused_unless_waiting(unit_env):
