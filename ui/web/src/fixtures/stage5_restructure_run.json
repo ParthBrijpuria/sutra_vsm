@@ -1,0 +1,923 @@
+{
+ "run_id": "stage5",
+ "header": {
+  "mode": "unit",
+  "unit_id": "calc"
+ },
+ "events": [
+  {
+   "run_id": "stage5",
+   "seq": 1,
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-14T18:14:11.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "orggraph_version",
+   "data": {
+    "version": 1,
+    "orggraph": {
+     "units": [
+      {
+       "unit_id": "calc",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [
+        "add",
+        "subtract"
+       ],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": null,
+        "spent_usd": 0.0,
+        "returned_usd": null
+       }
+      }
+     ],
+     "channels": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 2,
+   "engine": "claude",
+   "src": "ours",
+   "type": "health_signal",
+   "time": "2026-12-14T18:14:12.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "health_signal",
+   "data": {
+    "unit_id": "calc",
+    "signal": "escalation_rate",
+    "value": 0.4,
+    "threshold": 0.3,
+    "window": 10,
+    "evidence": {
+     "events": 10
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 3,
+   "engine": "claude",
+   "src": "ours",
+   "type": "health_signal",
+   "time": "2026-12-14T18:14:13.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "health_signal",
+   "data": {
+    "unit_id": "calc",
+    "signal": "escalation_rate",
+    "value": 0.7,
+    "threshold": 0.3,
+    "window": 10,
+    "evidence": {
+     "events": 10
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 4,
+   "engine": "claude",
+   "src": "ours",
+   "type": "diagnosis",
+   "time": "2026-12-14T18:14:14.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "diagnosis",
+   "data": {
+    "unit_id": "calc",
+    "signals": [
+     "escalation_rate"
+    ],
+    "verdict": "structural",
+    "plan": {
+     "op": "split",
+     "unit": "calc",
+     "reason": "Separate the two arithmetic queues",
+     "moves": [
+      {
+       "kind": "owns",
+       "item": "add",
+       "from": "calc",
+       "to": "calc.add"
+      },
+      {
+       "kind": "owns",
+       "item": "subtract",
+       "from": "calc",
+       "to": "calc.subtract"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      }
+     ],
+     "remove": [],
+     "rights": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 5,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_proposed",
+   "time": "2026-12-14T18:14:15.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_proposed",
+   "data": {
+    "plan": {
+     "op": "split",
+     "unit": "calc",
+     "reason": "Separate the two arithmetic queues",
+     "moves": [
+      {
+       "kind": "owns",
+       "item": "add",
+       "from": "calc",
+       "to": "calc.add"
+      },
+      {
+       "kind": "owns",
+       "item": "subtract",
+       "from": "calc",
+       "to": "calc.subtract"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      }
+     ],
+     "remove": [],
+     "rights": null
+    },
+    "by": "S4"
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 6,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-14T18:14:16.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_checked",
+   "data": {
+    "plan_op": "split",
+    "unit": "calc",
+    "stage": "S3",
+    "decision": "apply",
+    "by": "calc",
+    "rule": "budget",
+    "detail": "Reserve covers both workers"
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 7,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-14T18:14:17.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_checked",
+   "data": {
+    "plan_op": "split",
+    "unit": "calc",
+    "stage": "S5",
+    "decision": "apply",
+    "by": "calc",
+    "rule": "charter",
+    "detail": "Scope unchanged"
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 8,
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_paused",
+   "time": "2026-12-14T18:14:18.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "unit_paused",
+   "data": {
+    "unit_id": "calc",
+    "reason": "split",
+    "safe": true
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 9,
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-14T18:14:19.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "orggraph_version",
+   "data": {
+    "version": 2,
+    "parent_version": 1,
+    "op": "split",
+    "reason": "Separate the two arithmetic queues",
+    "approved_by": "S5",
+    "orggraph": {
+     "units": [
+      {
+       "unit_id": "calc",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": null,
+        "spent_usd": 0.0,
+        "returned_usd": null
+       }
+      },
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1,
+       "status": "running"
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1,
+       "status": "running"
+      }
+     ],
+     "channels": [
+      {
+       "from": "calc",
+       "to": "calc.add",
+       "kind": "report"
+      },
+      {
+       "from": "calc",
+       "to": "calc.subtract",
+       "kind": "report"
+      }
+     ]
+    },
+    "diff": {
+     "added": [
+      "calc.add",
+      "calc.subtract"
+     ],
+     "removed": [],
+     "changed": {
+      "calc": {
+       "owns": [
+        [
+         "add",
+         "subtract"
+        ],
+        []
+       ]
+      }
+     },
+     "channels_added": [
+      [
+       "calc",
+       "calc.add",
+       "report"
+      ],
+      [
+       "calc",
+       "calc.subtract",
+       "report"
+      ]
+     ],
+     "channels_removed": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 10,
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_resumed",
+   "time": "2026-12-14T18:14:20.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "unit_resumed",
+   "data": {
+    "unit_id": "calc",
+    "reason": "split",
+    "lost": []
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 11,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_applied",
+   "time": "2026-12-14T18:14:21.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_applied",
+   "data": {
+    "plan": {
+     "op": "split",
+     "unit": "calc",
+     "reason": "Separate the two arithmetic queues",
+     "moves": [
+      {
+       "kind": "owns",
+       "item": "add",
+       "from": "calc",
+       "to": "calc.add"
+      },
+      {
+       "kind": "owns",
+       "item": "subtract",
+       "from": "calc",
+       "to": "calc.subtract"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      }
+     ],
+     "remove": [],
+     "rights": null
+    },
+    "version": 2,
+    "approved_by": "S5"
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 12,
+   "engine": "claude",
+   "src": "ours",
+   "type": "health_signal",
+   "time": "2026-12-14T18:14:22.440000+00:00",
+   "unit_id": "calc.add",
+   "parent_unit_id": "calc",
+   "turn": 0,
+   "summary": "health_signal",
+   "data": {
+    "unit_id": "calc.add",
+    "signal": "audit_failures",
+    "value": 3,
+    "threshold": 2,
+    "window": 10,
+    "evidence": {
+     "events": 10
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 13,
+   "engine": "claude",
+   "src": "ours",
+   "type": "health_signal",
+   "time": "2026-12-14T18:14:23.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "health_signal",
+   "data": {
+    "unit_id": "calc",
+    "signal": "audit_failures",
+    "value": 4,
+    "threshold": 2,
+    "window": 10,
+    "evidence": {
+     "events": 10
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 14,
+   "engine": "claude",
+   "src": "ours",
+   "type": "diagnosis",
+   "time": "2026-12-14T18:14:24.440000+00:00",
+   "unit_id": "calc.add",
+   "parent_unit_id": "calc",
+   "turn": 0,
+   "summary": "diagnosis",
+   "data": {
+    "unit_id": "calc.add",
+    "signals": [
+     "audit_failures"
+    ],
+    "verdict": "non_structural",
+    "fix": {
+     "kind": "retry",
+     "note": "Repeat arithmetic checks"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 15,
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-14T18:14:25.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "orggraph_version",
+   "data": {
+    "version": 3,
+    "parent_version": 2,
+    "op": "rollback",
+    "reason": "Audit failures increased",
+    "approved_by": "kernel",
+    "orggraph": {
+     "units": [
+      {
+       "unit_id": "calc",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [
+        "add",
+        "subtract"
+       ],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": null,
+        "spent_usd": 0.0,
+        "returned_usd": null
+       }
+      }
+     ],
+     "channels": []
+    },
+    "diff": {
+     "added": [],
+     "removed": [
+      "calc.add",
+      "calc.subtract"
+     ],
+     "changed": {
+      "calc": {
+       "owns": [
+        [],
+        [
+         "add",
+         "subtract"
+        ]
+       ]
+      }
+     },
+     "channels_added": [],
+     "channels_removed": [
+      [
+       "calc",
+       "calc.add",
+       "report"
+      ],
+      [
+       "calc",
+       "calc.subtract",
+       "report"
+      ]
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 16,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_rolled_back",
+   "time": "2026-12-14T18:14:26.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_rolled_back",
+   "data": {
+    "plan": {
+     "op": "split",
+     "unit": "calc",
+     "reason": "Separate the two arithmetic queues",
+     "moves": [
+      {
+       "kind": "owns",
+       "item": "add",
+       "from": "calc",
+       "to": "calc.add"
+      },
+      {
+       "kind": "owns",
+       "item": "subtract",
+       "from": "calc",
+       "to": "calc.subtract"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      }
+     ],
+     "remove": [],
+     "rights": null
+    },
+    "from_version": 2,
+    "to_version": 3,
+    "rule": "regression",
+    "detail": "Audit failures increased"
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 17,
+   "engine": "claude",
+   "src": "ours",
+   "type": "health_signal",
+   "time": "2026-12-14T18:14:27.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "health_signal",
+   "data": {
+    "unit_id": "calc",
+    "signal": "heavy_messaging",
+    "value": 28,
+    "threshold": 20,
+    "window": 10,
+    "evidence": {
+     "events": 10
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 18,
+   "engine": "claude",
+   "src": "ours",
+   "type": "diagnosis",
+   "time": "2026-12-14T18:14:28.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "diagnosis",
+   "data": {
+    "unit_id": "calc",
+    "signals": [
+     "heavy_messaging"
+    ],
+    "verdict": "structural",
+    "plan": {
+     "op": "split",
+     "unit": "calc",
+     "reason": "Separate the two arithmetic queues",
+     "moves": [
+      {
+       "kind": "owns",
+       "item": "add",
+       "from": "calc",
+       "to": "calc.add"
+      },
+      {
+       "kind": "owns",
+       "item": "subtract",
+       "from": "calc",
+       "to": "calc.subtract"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      }
+     ],
+     "remove": [],
+     "rights": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 19,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_proposed",
+   "time": "2026-12-14T18:14:29.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_proposed",
+   "data": {
+    "plan": {
+     "op": "split",
+     "unit": "calc",
+     "reason": "Separate the two arithmetic queues",
+     "moves": [
+      {
+       "kind": "owns",
+       "item": "add",
+       "from": "calc",
+       "to": "calc.add"
+      },
+      {
+       "kind": "owns",
+       "item": "subtract",
+       "from": "calc",
+       "to": "calc.subtract"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "calc.add",
+       "parent": "calc",
+       "depth": 1,
+       "title": "add",
+       "owns": [
+        "add"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      },
+      {
+       "unit_id": "calc.subtract",
+       "parent": "calc",
+       "depth": 1,
+       "title": "subtract",
+       "owns": [
+        "subtract"
+       ],
+       "activities": [],
+       "done_checks": [],
+       "budget_usd": 1
+      }
+     ],
+     "remove": [],
+     "rights": null
+    },
+    "by": "S4"
+   },
+   "meaningful": true
+  },
+  {
+   "run_id": "stage5",
+   "seq": 20,
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-14T18:14:30.440000+00:00",
+   "unit_id": "calc",
+   "parent_unit_id": null,
+   "turn": 0,
+   "summary": "restructure_checked",
+   "data": {
+    "plan_op": "split",
+    "unit": "calc",
+    "stage": "policy",
+    "decision": "refuse",
+    "by": "calc",
+    "rule": "cooldown",
+    "detail": "Wait before retrying"
+   },
+   "meaningful": true
+  }
+ ],
+ "unit": {
+  "unit_id": "calc",
+  "parent_unit_id": null,
+  "goal": "Build arithmetic helpers",
+  "budget": {
+   "budget_usd": 8.0,
+   "spent_usd": 0.0,
+   "cost_is_estimate": true,
+   "unknown_cost_calls": 0,
+   "budget_turns": 80,
+   "spent_turns": 0,
+   "budget_s": 2700.0,
+   "elapsed_s": 0.2,
+   "tokens": {}
+  },
+  "max_rework": 2,
+  "roles": {
+   "charter": "claude haiku",
+   "worker": "claude sonnet",
+   "reviewer": "claude haiku"
+  },
+  "status": "running",
+  "charter": null,
+  "invented_scope": [],
+  "questions": [],
+  "answers": [],
+  "calls": [],
+  "checks": [],
+  "findings": [],
+  "verdicts": [],
+  "guard_blocks": [],
+  "mismatches": [],
+  "worker_results": [],
+  "rework_rounds": 0,
+  "report": null,
+  "ledger": [],
+  "gap_planted": null,
+  "work_mode": null,
+  "plan_proposals": [],
+  "taskgraph": null,
+  "tasks": {},
+  "lanes": [],
+  "s2": null,
+  "integration": [],
+  "load": null,
+  "children": [],
+  "org": null,
+  "spent_usd": 0,
+  "spent_turns": 0
+ },
+ "closed": false,
+ "has_diff": false,
+ "has_tests": false
+}
