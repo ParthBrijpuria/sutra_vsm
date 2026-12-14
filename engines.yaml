@@ -33,7 +33,7 @@ roles:
       - "Bash(git show*)"
       - "Bash(git add*)"
       - "Bash(git commit*)"
-      - "Bash(node *)"  # run JavaScript (a web page's script) when Node is installed; no npm/npx
+      - "Bash(node *)"  # run a JavaScript FILE when Node is installed; the adapter denies node -e/--eval/-p and npm/npx
       - "Bash(cd *)"   # harmless on its own; models like `cd <folder> && python -m pytest`
 
   # S5: writes the unit's charter (one call, structured output). Read-only.

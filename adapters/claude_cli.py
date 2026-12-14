@@ -32,6 +32,10 @@ DENY = [
     "Bash(git push *)", "Bash(git remote *)", "Bash(git fetch *)", "Bash(git pull *)",
     "Bash(git clone *)", "Bash(git config *)", "Bash(npm *)", "Bash(npx *)", "Bash(node *npm*)",
     "WebFetch", "WebSearch",
+    # node may only run files: no inline code (-e/--eval, -p/--print), no REPL, no stdin script
+    *[f"Bash(node {pre}{flag}*)" for flag in ("-e", "--eval", "-p", "--print", "-i", "--interactive",
+                                              "--input-type", "- ") for pre in ("", "* ")],
+    "Bash(node)", "Bash(node -)",
 ]
 # Hooks off, and Claude's file tools refuse any path outside the working folder (Claude Code
 # >= 2.1.314, docs: permissions -> "Block file-tool reads and writes outside the working

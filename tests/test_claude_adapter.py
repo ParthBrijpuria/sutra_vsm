@@ -175,3 +175,11 @@ def test_timeout_stops_early_when_sigint_works(engine):
 def test_permission_summary_never_skips(engine):
     p = engine.permission_summary(spec())
     assert p["mode"] == "dontAsk" and p["skip_permissions"] is False
+
+
+def test_node_can_run_files_but_never_inline_code():
+    from adapters.claude_cli import DENY
+    for rule in ("Bash(node -e*)", "Bash(node * -e*)", "Bash(node --eval*)", "Bash(node -p*)", "Bash(node * --print*)",
+                 "Bash(node -i*)", "Bash(node)", "Bash(node -)"):
+        assert rule in DENY, rule
+    assert not any(r in DENY for r in ("Bash(node *)", "Bash(node *.js*)"))  # running a file stays allowed
