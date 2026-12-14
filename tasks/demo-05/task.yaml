@@ -1,0 +1,10 @@
+id: demo-05
+size: large
+language: python+typescript
+role: worker
+limits:
+  timeout_s: 3000
+  max_turns: 150
+  max_budget_usd: 10.0
+  memory_mb: 4096
+  max_processes: 64

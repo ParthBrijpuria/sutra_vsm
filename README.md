@@ -3,3 +3,46 @@
 # sutra_vsm
 
 Created in [T3 Code](https://t3.codes).
+
+A self-organizing multi-agent system built on Stafford Beer's Viable System Model. **Stage 0 ("the workbench")**
+covers the sandbox, engine adapters, event log, run viewer and demo tasks ([plan](docs/stage0_plan.md),
+[report](docs/stage0_report.md)). **Stage 1 ("one trustworthy unit")** turns "one agent does a task" into a unit
+that understands what it was asked, works within hard limits, gets checked independently and reports back honestly
+([plan](docs/stage1_plan.md), [report](docs/stage1_report.md), [architecture](docs/architecture.md)).
+Only the latest stage runs: type a goal (CLI or the UI's New run) and a unit starts from an empty folder.
+
+### How Stage 1 maps to the VSM
+
+| Part | VSM role | Built as |
+|---|---|---|
+| Charter | S5, identity: what this unit is for | One Claude call (Haiku) + code grounding checks |
+| Worker | S1, operations: doing the work | Claude runs (Sonnet), the Stage 0 worker |
+| Budget and limits | S3, control | Plain code in the kernel: ledger + guard |
+| Auditor | S3\*, audit: checking what really happened | Code tests + a fresh Claude reviewer (Haiku) |
+| Rework after a failed check | S4, adaptation (small form) | Code loop, at most 2 rounds |
+| Coordination | S2 | Not needed: one unit has nothing to coordinate |
+
+> **Standing rule: from now on, a stage is not done until its features are visible in the UI.**
+> See [`ui/ROADMAP.md`](ui/ROADMAP.md) for which views each stage adds.
+
+## Quick start (Windows, local executor)
+
+```sh
+uv venv --python 3.12 .venv
+uv pip install --python .venv/Scripts/python.exe -e .
+.venv/Scripts/vsm ui                        # workbench UI on http://localhost:8787 (builds the frontend once)
+.venv/Scripts/vsm run "build a CLI that ..."  # a fresh goal, run as one unit: charter -> work -> audit -> report
+.venv/Scripts/vsm run --task demo-01        # or a demo task (adds its hidden acceptance tests; --plant-gap to demo rework)
+.venv/Scripts/vsm answer <run> "..."        # answer a unit that stopped with needs_human
+.venv/Scripts/vsm show last                 # replay (add --full, --diff, --raw; --follow for live)
+.venv/Scripts/vsm list
+.venv/Scripts/vsm reindex                   # rebuild var/index.sqlite from the JSONL logs
+.venv/Scripts/vsm check-task                # validate the demo tasks
+.venv/Scripts/python -m pytest              # offline tests
+.venv/Scripts/python -m pytest -m live      # real Claude runs (uses subscription quota)
+```
+
+Frontend development: run `vsm ui --no-open` and then `npm run dev` in `ui/web` (Vite on :5173, proxying `/api`).
+Frontend tests: `npm test` in `ui/web`.
+
+Run data goes to `var/` (git-ignored, kept forever).

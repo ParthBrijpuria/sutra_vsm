@@ -1,0 +1,334 @@
+.run > .bar {
+  flex-shrink: 0;
+}
+.st-done {
+  --c: var(--st-ok);
+}
+.st-failed,
+.st-guard_blocked {
+  --c: var(--del);
+}
+.st-needs_human {
+  --c: var(--st-bad_answer);
+  color: var(--c);
+  border-color: var(--c);
+}
+.st-needs_human .dot,
+.dot.st-needs_human {
+  background: var(--c);
+}
+.composer-card > select {
+  margin: 0 8px 16px 0;
+}
+.run .bar h1, .composer-card .warn {
+  overflow-wrap: anywhere;
+}
+.options .gap-option {
+  display: flex;
+  align-items: center;
+}
+.call-head {
+  padding: 9px;
+  background: var(--panel-2);
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.unit-view {
+  display: grid;
+  gap: 16px;
+  max-width: 1050px;
+  margin: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.unit-card {
+  background: var(--panel);
+  padding: 16px 20px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.unit-card h2,
+.budget-values,
+.flow-tools,
+.inspector header,
+.systems,
+.flow-unit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.unit-card h2 {
+  margin-bottom: 10px;
+}
+.unit-card h2 .muted {
+  font-weight: 400;
+  font-size: 12px;
+}
+.unit-card small,
+.flow-card small {
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+.unit-card summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 500;
+}
+.unit-card summary:hover {
+  color: var(--accent);
+}
+.unit-card details {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+.unit-card ul {
+  padding-left: 20px;
+  margin-top: 4px;
+}
+.source-copy {
+  white-space: pre-wrap;
+  margin: 10px 0;
+}
+.source-copy mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 23%, transparent);
+}
+.attention {
+  border-color: var(--st-bad_answer);
+}
+.attention h2 {
+  color: var(--st-bad_answer);
+}
+.composer-card textarea,
+.unit-card textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 12px;
+  font: inherit;
+  color: inherit;
+}
+.danger {
+  color: var(--del);
+  border-color: currentColor;
+  background: var(--del-bg);
+  font-weight: 600;
+}
+.budget-values,
+.flow-tools,
+.inspector header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.budget-values,
+.call-row {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+.budget-values b,
+.call-row b,
+.flow-card b,
+.flow-unit b,
+.systems b {
+  color: var(--text);
+  font-size: 13px;
+}
+.ledger {
+  margin: 12px 0 4px;
+  height: 7px;
+  background: var(--line-2);
+  border-radius: 4px;
+  position: relative;
+}
+.ledger div {
+  background: var(--accent);
+  border-radius: 4px;
+  height: 100%;
+}
+.ledger i {
+  position: absolute;
+  top: -3px;
+  height: 13px;
+  width: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--panel);
+}
+.call-row {
+  display: grid;
+  grid-template-columns: 30px 96px minmax(110px, 1fr) auto 58px 52px 58px;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 10px 4px;
+  width: 100%;
+  height: auto;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: none;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+.call-row b {
+  text-transform: capitalize;
+}
+.call-row:hover,
+.call-row[aria-expanded="true"] {
+  background: var(--panel-2);
+}
+.call-row span:nth-last-child(-n + 3) {
+  text-align: right;
+}
+.call-detail {
+  padding: 12px 0;
+}
+.check {
+  display: grid;
+  grid-template-columns: 42px 104px 1fr;
+  gap: 8px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.workspace.wide {
+  grid-template-columns: 1fr;
+}
+.wide .run-content {
+  flex: 1;
+  padding: 0;
+}
+.canvas {
+  height: 100%;
+  min-height: 530px;
+  display: flex;
+  flex-direction: column;
+}
+.flow-tools,
+.systems {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.systems {
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--panel);
+  border-block: 1px solid var(--line);
+}
+.systems button {
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  border-color: transparent;
+}
+.systems b {
+  margin-right: 5px;
+}
+.systems button[aria-pressed="true"],
+.systems button:enabled:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.systems button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.flow-area {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+}
+.flow-area .react-flow {
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--line-2);
+  --xy-controls-button-background-color-hover: var(--panel-2);
+  --xy-minimap-background-color: var(--panel);
+  --xy-edge-stroke: var(--muted);
+}
+.flow-area .react-flow__node-stage {
+  cursor: pointer;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.flow-area .react-flow__node-stage:has(.flow-unit) {
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+}
+.flow-area .react-flow__node-stage:is(.picked, :hover),
+.flow-area .react-flow__node-stage:has(.guard) {
+  border-color: var(--accent);
+}
+.flow-area .react-flow__node-stage:has(.guard) {
+  border-color: var(--del);
+}
+.flow-unit {
+  padding: 16px 22px;
+}
+.flow-card {
+  padding: 11px 14px;
+  font-size: 13px;
+  line-height: 21px;
+}
+.flow-card > div {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.flow-card b,
+.flow-unit b {
+  font-size: 15px;
+}
+.flow-card .react-flow__handle {
+  opacity: 0;
+}
+.flow-area .dim {
+  opacity: 0.29;
+}
+.inspector {
+  position: absolute;
+  z-index: 5;
+  background: var(--bg);
+  border-left: 1px solid var(--line-2);
+  inset: 0 0 0 auto;
+  width: min(540px, 100%);
+  padding: 16px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  box-shadow: -12px 0 30px #0002;
+}
+.inspector header {
+  margin-bottom: 16px;
+}
+@media (max-width: 1120px) {
+  .call-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .call-row b {
+    margin-right: auto;
+  }
+  .bar .switch {
+    flex-wrap: wrap;
+  }
+  .wide .run-content {
+    min-height: 70vh;
+  }
+}
+
+.unit-card summary > .muted { margin-left: 10px; }
+
+.runs-list td:not(.run-label) {
+  overflow-wrap: normal;
+}
+.runs-list .audit-only {
+  display: inline-block;
+  max-width: 17ch;
+  white-space: normal;
+  text-wrap: balance;
+}

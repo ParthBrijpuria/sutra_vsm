@@ -1,0 +1,125 @@
+"""S3*, audit: check what really happened, not what the worker says.
+
+Two parts, neither of which sees the worker's reasoning:
+  1. Code checks (they carry the most weight), on a clean copy of the work:
+       own_tests    the project's own tests pass (safe pytest: agent files can't fake it)
+       done_checks  every done check has at least one passing test named test_<id>_...
+       imports      every changed module imports
+       scope        changed files stay inside the run folder, and no agent-config files
+  2. A fresh reviewer: a new model session that sees only the charter, the final files and the
+     diff (never the transcript) and lists gaps as structured findings.
+Verdict: pass = all code checks pass and no high-severity finding.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import PurePosixPath
+
+from kernel.charter import Charter
+from sandbox.manager import CONFIG_NAMES, import_check, safe_pytest
+
+REVIEW_SCHEMA = {
+    "title": "review",
+    "type": "object",
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "what": {"type": "string", "description": "the gap between the charter and the result"},
+                    "evidence": {"type": "string", "description": "file/line or diff hunk that shows it"},
+                    "severity": {"type": "string", "enum": ["high", "medium", "low"]},
+                    "done_check": {"type": "string", "description": "the done check id it concerns, or ''"},
+                },
+                "required": ["what", "evidence", "severity"],
+            },
+        },
+        "summary": {"type": "string"},
+    },
+    "required": ["findings", "summary"],
+}
+MAX_DIFF_CHARS = 60_000
+
+
+def _module_name(path: str) -> str | None:
+    p = PurePosixPath(path)
+    if p.suffix != ".py" or any(part.startswith(".") for part in p.parts):
+        return None
+    if p.name.startswith("test_") or "tests" in p.parts or p.name in ("conftest.py", "setup.py"):
+        return None
+    parts = list(p.with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    if not parts or not all(re.fullmatch(r"[A-Za-z_]\w*", x) for x in parts):
+        return None
+    return ".".join(parts)
+
+
+def code_checks(copy_dir, scratch, charter: Charter, changed: list[str]) -> list[dict]:
+    """Return [{name, passed, detail, ...}] for the four code checks."""
+    out: list[dict] = []
+    tests = safe_pytest(copy_dir, ["."], scratch, name="audit")
+    ran = tests["total"] > 0 and tests["exit_code"] is not None
+    ok = ran and tests["failed"] == 0 and tests["errors"] == 0
+    detail = (f"{tests['passed']}/{tests['total']} passed" if ran else "no tests ran") + \
+        (f"; failing: {', '.join(c['name'] for c in tests['cases'] if c['outcome'] in ('failed', 'error'))[:400]}"
+         if ran and not ok else "")
+    out.append({"name": "own_tests", "passed": ok, "detail": detail,
+                "counts": {k: tests[k] for k in ("total", "passed", "failed", "errors", "skipped")},
+                "output_tail": tests["output_tail"][-1500:] if not ok else ""})
+
+    missing, failing = [], []
+    for dc in charter.done_checks:
+        mine = [c for c in tests["cases"] if re.search(rf"(^|::|\.)test_{dc.id}(_|$|\[)", c["name"], re.I)]
+        if not mine:
+            missing.append(dc.id)
+        elif any(c["outcome"] != "passed" for c in mine):
+            failing.append(dc.id)
+    out.append({"name": "done_checks", "passed": not missing and not failing,
+                "detail": "all done checks have passing tests" if not (missing or failing) else
+                ("; ".join(x for x in (f"no test for {', '.join(missing)}" if missing else "",
+                                      f"failing tests for {', '.join(failing)}" if failing else "") if x)),
+                "missing": missing, "failing": failing})
+
+    mods = sorted({m for p in changed if (m := _module_name(p))})
+    errors = {m: e for m, e in import_check(copy_dir, mods).items() if e}
+    out.append({"name": "imports", "passed": not errors,
+                "detail": f"{len(mods)} changed modules import" if not errors else
+                "; ".join(f"{m}: {e}" for m, e in errors.items())[:600], "modules": mods})
+
+    bad = [p for p in changed if p.startswith(("/", "../")) or ".." in PurePosixPath(p).parts
+           or ":" in p or any(part in CONFIG_NAMES for part in PurePosixPath(p).parts)]
+    out.append({"name": "scope", "passed": not bad,
+                "detail": f"{len(changed)} changed files, all inside the run folder" if not bad else
+                f"outside the allowed folder or agent config: {', '.join(bad)}", "files": changed})
+    return out
+
+
+def review_prompt(charter: Charter, patch: str) -> str:
+    diff = patch if len(patch) <= MAX_DIFF_CHARS else patch[:MAX_DIFF_CHARS] + "\n… (diff truncated; read the files)"
+    return ("CHARTER (the contract the work must meet):\n" + json.dumps(charter.model_dump(), indent=2) +
+            "\n\nDIFF (all changes, against the starting files; the current folder holds the final files):\n" + diff)
+
+
+def verdict(checks: list[dict], findings: list[dict]) -> tuple[bool, list[str]]:
+    reasons = [f"{c['name']}: {c['detail']}" for c in checks if not c["passed"]]
+    reasons += [f"high: {f.get('what')}" for f in findings if f.get("severity") == "high"]
+    return not reasons, reasons
+
+
+def rework_prompt(round_: int, checks: list[dict], findings: list[dict]) -> str:
+    lines = [f"An independent audit of your work failed (rework round {round_}). Fix these, then report again.", ""]
+    failed = [c for c in checks if not c["passed"]]
+    if failed:
+        lines += ["CODE CHECKS THAT FAILED:", *[f"- {c['name']}: {c['detail']}" for c in failed], ""]
+        tail = next((c.get("output_tail") for c in failed if c.get("output_tail")), "")
+        if tail:
+            lines += ["Test output (tail):", tail, ""]
+    if findings:
+        lines += ["REVIEWER FINDINGS:", *[f"- [{f.get('severity')}] {f.get('what')} (evidence: {f.get('evidence')})"
+                                          for f in findings], ""]
+    lines.append("Remember: every done check needs a passing test named test_<id>_...; stay inside the charter.")
+    return "\n".join(lines)

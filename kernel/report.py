@@ -1,0 +1,47 @@
+"""The upward report: what a parent unit will read in later stages.
+
+Built from data, not from a model. The only model-written part is the 2-3 line summary,
+which is the worker's own final summary (no extra call). If it disagrees with the checks,
+the checks win: the report's status comes from the audit, and the mismatch is logged.
+"""
+
+from __future__ import annotations
+
+from kernel.unit import UnitStatus
+
+
+def summary_mismatch(claimed: str | None, status: UnitStatus) -> str | None:
+    """The worker's claim vs. what the checks found. None when they agree (or nothing was claimed)."""
+    if claimed is None:
+        return None
+    if claimed == "done" and status != UnitStatus.done:
+        return f"worker said done; checks say {status.value}"
+    if claimed in ("failed", "need_help") and status == UnitStatus.done:
+        return f"worker said {claimed}; checks passed"
+    return None
+
+
+def build(*, unit_id: str, run_id: str, status: UnitStatus, charter: dict | None, checks: list[dict],
+          findings: list[dict], verdict_passed: bool | None, rounds: int, ledger: dict, worker: dict | None,
+          questions: list[dict], evidence: dict, notes: list[str]) -> dict:
+    claimed = (worker or {}).get("status")
+    mismatch = summary_mismatch(claimed, status)
+    open_issues = [f"[{f.get('severity')}] {f.get('what')}" for f in findings] if status != UnitStatus.done else \
+        [f"[{f.get('severity')}] {f.get('what')}" for f in findings if f.get("severity") != "low"]
+    open_issues += [f"check {c['name']}: {c['detail']}" for c in checks if not c["passed"]]
+    open_issues += notes
+    return {
+        "unit_id": unit_id, "run_id": run_id, "status": status.value,
+        "charter": {k: (charter or {}).get(k) for k in ("goal", "deliverable", "for_whom")}
+        | {"done_checks": [f"{d['id']}: {d['text']}" for d in (charter or {}).get("done_checks", [])]},
+        "checks": [{k: c[k] for k in ("name", "passed", "detail")} for c in checks],
+        "audit": {"passed": verdict_passed, "rework_rounds": rounds, "findings": findings},
+        "spend": ledger,
+        "summary": (worker or {}).get("summary"),  # model-written (the worker's own words)
+        "claimed_status": claimed,
+        "claims": (worker or {}).get("claims", []),
+        "summary_mismatch": mismatch,
+        "open_issues": open_issues,
+        "open_questions": questions,
+        "evidence": evidence,
+    }

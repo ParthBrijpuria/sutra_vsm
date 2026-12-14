@@ -1,0 +1,207 @@
+{
+  "properties": {
+    "goal": {
+      "description": "the user's words, unchanged",
+      "title": "Goal",
+      "type": "string"
+    },
+    "clarifications": {
+      "description": "a human's answers to open questions",
+      "items": {
+        "type": "string"
+      },
+      "title": "Clarifications",
+      "type": "array"
+    },
+    "deliverable": {
+      "title": "Deliverable",
+      "type": "string"
+    },
+    "for_whom": {
+      "title": "For Whom",
+      "type": "string"
+    },
+    "done_checks": {
+      "items": {
+        "properties": {
+          "text": {
+            "description": "the item, in a short sentence",
+            "title": "Text",
+            "type": "string"
+          },
+          "source": {
+            "description": "the exact words in the goal this item comes from",
+            "title": "Source",
+            "type": "string"
+          },
+          "id": {
+            "default": "",
+            "description": "set by the kernel: dc1, dc2, ...",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source"
+        ],
+        "title": "DoneCheck",
+        "type": "object"
+      },
+      "title": "Done Checks",
+      "type": "array"
+    },
+    "constraints": {
+      "items": {
+        "properties": {
+          "text": {
+            "description": "the item, in a short sentence",
+            "title": "Text",
+            "type": "string"
+          },
+          "source": {
+            "description": "the exact words in the goal this item comes from",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source"
+        ],
+        "title": "Sourced",
+        "type": "object"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "out_of_scope": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Out Of Scope",
+      "type": "array"
+    },
+    "budget": {
+      "properties": {
+        "usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usd"
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turns"
+        },
+        "time_s": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time S"
+        },
+        "max_rework": {
+          "default": 2,
+          "title": "Max Rework",
+          "type": "integer"
+        },
+        "cost_is_estimate": {
+          "default": true,
+          "title": "Cost Is Estimate",
+          "type": "boolean"
+        }
+      },
+      "title": "Budget",
+      "type": "object"
+    },
+    "decision_rights": {
+      "properties": {
+        "may_decide": {
+          "description": "what the unit may decide alone (e.g. internal design)",
+          "items": {
+            "type": "string"
+          },
+          "title": "May Decide",
+          "type": "array"
+        },
+        "must_ask": {
+          "description": "what it must ask a human about",
+          "items": {
+            "type": "string"
+          },
+          "title": "Must Ask",
+          "type": "array"
+        },
+        "never": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Never",
+          "type": "array"
+        }
+      },
+      "required": [
+        "may_decide",
+        "must_ask"
+      ],
+      "title": "DecisionRights",
+      "type": "object"
+    },
+    "open_questions": {
+      "items": {
+        "properties": {
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "description": "the words in the goal that are unclear or contradict each other",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "Question",
+        "type": "object"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "goal",
+    "deliverable",
+    "for_whom",
+    "done_checks",
+    "constraints",
+    "out_of_scope",
+    "budget",
+    "decision_rights",
+    "open_questions"
+  ],
+  "title": "Charter",
+  "type": "object"
+}

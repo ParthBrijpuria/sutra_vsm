@@ -1,0 +1,431 @@
+"""Sandbox manager: the only module that knows how agent processes are hosted.
+
+Stage 0a hosts runs locally (docs/stage0_plan.md, changes #1, #4, #5, #9):
+  - LocalSandbox: a fresh temp folder per run, a separate folder for checks.
+  - LocalExecutor: starts processes with an explicit minimal environment inside a
+    Windows Job Object (process-group on POSIX), so a timeout kills the whole tree.
+A DockerExecutor (and the only `docker` calls in the project) will live here later.
+"""
+
+from __future__ import annotations
+
+import collections
+import json
+import os
+import shutil
+import signal as _signal
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterator
+
+from adapters.base import FORBIDDEN_ENV, clean_env
+
+IS_WINDOWS = os.name == "nt"
+
+# Agent-config files a task folder must never contain and an agent must not plant (rule 3).
+CONFIG_NAMES = {".claude", ".codex", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
+# Noise we never freeze or diff.
+IGNORED_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+# OS variables a Windows process needs to function at all. Everything else is dropped.
+_WINDOWS_BASE_VARS = (
+    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "OS",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "APPDATA", "LOCALAPPDATA",
+    "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "TEMP", "TMP",
+)
+_POSIX_BASE_VARS = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "SHELL")
+
+
+@dataclass
+class Limits:
+    timeout_s: int = 900  # wall clock; enforced by the adapter's kill sequence
+    memory_mb: int = 4096  # whole process tree (job object); ignored on POSIX for now
+    max_processes: int = 64
+    cpus: float | None = None  # TODO: needs Docker (or job CPU rate control)
+
+    def as_dict(self) -> dict:
+        return {"timeout_s": self.timeout_s, "memory_mb": self.memory_mb,
+                "max_processes": self.max_processes, "cpus": self.cpus, "enforced_by": "job_object" if IS_WINDOWS else "process_group"}
+
+
+def tool_path_dirs() -> list[str]:
+    """Directories the agent's Bash/python calls may find programs in."""
+    dirs = [str(Path(sys.executable).parent)]  # python + pytest from the kernel's venv
+    git = shutil.which("git")
+    if git:
+        dirs.append(str(Path(git).parent))
+    if IS_WINDOWS:
+        dirs.append(os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32"))
+    else:
+        dirs += ["/usr/local/bin", "/usr/bin", "/bin"]
+    return list(dict.fromkeys(dirs))
+
+
+AGENT_PYTEST = "pytest==9.2.0"  # same pytest as the kernel's venv
+_agent_python_lock = threading.Lock()
+
+
+def _shared_base_python() -> Path | None:
+    """A Python that other local users (Codex's sandbox users) may execute: not one under the profile."""
+    explicit = os.environ.get("VSM_AGENT_PYTHON_BASE")
+    if explicit:
+        return Path(explicit)
+    profile = Path(os.environ.get("USERPROFILE", Path.home())).resolve()
+    for cand in [shutil.which("python"), *Path("C:/").glob("Python3*/python.exe")]:
+        if cand and profile not in Path(cand).resolve().parents and "WindowsApps" not in str(cand):
+            return Path(cand)
+    return None
+
+
+def agent_python_scripts(root: Path | None = None) -> str | None:
+    """Scripts dir of a venv the Codex sandbox user can run (python + pytest), created once.
+
+    The kernel's own venv is a uv trampoline into %APPDATA%, which a different Windows user
+    can't execute. This venv lives under %TEMP%/vsm-runs (readable by the sandbox users, not
+    writable inside the sandbox) and is built from a Python outside the user profile.
+    Returns None where it isn't needed (non-Windows) or can't be built.
+    """
+    if not IS_WINDOWS:
+        return None
+    root = root or Path(tempfile.gettempdir()) / "vsm-runs" / "_agent-python"
+    scripts = root / "Scripts"
+    with _agent_python_lock:
+        if (scripts / "python.exe").exists() and (root / "vsm-ready").exists():
+            return str(scripts)
+        base = _shared_base_python()
+        if base is None:
+            return None
+        _rmtree(root)
+        env = {k: v for k, v in os.environ.items() if k.upper() not in FORBIDDEN_ENV}
+        subprocess.run([str(base), "-m", "venv", str(root)], check=True, capture_output=True, env=env)
+        subprocess.run([str(scripts / "python.exe"), "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                        AGENT_PYTEST], check=True, capture_output=True, env=env)
+        (root / "vsm-ready").write_text(f"{base}\n{AGENT_PYTEST}\n", encoding="utf-8")
+        return str(scripts)
+
+
+def base_env() -> dict[str, str]:
+    names = _WINDOWS_BASE_VARS if IS_WINDOWS else _POSIX_BASE_VARS
+    env = {k: os.environ[k] for k in names if k in os.environ}
+    env["PATH"] = os.pathsep.join(tool_path_dirs())
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"  # keeps __pycache__ out of diffs
+    return env
+
+
+# ---------------------------------------------------------------------------
+# Executor
+# ---------------------------------------------------------------------------
+
+class LocalProc:
+    def __init__(self, popen: subprocess.Popen, job, stdin_text: str | None):
+        self.popen = popen
+        self.job = job
+        self._stderr = collections.deque(maxlen=64)
+        threading.Thread(target=self._drain_stderr, daemon=True).start()
+        threading.Thread(target=self._feed_stdin, args=(stdin_text,), daemon=True).start()
+
+    def _feed_stdin(self, text: str | None) -> None:
+        try:
+            if text:
+                self.popen.stdin.write(text.encode("utf-8"))
+            self.popen.stdin.close()
+        except OSError:
+            pass  # process died early; the adapter will see EOF and classify it
+
+    def _drain_stderr(self) -> None:
+        for chunk in iter(lambda: self.popen.stderr.read1(4096), b""):
+            self._stderr.append(chunk)
+
+    def lines(self) -> Iterator[str]:
+        for raw in self.popen.stdout:
+            yield raw.decode("utf-8", errors="replace").rstrip("\r\n")
+
+    def stderr_tail(self) -> str:
+        return b"".join(self._stderr).decode("utf-8", errors="replace")[-8192:]
+
+    def signal(self, sig: int) -> None:
+        if not IS_WINDOWS:
+            os.killpg(self.popen.pid, sig)
+            return
+        if sig == _signal.SIGINT:
+            # Needs a shared console; best effort only (the next steps are hard kills).
+            os.kill(self.popen.pid, _signal.CTRL_BREAK_EVENT)
+        elif sig == _signal.SIGTERM:
+            subprocess.run(["taskkill", "/T", "/PID", str(self.popen.pid)], capture_output=True)
+        else:  # SIGKILL: the whole job, including orphaned grandchildren
+            self.job.terminate(1)
+
+    def wait(self, timeout_s: float) -> int | None:
+        try:
+            return self.popen.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def is_alive(self) -> bool:
+        if IS_WINDOWS:
+            return self.job.active_processes() > 0
+        try:
+            os.killpg(self.popen.pid, 0)
+            return True
+        except (ProcessLookupError, PermissionError):
+            return False
+
+
+class LocalExecutor:
+    """Runs commands on this machine with an explicit environment (never inherited)."""
+
+    def __init__(self, limits: Limits | None = None):
+        self.limits = limits or Limits()
+        self._jobs: list = []
+
+    def start(self, argv: list[str], env: dict[str, str], cwd: str, stdin_text: str | None = None) -> LocalProc:
+        full_env = clean_env({**base_env(), **env})
+        assert not any(k.upper() in FORBIDDEN_ENV for k in full_env)
+        if IS_WINDOWS:
+            from sandbox.winjob import Job
+            job = Job(memory_mb=self.limits.memory_mb, max_processes=self.limits.max_processes)
+            self._jobs.append(job)
+            # Start suspended so the job holds the process before it can spawn anything.
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000004  # CREATE_SUSPENDED
+            popen = subprocess.Popen(argv, cwd=cwd, env=full_env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+            try:
+                job.assign(popen.pid)
+            finally:
+                import ctypes
+                ctypes.WinDLL("ntdll").NtResumeProcess(int(popen._handle))
+        else:
+            job = None
+            popen = subprocess.Popen(argv, cwd=cwd, env=full_env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        return LocalProc(popen, job, stdin_text)
+
+    def close(self) -> None:
+        for job in self._jobs:
+            job.terminate(1)
+            job.close()
+        self._jobs.clear()
+
+
+# ---------------------------------------------------------------------------
+# Sandbox lifecycle: create, set up, exec, freeze, check, delete
+# ---------------------------------------------------------------------------
+
+def _git(cwd: Path, *args: str, check: bool = True) -> str:
+    # Our own identity and no signing: the user's git config must not affect the sandbox repo.
+    cmd = ["git", "-c", "user.name=vsm-kernel", "-c", "user.email=vsm@localhost",
+           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args]
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if check and p.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {p.stderr.strip()}")
+    return p.stdout
+
+
+def _rmtree(path: Path) -> list[str]:
+    """Delete a tree; return what couldn't be deleted instead of failing.
+
+    Leftovers happen with Codex on Windows: folders its sandbox user made with tempfile.mkdtemp
+    carry an owner-only ACL, so we can neither list nor delete them.
+    """
+    left: list[str] = []
+
+    def onerror(func, p, _exc):  # git object files are read-only on Windows
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            left.append(str(p))
+    if path.exists():
+        shutil.rmtree(path, onerror=onerror)
+    # Report only the topmost unreadable paths (their parents fail to delete as a consequence).
+    left = list(dict.fromkeys(left))
+    return [p for p in left if not any(q != p and q.startswith(p + os.sep) for q in left)]
+
+
+def _copy_tree(src: Path, dst: Path, skip: set[str]) -> None:
+    shutil.copytree(src, dst, ignore=lambda _d, names: [n for n in names if n in skip], dirs_exist_ok=True)
+
+
+def find_config_files(root: Path) -> list[str]:
+    hits = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d != ".git"]
+        for name in list(dirnames) + filenames:
+            if name in CONFIG_NAMES:
+                hits.append(str((Path(dirpath) / name).relative_to(root)).replace("\\", "/"))
+    return sorted(hits)
+
+
+@dataclass
+class LocalSandbox:
+    run_id: str
+    root: Path = field(default_factory=lambda: Path(tempfile.gettempdir()) / "vsm-runs")
+    limits: Limits = field(default_factory=Limits)
+
+    def __post_init__(self):
+        self.base = Path(self.root) / self.run_id
+        self.work = self.base / "work"
+        self.check_dir = self.base / "check"
+        self._executor: LocalExecutor | None = None
+        self.start_commit: str | None = None
+
+    # 1. create
+    def create(self) -> dict:
+        if self.base.exists():
+            raise RuntimeError(f"sandbox {self.base} already exists")
+        self.work.mkdir(parents=True)
+        return {"kind": "local", "workdir": str(self.work), "limits": self.limits.as_dict()}
+
+    # 2. set up
+    def setup(self, starter: Path) -> str:
+        if starter.exists():
+            _copy_tree(starter, self.work, IGNORED_NAMES)
+        _git(self.work, "init", "-q", "-b", "main")
+        (self.work / ".git" / "info").mkdir(parents=True, exist_ok=True)
+        (self.work / ".git" / "info" / "exclude").write_text("__pycache__/\n.pytest_cache/\n*.pyc\n")
+        _git(self.work, "add", "-A")
+        _git(self.work, "commit", "-q", "--allow-empty", "-m", "start")
+        self.start_commit = _git(self.work, "rev-parse", "HEAD").strip()
+        return self.start_commit
+
+    # 3. exec
+    def executor(self) -> LocalExecutor:
+        if self._executor is None:
+            self._executor = LocalExecutor(self.limits)
+        return self._executor
+
+    # rule 3: config files the agent wrote
+    def config_files(self) -> list[str]:
+        return find_config_files(self.work)
+
+    def remove_config_files(self) -> list[str]:
+        found = self.config_files()
+        for rel in found:
+            p = self.work / rel
+            _rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+        return found
+
+    def _start(self) -> str:
+        return self.start_commit or _git(self.work, "rev-list", "--max-parents=0", "HEAD").split()[0]
+
+    def diff(self) -> tuple[str, dict, list[str]]:
+        """(patch, stats, changed paths) of the work folder against the "start" commit."""
+        _git(self.work, "add", "-A")
+        # Diff against "start", not HEAD: the agent may have made commits of its own.
+        start = self._start()
+        patch = _git(self.work, "diff", "--cached", "--binary", start)
+        added = deleted = files = 0
+        paths: list[str] = []
+        for line in _git(self.work, "diff", "--cached", "--numstat", "--no-renames", start).splitlines():
+            a, d, name = line.split("\t", 2)
+            files += 1
+            paths.append(name)
+            added += int(a) if a.isdigit() else 0
+            deleted += int(d) if d.isdigit() else 0
+        return patch, {"files_changed": files, "lines_added": added, "lines_deleted": deleted}, paths
+
+    # 4. freeze
+    def freeze(self, out_dir: Path) -> dict:
+        final = out_dir / "final"
+        _rmtree(final)
+        _copy_tree(self.work, final, IGNORED_NAMES)
+        patch, stats, _paths = self.diff()
+        (out_dir / "diff.patch").write_text(patch, encoding="utf-8")
+        return stats
+
+    # Stage 1: a clean copy of the current work for the auditor / reviewer (never the work folder)
+    def copy_work(self, name: str) -> Path:
+        dest = self.base / name
+        _rmtree(dest)
+        _copy_tree(self.work, dest, IGNORED_NAMES)
+        return dest
+
+    # 5. check: a separate copy that the agent never touched, plus the tests
+    def check(self, final_dir: Path, acceptance_dir: Path, out_dir: Path, timeout_s: int = 300) -> dict:
+        _rmtree(self.check_dir)
+        _copy_tree(final_dir, self.check_dir, IGNORED_NAMES)
+        _rmtree(self.check_dir / "acceptance_tests")  # the agent can't pre-plant tests
+        shutil.copytree(acceptance_dir, self.check_dir / "acceptance_tests")
+        result = safe_pytest(self.check_dir, ["acceptance_tests"], self.base, timeout_s=timeout_s)
+        (out_dir / "tests.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        return result
+
+    # 6. delete
+    def delete(self) -> list[str]:
+        """Remove the run folder. Returns paths that couldn't be removed (normally none)."""
+        if self._executor:
+            self._executor.close()
+        return _rmtree(self.base)
+
+
+def safe_pytest(copy_dir: Path, targets: list[str], scratch: Path, *, timeout_s: int = 300,
+                name: str = "pytest") -> dict:
+    """Run pytest on a copy of agent-written code so that nothing in the copy can change HOW
+    pytest runs (Stage 1, step 0):
+      -I            isolated mode: the current folder is NOT on sys.path, PYTHON* vars and the
+                    user site are ignored -> an agent-written pytest.py / sitecustomize.py can't
+                    shadow the real ones;
+      -c <our ini>  our config, outside the copy (agent pytest.ini/pyproject/setup.cfg ignored);
+                    it puts the copy on sys.path only after pytest itself has been imported;
+      --noconftest  agent-written conftest.py files are never loaded.
+    Known gap (docs/stage1_plan.md #6): the code under test still runs in pytest's process.
+    """
+    scratch.mkdir(parents=True, exist_ok=True)
+    ini = scratch / f"{name}_check.ini"
+    ini.write_text(f"[pytest]\naddopts =\npythonpath = {Path(copy_dir).as_posix()}\n", encoding="utf-8")
+    junit = scratch / f"{name}_junit.xml"
+    junit.unlink(missing_ok=True)
+    cmd = [sys.executable, "-I", "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider",
+           "--noconftest", "-c", str(ini), "--rootdir", str(copy_dir), f"--junitxml={junit}"]
+    started = time.monotonic()
+    try:
+        p = subprocess.run(cmd, cwd=copy_dir, env=base_env(), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout_s)
+        exit_code, output = p.returncode, p.stdout[-20000:] + p.stderr[-5000:]
+    except subprocess.TimeoutExpired:
+        exit_code, output = None, f"{name} timed out"
+    return {"exit_code": exit_code, "duration_s": round(time.monotonic() - started, 2),
+            **_parse_junit(junit), "output_tail": output[-4000:]}
+
+
+def import_check(copy_dir: Path, modules: list[str], timeout_s: int = 60) -> dict[str, str | None]:
+    """Import each module from a clean copy, isolated (-I) like safe_pytest. None = imported OK."""
+    out: dict[str, str | None] = {}
+    for mod in modules:
+        code = f"import sys; sys.path.insert(0, {str(copy_dir)!r}); import {mod}"
+        try:
+            p = subprocess.run([sys.executable, "-I", "-c", code], cwd=copy_dir, env=base_env(), capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
+            out[mod] = None if p.returncode == 0 else (p.stderr.strip().splitlines() or ["failed"])[-1][:300]
+        except subprocess.TimeoutExpired:
+            out[mod] = "import timed out"
+    return out
+
+
+def _parse_junit(path: Path) -> dict:
+    counts = {"total": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "cases": []}
+    if not path.exists():
+        return counts
+    for case in ET.parse(path).getroot().iter("testcase"):
+        outcome = "passed"
+        message = ""
+        for tag in ("failure", "error", "skipped"):
+            el = case.find(tag)
+            if el is not None:
+                outcome = {"failure": "failed", "error": "errors", "skipped": "skipped"}[tag]
+                message = (el.get("message") or "")[:300]
+                break
+        counts["total"] += 1
+        counts[outcome] += 1
+        counts["cases"].append({"name": f"{case.get('classname')}::{case.get('name')}",
+                                "outcome": "error" if outcome == "errors" else outcome, "message": message})
+    return counts

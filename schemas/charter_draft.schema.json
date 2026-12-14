@@ -1,0 +1,134 @@
+{
+  "description": "What the charter-writing model fills in.",
+  "properties": {
+    "deliverable": {
+      "description": "what will exist at the end, concretely (files, functions)",
+      "title": "Deliverable",
+      "type": "string"
+    },
+    "for_whom": {
+      "description": "who the result is for",
+      "title": "For Whom",
+      "type": "string"
+    },
+    "done_checks": {
+      "description": "how we'll know it's done: short test ideas, each with its source words",
+      "items": {
+        "properties": {
+          "text": {
+            "description": "the item, in a short sentence",
+            "title": "Text",
+            "type": "string"
+          },
+          "source": {
+            "description": "the exact words in the goal this item comes from",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source"
+        ],
+        "title": "Sourced",
+        "type": "object"
+      },
+      "title": "Done Checks",
+      "type": "array"
+    },
+    "constraints": {
+      "description": "rules the result must follow, each with its source words",
+      "items": {
+        "properties": {
+          "text": {
+            "description": "the item, in a short sentence",
+            "title": "Text",
+            "type": "string"
+          },
+          "source": {
+            "description": "the exact words in the goal this item comes from",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source"
+        ],
+        "title": "Sourced",
+        "type": "object"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "out_of_scope": {
+      "description": "things this unit will NOT do",
+      "items": {
+        "type": "string"
+      },
+      "title": "Out Of Scope",
+      "type": "array"
+    },
+    "decision_rights": {
+      "properties": {
+        "may_decide": {
+          "description": "what the unit may decide alone (e.g. internal design)",
+          "items": {
+            "type": "string"
+          },
+          "title": "May Decide",
+          "type": "array"
+        },
+        "must_ask": {
+          "description": "what it must ask a human about",
+          "items": {
+            "type": "string"
+          },
+          "title": "Must Ask",
+          "type": "array"
+        }
+      },
+      "required": [
+        "may_decide",
+        "must_ask"
+      ],
+      "title": "DecisionRightsDraft",
+      "type": "object"
+    },
+    "open_questions": {
+      "description": "anything unclear or contradictory; empty if none",
+      "items": {
+        "properties": {
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "description": "the words in the goal that are unclear or contradict each other",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "Question",
+        "type": "object"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "deliverable",
+    "for_whom",
+    "done_checks",
+    "constraints",
+    "out_of_scope",
+    "decision_rights",
+    "open_questions"
+  ],
+  "title": "charter",
+  "type": "object"
+}

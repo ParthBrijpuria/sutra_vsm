@@ -1,0 +1,41 @@
+"""engines.yaml policy: Claude is the main engine; roles use only Claude Haiku or Sonnet."""
+
+from kernel import config
+from kernel.tasks import list_tasks, load_task
+
+
+def test_roles_use_only_claude_haiku_or_sonnet():
+    cfg = config.load_engines()
+    assert cfg["default_engine"] == "claude"
+    for name in cfg["roles"]:
+        rc = config.role_config(name)
+        assert rc.engine == "claude", name
+        assert rc.model in ("haiku", "sonnet"), (name, rc.model)
+        assert (config.ROLES / f"{name}.md").exists(), name
+
+
+def test_unit_roles_are_sonnet_worker_and_haiku_management():
+    assert config.role_config("worker").model == "sonnet"
+    assert config.role_config("charter").model == "haiku" and config.role_config("reviewer").model == "haiku"
+    # only the latest stage's roles exist: the Stage 0 single-agent "quick" role is gone
+    assert set(config.load_engines()["roles"]) == {"charter", "worker", "reviewer"}
+
+
+def test_codex_stays_configured_but_unused_by_default():
+    cfg = config.load_engines()
+    assert "codex" in cfg["engines"]
+    assert config.role_config("worker", engine="codex").engine == "codex"  # still selectable per run
+
+
+def test_charter_and_reviewer_are_cheap_and_read_only():
+    for role in ("charter", "reviewer"):
+        rc = config.role_config(role)
+        assert rc.engine == "claude" and rc.model in ("haiku", "sonnet")
+        assert set(rc.tools) <= {"Read", "Glob", "Grep"}, role  # they never change files
+
+
+def test_worker_bash_is_narrow():
+    tools = config.role_config("worker").tools
+    bash = [t for t in tools if t.startswith("Bash")]
+    assert "Bash(python *)" not in bash and "Bash(git *)" not in bash  # step 0: no blanket rules
+    assert all(t.startswith(("Bash(python -m pytest", "Bash(pytest", "Bash(git ", "Bash(cd ")) for t in bash), bash

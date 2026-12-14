@@ -1,0 +1,171 @@
+"""Common event schema + append-only JSONL writer.
+
+Every run has two files in var/logs/:
+  <run_id>.<engine>.jsonl   the engine's raw lines, untouched (written by the adapter)
+  <run_id>.events.jsonl     this schema: agent events (translated) + our own events
+Nothing downstream needs to know which engine produced an agent event.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterator, Literal
+
+from pydantic import BaseModel, Field
+
+from adapters.base import AgentEvent
+
+# Events the kernel itself emits (src="ours").
+OUR_EVENTS = {
+    "run_started", "sandbox_created", "limits_set", "followup_sent", "config_file_written",
+    "run_finished", "tests_checked", "usage_limited", "auth_error", "infra_error",
+    # additions (docs/stage0_plan.md): freeze summary, cleanup, and the end-of-run marker
+    "freeze_done", "sandbox_deleted", "run_closed",
+    # Stage 1: one trustworthy unit (docs/stage1_plan.md, "Event contract")
+    "unit_started", "call_started", "call_finished", "charter_set", "invented_scope",
+    "needs_human", "human_answer", "run_resumed", "worker_result", "check_result",
+    "review_findings", "audit_verdict", "rework_sent", "gap_planted", "guard_blocked",
+    "report_mismatch", "unit_report", "unit_finished",
+}
+# The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
+VSM_OF = {
+    "charter_set": "S5", "invented_scope": "S5", "needs_human": "S5", "human_answer": "S5",
+    "unit_report": "S5", "worker_result": "S1", "guard_blocked": "S3", "check_result": "S3*",
+    "review_findings": "S3*", "audit_verdict": "S3*", "rework_sent": "S4",
+}
+PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*"}
+# Agent event types produced by the adapters' translators.
+AGENT_EVENTS = {"session_started", "message", "thinking", "tool_call", "tool_result",
+                "permission_denied", "limit_info", "final", "notice", "other"}
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+class Event(BaseModel):
+    seq: int
+    run_id: str
+    engine: str
+    src: Literal["agent", "ours"]
+    type: str
+    time: str
+    unit_id: str | None = None  # Stage 1+: the operational unit this event belongs to
+    parent_unit_id: str | None = None  # Stage 1+: recursion parent (None until Stage 3)
+    call_id: str | None = None  # Stage 1+: the engine call (session) this event came from
+    # Stage 1 calls: the model's turn inside the call (1, 2, ...; 0 for kernel events).
+    # Stage 0 runs (no call_id): 0 = first invocation, 1 = the follow-up.
+    turn: int = 0
+    summary: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class EventLog:
+    """Appends events for one run. Flushes every line so `vsm show --follow` works
+    from another terminal while the run is in progress."""
+
+    def __init__(self, path: Path, run_id: str, engine: str):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.run_id, self.engine = run_id, engine
+        self.turn = 0
+        self.unit_id: str | None = None
+        self.call_id: str | None = None  # set by the unit runner around each call
+        self._in_response = False
+        self.listeners: list[Callable[[Event], None]] = []
+        self._seq = sum(1 for _ in open(self.path, encoding="utf-8")) if self.path.exists() else 0
+
+    def _write(self, src: str, type_: str, summary: str, data: dict) -> Event:
+        ev = Event(seq=self._seq, run_id=self.run_id, engine=self.engine, src=src, type=type_,
+                   time=now_iso(), turn=self.turn, summary=summary, data=data,
+                   unit_id=self.unit_id, call_id=self.call_id)
+        self._seq += 1
+        with open(self.path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(ev.model_dump_json() + "\n")
+        for cb in self.listeners:
+            cb(ev)
+        return ev
+
+    def ours(self, type_: str, summary: str = "", /, **data: Any) -> Event:
+        assert type_ in OUR_EVENTS, type_
+        if self.call_id is None:
+            return self._write("ours", type_, summary, data)
+        turn, self.turn = self.turn, 0  # kernel events have turn 0, even inside a call
+        try:
+            return self._write("ours", type_, summary, data)
+        finally:
+            self.turn = turn
+
+    def start_call(self, call_id: str) -> None:
+        self.call_id, self.turn, self._in_response = call_id, 0, False
+
+    def end_call(self) -> None:
+        self.call_id, self.turn, self._in_response = None, 0, False
+
+    def agent(self, ev: AgentEvent) -> Event:
+        if self.call_id is not None:
+            # A real turn number: a new turn starts when the model begins a response
+            # (message/thinking/tool_call) after anything else (start, tool results).
+            responding = ev.type in ("message", "thinking", "tool_call")
+            if responding and not self._in_response:
+                self.turn += 1
+            self._in_response = responding
+        data = dict(ev.data)
+        if ev.time:
+            data["engine_time"] = ev.time
+        return self._write("agent", ev.type, ev.summary, data)
+
+
+def read_events(path: Path) -> list[Event]:
+    if not Path(path).exists():
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [Event.model_validate_json(line) for line in f if line.strip()]
+
+
+class Tail:
+    """Incremental reader for an events file: each read_new() returns only the complete
+    lines appended since the last call. Shared by `vsm show --follow` and the UI's SSE."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.pos = 0
+        self.buf = ""
+
+    def read_new(self) -> list[Event]:
+        if not self.path.exists():
+            return []
+        with open(self.path, "rb") as f:
+            f.seek(self.pos)
+            chunk = f.read()
+            self.pos = f.tell()
+        if not chunk:
+            return []
+        self.buf += chunk.decode("utf-8")
+        *complete, self.buf = self.buf.split("\n")
+        return [Event.model_validate_json(line) for line in complete if line.strip()]
+
+
+def follow_events(path: Path, stop_type: str = "run_closed", poll_s: float = 0.4,
+                  idle_timeout_s: float | None = None) -> Iterator[Event]:
+    """Tail an events file (like `tail -f`), yielding complete lines until `stop_type`."""
+    tail = Tail(path)
+    last_activity = time.monotonic()
+    while True:
+        new = tail.read_new()
+        if new:
+            last_activity = time.monotonic()
+        for ev in new:
+            yield ev
+            if ev.type == stop_type:
+                return
+        if idle_timeout_s is not None and time.monotonic() - last_activity > idle_timeout_s:
+            return
+        time.sleep(poll_s)
+
+
+def dumps(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, default=str)

@@ -1,0 +1,50 @@
+# Which engine, model and tools each role uses.
+# Claude is the main engine: roles use only Claude Haiku or Sonnet (tests/test_config.py checks this).
+# Codex stays configured so `vsm run --engine codex` works (it switches the worker), but no role uses it by default.
+# Codex has no budget/turn limits: only the timeout applies.
+# Stage 1 roles: charter (S5) and reviewer (S3*) are cheap, read-only calls; worker (S1) does the work.
+# Any role can be switched to Codex by setting `engine: codex` (and `model: null`); nothing depends on it.
+default_engine: claude
+
+engines:
+  claude: {model: sonnet}
+  codex: {model: null}  # configured, unused by default; null = the engine's default (gpt-6.3-astra on codex-cli 0.177.4)
+
+roles:
+  # Careful work: features, bug fixes, anything non-trivial.
+  worker:
+    engine: claude
+    model: sonnet
+    # Allow-list entries (Claude permission-rule syntax). The adapter derives --tools from the
+    # names, so tools not listed here don't exist for the agent at all.
+    tools:
+      - Read          # file tools are fenced to the run folder by the adapter
+      - Edit
+      - Write
+      - Glob
+      - Grep
+      # Bash: only what the work needs. Running tests is how the worker checks its work; ad-hoc
+      # scripts (`python x.py`, `python -c`) are not allowed (docs/stage1_plan.md, step 0).
+      - "Bash(python -m pytest*)"
+      - "Bash(pytest*)"
+      - "Bash(git status*)"
+      - "Bash(git diff*)"
+      - "Bash(git log*)"
+      - "Bash(git show*)"
+      - "Bash(git add*)"
+      - "Bash(git commit*)"
+      - "Bash(cd *)"   # harmless on its own; models like `cd <folder> && python -m pytest`
+
+  # S5: writes the unit's charter (one call, structured output). Read-only.
+  charter:
+    engine: claude
+    model: haiku
+    max_turns: 6
+    tools: [Read, Glob, Grep]
+
+  # S3*: the fresh reviewer. Sees only the charter, the final files and the diff. Read-only.
+  reviewer:
+    engine: claude
+    model: haiku
+    max_turns: 12
+    tools: [Read, Glob, Grep]

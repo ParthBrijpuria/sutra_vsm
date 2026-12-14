@@ -1,0 +1,524 @@
+"""Stage 1: run one trustworthy unit.
+
+    charter (S5) -> [needs_human: pause] -> work (S1) -> audit (S3*) -> rework (S4, at most N)
+    -> report (to the parent, later) -> freeze -> hidden acceptance tests (our outside measure)
+
+Limits are enforced here in code (S3): the ledger refuses calls when money/turns/time are
+spent, and the guard fails the unit if anything outside the run folder changed. Like
+kernel/runner.py, this module never builds an agent command or starts a process itself.
+"""
+
+from __future__ import annotations
+
+import json
+import traceback
+import re
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from pydantic import ValidationError
+
+from adapters.base import AgentEvent, RunResult, RunSpec, Status
+from kernel import audit, charter as charter_mod, config, report as report_mod, versions
+from kernel.guard import Guard
+from kernel.ledger import Ledger
+from kernel.runner import _config_guard, make_engine
+from kernel.tasks import GOAL_TASK_ID, Task, goal_task, load_task, load_task_dir
+from kernel.unit import Call, UnitStatus
+from log import store
+from log.events import Event, EventLog
+from sandbox.manager import Limits, LocalSandbox
+
+WORKER_SCHEMA = {
+    "title": "worker_result",
+    "type": "object",
+    "properties": {
+        "status": {"type": "string", "enum": ["done", "failed", "need_help"]},
+        "summary": {"type": "string", "description": "2-3 lines: what you did and how you checked it"},
+        "claims": {"type": "array", "items": {"type": "string"}, "description": "things you claim to have done"},
+    },
+    "required": ["status", "summary", "claims"],
+}
+# Engine statuses that end the unit at once (not the worker's fault, or a hard limit).
+STOP_ON = {Status.over_budget: UnitStatus.over_budget, Status.timed_out: UnitStatus.timed_out,
+           Status.usage_limited: UnitStatus.usage_limited, Status.auth_error: UnitStatus.auth_error,
+           Status.infra_error: UnitStatus.infra_error}
+
+
+@dataclass
+class Outcome:
+    run_id: str
+    status: UnitStatus
+    tests: dict | None
+    detail: str | None
+
+
+class UnitStop(Exception):
+    def __init__(self, status: UnitStatus, reason: str):
+        super().__init__(reason)
+        self.status, self.reason = status, reason
+
+
+class NeedsHuman(Exception):
+    def __init__(self, questions: list[dict]):
+        super().__init__("needs a human")
+        self.questions = questions
+
+
+@dataclass
+class Ctx:
+    task: Task
+    run_id: str
+    unit_id: str
+    log: EventLog
+    sandbox: LocalSandbox
+    ledger: Ledger
+    guard: Guard
+    run_dir: Path
+    options: dict
+    calls: list[Call] = field(default_factory=list)
+    engines: dict = field(default_factory=dict)
+    clarifications: list[str] = field(default_factory=list)
+
+    # -- one engine call, with S3 limits around it ------------------------------------------
+    def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
+             round_: int = 0, resume: Call | None = None) -> tuple[Call, RunResult]:
+        refused = self.ledger.refuse_reason()
+        if refused:
+            kind, reason = refused
+            self.log.ours("guard_blocked", f"{kind}: refused the {purpose} call · {reason}", kind=kind,
+                          reason=reason, refused=purpose)
+            raise UnitStop(UnitStatus.timed_out if kind == "time" else UnitStatus.over_budget, reason)
+
+        over = self.options if purpose == "work" else {}
+        rc = config.role_config(role, engine=over.get("engine"), model=over.get("model"))
+        eng = self.engines.get(rc.engine) or self.engines.setdefault(rc.engine, make_engine(rc.engine))
+        limits = self.task.limits
+        turns_left, usd_left, secs_left = self.ledger.left_turns(), self.ledger.left_usd(), self.ledger.left_s()
+        max_turns = rc.max_turns or limits.max_turns
+        if turns_left is not None:
+            max_turns = min(max_turns or turns_left, turns_left)
+        timeout = int(min(limits.timeout_s, secs_left)) if secs_left is not None else limits.timeout_s
+        call = Call(call_id=str(uuid.uuid4()), purpose=purpose, round=round_, role=rc.role, engine=rc.engine,
+                    model=rc.model, resumes=resume.call_id if resume else None)
+        spec = RunSpec(run_id=self.run_id, call_id=call.call_id, engine=rc.engine, prompt=prompt,
+                       role_prompt=config.role_prompt(rc.role), model=rc.model, workdir=str(workdir),
+                       tools=rc.tools, max_budget_usd=usd_left, max_turns=max_turns, timeout_s=timeout,
+                       json_schema=schema, resume_session=resume.session_id if resume else None,
+                       deny_read=config.protected_paths())
+        call.raw_log = str(eng.log_path(self.run_id, call.call_id))
+
+        self.log.start_call(call.call_id)
+        seen: list[Event] = []
+        self.log.listeners.append(seen.append)
+        self.log.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
+                                      f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
+                      engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
+                      budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
+                      permission=eng.permission_summary(spec))
+        self.guard.before_call()
+        try:
+            result = eng.run(spec, self.sandbox.executor(), on_event=self.log.agent)
+        finally:
+            self.log.listeners.remove(seen.append)
+        call.status, call.session_id, call.model = result.status.value, result.session_id, result.model or rc.model
+        call.cost_usd, call.tokens, call.turns, call.duration_s = (result.cost_usd, result.tokens, result.turns,
+                                                                   result.duration_s)
+        entry = self.ledger.add(call.call_id, purpose, result.cost_usd, result.tokens, result.turns)
+        self.log.ours("call_finished", f"{purpose} · {result.status.value} · "
+                                       f"{'$%.4f' % result.cost_usd if result.cost_usd is not None else 'cost n/a'}"
+                                       f" · {result.turns or 0} turns",
+                      purpose=purpose, round=round_, status=result.status.value, detail=result.detail,
+                      model=result.model, session_id=result.session_id, cost_usd=result.cost_usd,
+                      tokens=result.tokens, turns=result.turns, duration_s=result.duration_s,
+                      structured=result.structured, result_text=result.result_text, ledger=entry)
+        self.log.end_call()
+        self.calls.append(call)
+
+        problems = self.guard.after_call(seen, workdir)
+        if problems:
+            self.log.ours("guard_blocked", f"outside_write: {problems[0]}"[:120], kind="outside_write",
+                          reason="files changed outside the run folder", problems=problems, call_id=call.call_id)
+            raise UnitStop(UnitStatus.guard_blocked, "; ".join(problems)[:500])
+        if result.status in STOP_ON:
+            status = STOP_ON[result.status]
+            if status in (UnitStatus.over_budget, UnitStatus.timed_out):
+                kind = "budget" if status == UnitStatus.over_budget else "time"
+                self.log.ours("guard_blocked", f"{kind}: {purpose} call stopped · {result.detail or ''}"[:120],
+                              kind=kind, reason=result.detail, call_id=call.call_id)
+            raise UnitStop(status, result.detail or result.status.value)
+        return call, result
+
+
+# ---------------------------------------------------------------------------
+# The three parts of the unit
+# ---------------------------------------------------------------------------
+
+def _charter(ctx: Ctx) -> charter_mod.Charter:
+    """S5: draft (one model call), ground (code), and stop if anything is unclear."""
+    goal = ctx.options["goal"]
+    _call, res = ctx.call("charter", "charter", charter_mod.prompt(goal, ctx.clarifications),
+                          schema=charter_mod.draft_schema(), workdir=ctx.sandbox.work)
+    try:
+        draft = charter_mod.CharterDraft.model_validate(res.structured or {})
+    except ValidationError as e:
+        raise UnitStop(UnitStatus.failed, f"the charter call gave no usable charter: {str(e)[:300]}")
+    draft, removed = charter_mod.ground(draft, goal, ctx.clarifications)
+    if removed:
+        ctx.log.ours("invented_scope", f"removed {len(removed)} item(s) with no real source in the goal",
+                     removed=removed)
+    limits = ctx.task.limits
+    budget = charter_mod.Budget(usd=ctx.ledger.budget_usd, turns=ctx.ledger.budget_turns,
+                                time_s=int(ctx.ledger.budget_s) if ctx.ledger.budget_s else None,
+                                max_rework=limits.max_rework)
+    charter = charter_mod.build(draft, goal, ctx.clarifications, budget)
+    questions = [q.model_dump() for q in charter.open_questions]
+    if not questions and not charter.done_checks:
+        questions = [{"question": "None of the done checks I could write are grounded in the goal. "
+                                  "How will we know the job is done?", "source": ""}]
+    (ctx.run_dir / "charter.json").write_text(json.dumps(charter.model_dump(), indent=2), encoding="utf-8")
+    ctx.log.ours("charter_set", f"{len(charter.done_checks)} done checks · {charter.deliverable}"[:120],
+                 charter=charter.model_dump())
+    if questions:
+        raise NeedsHuman(questions)
+    return charter
+
+
+def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call, dict | None]:
+    """S1: the Stage 0 worker, given the charter (or the audit's findings, on rework)."""
+    if resume is not None:
+        _config_guard(ctx.sandbox, ctx.log, when="before_resume", remove=True)
+    call, res = ctx.call("work", "worker", prompt, schema=WORKER_SCHEMA, workdir=ctx.sandbox.work,
+                         round_=round_, resume=resume)
+    worker = res.structured if isinstance(res.structured, dict) else None
+    ctx.log.ours("worker_result", f"claims {worker['status']}: {worker.get('summary', '')}"[:120] if worker
+                 else f"no structured result ({res.status.value})",
+                 round=round_, call_id=call.call_id, **(worker or {"status": None, "summary": res.result_text,
+                                                                  "claims": []}))
+    return call, worker
+
+
+def _plant_gap(ctx: Ctx, charter: charter_mod.Charter) -> None:
+    """Demo aid (labelled as such): hide the tests for the last done check after round 0, so the
+    auditor has a real gap to catch. Never used unless asked for (--plant-gap)."""
+    if not charter.done_checks:
+        return
+    dc = charter.done_checks[-1].id
+    pat = re.compile(rf"\bdef (test_{dc})(_\w*|\b)", re.I)
+    touched = []
+    for p in ctx.sandbox.work.rglob("*.py"):
+        if ".git" in p.parts:
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        new = pat.sub(lambda m: f"def _gap_{m.group(1)[5:]}{m.group(2)}", text)
+        if new != text:
+            p.write_text(new, encoding="utf-8")
+            touched.append(str(p.relative_to(ctx.sandbox.work)).replace("\\", "/"))
+    ctx.log.ours("gap_planted", f"demo: hid the tests for {dc} in {len(touched)} file(s)", done_check=dc,
+                 files=touched)
+
+
+def _audit(ctx: Ctx, charter: charter_mod.Charter, round_: int) -> tuple[bool, list[dict], list[dict]]:
+    """S3*: code checks on a clean copy, then a fresh reviewer that never sees the transcript."""
+    copy = ctx.sandbox.copy_work(f"audit-{round_}")
+    _patch, _stats, changed = ctx.sandbox.diff()
+    checks = audit.code_checks(copy, ctx.sandbox.base / f"audit-{round_}-scratch", charter, changed)
+    for c in checks:
+        ctx.log.ours("check_result", f"{c['name']}: {'pass' if c['passed'] else 'FAIL'} · {c['detail']}"[:120],
+                     round=round_, **c)
+    findings: list[dict] = []
+    if all(c["passed"] for c in checks):
+        review_dir = ctx.sandbox.copy_work(f"review-{round_}")
+        patch, _s, _c = ctx.sandbox.diff()
+        _call, res = ctx.call("review", "reviewer", audit.review_prompt(charter, patch),
+                              schema=audit.REVIEW_SCHEMA, workdir=review_dir, round_=round_)
+        if isinstance(res.structured, dict):
+            findings = [f for f in res.structured.get("findings", []) if isinstance(f, dict)]
+            note = res.structured.get("summary")
+        else:  # no review = not checked: never let that count as a pass
+            findings = [{"what": f"the review did not complete ({res.status.value})", "evidence": res.detail or "",
+                         "severity": "high", "done_check": ""}]
+            note = None
+        ctx.log.ours("review_findings", f"{len(findings)} findings · "
+                                        f"{sum(f.get('severity') == 'high' for f in findings)} high",
+                     round=round_, findings=findings, summary=note)
+        skipped = None
+    else:
+        skipped = "code checks failed, so the review was skipped this round (it would cost a call)"
+    passed, reasons = audit.verdict(checks, findings)
+    ctx.log.ours("audit_verdict", f"{'PASS' if passed else 'FAIL'} · round {round_}" +
+                 (f" · {reasons[0]}" if reasons else ""), passed=passed, round=round_, reasons=reasons,
+                 review_skipped=skipped)
+    return passed, checks, findings
+
+
+# ---------------------------------------------------------------------------
+# Running and continuing a unit
+# ---------------------------------------------------------------------------
+
+def _limits(task: Task, timeout_s: int | None) -> Limits:
+    return Limits(timeout_s=timeout_s or task.limits.timeout_s, memory_mb=task.limits.memory_mb,
+                  max_processes=task.limits.max_processes)
+
+
+def _title(goal: str) -> str:
+    line = next((l.strip() for l in goal.splitlines() if l.strip()), "")
+    return line if len(line) <= 80 else line[:79] + "…"
+
+
+def _goal(task: Task) -> str:
+    goal = task.prompt()
+    change = task.change()
+    if change:  # docs/stage1_plan.md #7: the follow-up becomes part of the goal in unit mode
+        goal += "\n\nThen, also:\n" + change
+    return goal
+
+
+def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str | None = None,
+             model: str | None = None, timeout_s: int | None = None, keep: bool = False, check: bool = True,
+             listener: Callable[[Event], None] | None = None, attempt: int = 1, retry_of: str | None = None,
+             run_id: str | None = None, plant_gap: bool = False) -> Outcome:
+    """Run one unit, either on a demo task (`task_id`) or on someone's own words (`goal`):
+    a goal starts from an empty folder and has no hidden acceptance tests."""
+    if (task_id is None) == (goal is None):
+        raise ValueError("give exactly one of task_id or goal")
+    run_id = run_id or str(uuid.uuid4())
+    unit_id = f"u-{run_id[:8]}"
+    run_dir = config.RUNS / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    task = goal_task(goal, run_dir / "task") if goal is not None else load_task(task_id)
+    worker_rc = config.role_config("worker", engine=engine, model=model)
+    log = EventLog(config.LOGS / f"{run_id}.events.jsonl", run_id, worker_rc.engine)
+    log.unit_id = unit_id
+    if listener:
+        log.listeners.append(listener)
+    lim = task.limits
+    ledger = Ledger(budget_usd=lim.max_budget_usd,
+                    budget_turns=lim.unit_max_turns or (2 * lim.max_turns if lim.max_turns else None),
+                    budget_s=float(lim.unit_timeout_s or 3 * (timeout_s or lim.timeout_s)))
+    options = {"goal": _goal(task), "engine": engine, "model": model, "plant_gap": plant_gap, "check": check,
+               "keep": keep, "timeout_s": timeout_s}
+    sandbox = LocalSandbox(run_id, limits=_limits(task, timeout_s))
+    ctx = Ctx(task=task, run_id=run_id, unit_id=unit_id, log=log, sandbox=sandbox, ledger=ledger,
+              guard=Guard(config.guard_roots()), run_dir=run_dir, options=options)
+
+    roles = {r: config.role_config(r) for r in ("charter", "reviewer")}
+    header = {
+        "run_id": run_id, "task": task.id, "title": _title(options["goal"]), "mode": "unit", "unit_id": unit_id,
+        "role": "worker", "has_hidden_tests": task.acceptance.exists(),
+        "engine": worker_rc.engine, "model_requested": worker_rc.model,
+        "roles": {"charter": f"{roles['charter'].engine} {roles['charter'].model}",
+                  "worker": f"{worker_rc.engine} {worker_rc.model}",
+                  "reviewer": f"{roles['reviewer'].engine} {roles['reviewer'].model}"},
+        "cli_version": None, "permission": None,
+        "commits": {"task": versions.path_commit(task.path), "roles": versions.path_commit(config.ROLES),
+                    "project": versions.project_commit()},
+        "executor": "local", "image_digest": None, "host": versions.host_info(), "attempt": attempt,
+        "retry_of": retry_of, "raw_log": str(config.LOGS / run_id), "events_log": str(log.path),
+    }
+    try:
+        eng = make_engine(worker_rc.engine)
+        ctx.engines[worker_rc.engine] = eng
+        header["cli_version"] = eng.version(sandbox.executor(), str(config.ROOT))
+        header["permission"] = eng.permission_summary(RunSpec(
+            run_id=run_id, engine=worker_rc.engine, prompt="", role_prompt="", workdir=str(sandbox.work),
+            tools=worker_rc.tools, deny_read=config.protected_paths()))
+    except Exception as e:  # reported by the run itself below
+        header["cli_version"] = None
+        header["error"] = repr(e)
+    (run_dir / "header.json").write_text(json.dumps(header, indent=2), encoding="utf-8")
+    log.ours("run_started", f"{header['title'] if task.id == GOAL_TASK_ID else task.id} · worker {worker_rc.engine} {header['cli_version'] or '?'}",
+             header=header)
+    log.ours("unit_started", f"{unit_id} · budget ${ledger.budget_usd} · {ledger.budget_turns} turns · "
+                             f"{int(ledger.budget_s)}s", unit_id=unit_id, parent_unit_id=None,
+             goal=options["goal"], budget=ledger.summary(), max_rework=lim.max_rework, roles=header["roles"],
+             plant_gap=plant_gap)
+    return _drive(ctx)
+
+
+def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] | None = None) -> Outcome:
+    """Continue a unit that stopped with needs_human: the answer becomes a clarification
+    (a valid source for the charter), and the unit starts again from the charter."""
+    state_path = config.RUNS / run_id / "unit.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    if state["status"] != UnitStatus.needs_human.value:
+        raise ValueError(f"run {run_id[:8]} is {state['status']}, not waiting for an answer")
+    task = load_task_dir(Path(state["task_dir"])) if state.get("task_dir") else load_task(state["task"])
+    options = state["options"]
+    log = EventLog(config.LOGS / f"{run_id}.events.jsonl", run_id, state["engine"])
+    log.unit_id = state["unit_id"]
+    if listener:
+        log.listeners.append(listener)
+    led = state["ledger"]
+    ledger = Ledger(budget_usd=led["budget_usd"], budget_turns=led["budget_turns"], budget_s=led["budget_s"],
+                    spent_usd=led["spent_usd"], spent_turns=led["spent_turns"], tokens=led.get("tokens") or {},
+                    unknown_cost_calls=led.get("unknown_cost_calls", 0), elapsed_before=led["elapsed_s"])
+    sandbox = LocalSandbox(run_id, limits=_limits(task, options.get("timeout_s")))
+    if sandbox.base.exists():
+        sandbox.delete()
+    ctx = Ctx(task=task, run_id=run_id, unit_id=state["unit_id"], log=log, sandbox=sandbox, ledger=ledger,
+              guard=Guard(config.guard_roots()), run_dir=config.RUNS / run_id, options=options,
+              calls=[Call(**c) for c in state["calls"]], clarifications=[*state["clarifications"], answer])
+    log.ours("run_resumed", "continuing after a human answer")
+    log.ours("human_answer", answer.splitlines()[0][:100] if answer.strip() else "(empty answer)", answer=answer,
+             questions=state.get("questions", []))
+    return _drive(ctx)
+
+
+def _drive(ctx: Ctx) -> Outcome:
+    log, sandbox, task, opts = ctx.log, ctx.sandbox, ctx.task, ctx.options
+    status = UnitStatus.infra_error
+    detail: str | None = None
+    tests: dict | None = None
+    checks: list[dict] = []
+    findings: list[dict] = []
+    passed: bool | None = None
+    worker: dict | None = None
+    questions: list[dict] = []
+    rounds = 0
+    notes: list[str] = []
+    charter: charter_mod.Charter | None = None
+    try:
+        info = sandbox.create()
+        start = sandbox.setup(task.starter)
+        log.ours("sandbox_created", f"{info['kind']} {info['workdir']}", **info, start_commit=start)
+        log.ours("limits_set", ", ".join(f"{k}={v}" for k, v in sandbox.limits.as_dict().items()),
+                 **sandbox.limits.as_dict(), max_turns=task.limits.max_turns,
+                 max_budget_usd=task.limits.max_budget_usd, unit=ctx.ledger.summary())
+
+        charter = _charter(ctx)
+        work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
+        if opts.get("plant_gap"):
+            _plant_gap(ctx, charter)
+        for round_ in range(task.limits.max_rework + 1):
+            rounds = round_
+            passed, checks, findings = _audit(ctx, charter, round_)
+            if passed:
+                status = UnitStatus.done
+                break
+            if round_ == task.limits.max_rework:
+                status = UnitStatus.failed
+                detail = f"audit still failing after {round_} rework round(s)"
+                break
+            log.ours("rework_sent", f"round {round_ + 1}: {len([c for c in checks if not c['passed']])} failed "
+                                    f"checks, {len(findings)} findings", round=round_ + 1,
+                     failed_checks=[c["name"] for c in checks if not c["passed"]], findings=findings)
+            work_call, worker = _work(ctx, audit.rework_prompt(round_ + 1, checks, findings), round_ + 1, work_call)
+    except NeedsHuman as nh:
+        status, questions = UnitStatus.needs_human, nh.questions
+        detail = f"{len(questions)} open question(s)"
+        log.ours("needs_human", f"{len(questions)} question(s): {questions[0]['question']}"[:120],
+                 questions=questions)
+    except UnitStop as stop:
+        status, detail = stop.status, stop.reason
+        notes.append(f"stopped: {stop.reason}")
+    except Exception as e:  # our own bug or a broken environment: never blame the agent
+        status, detail = UnitStatus.infra_error, f"kernel error: {e!r}"
+        log.ours("infra_error", detail, detail=detail, trace=traceback.format_exc()[-2000:])
+
+    # --- the end of the unit: freeze, report, then the outside measure --------------------
+    try:
+        stats = None
+        if sandbox.work.exists() and status != UnitStatus.needs_human:
+            _config_guard(sandbox, log, when="freeze", remove=False)
+            stats = sandbox.freeze(ctx.run_dir)
+            log.ours("freeze_done", f"{stats['files_changed']} files +{stats['lines_added']} -{stats['lines_deleted']}",
+                     **stats)
+        evidence = {"diff": str(ctx.run_dir / "diff.patch") if stats else None,
+                    "events_log": str(log.path), "raw_logs": [c.raw_log for c in ctx.calls],
+                    "audit_tests": "check_result events (own_tests)", "acceptance": str(ctx.run_dir / "tests.json")}
+        rep = report_mod.build(unit_id=ctx.unit_id, run_id=ctx.run_id, status=status,
+                               charter=charter.model_dump() if charter else None, checks=checks, findings=findings,
+                               verdict_passed=passed, rounds=rounds, ledger=ctx.ledger.summary(), worker=worker,
+                               questions=questions, evidence=evidence, notes=notes)
+        if rep["summary_mismatch"]:
+            log.ours("report_mismatch", f"summary vs checks: {rep['summary_mismatch']}", kind="summary",
+                     claimed=rep["claimed_status"], actual=status.value)
+        (ctx.run_dir / "report.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
+        log.ours("unit_report", f"{status.value} · ${ctx.ledger.spent_usd:.4f} of ${ctx.ledger.budget_usd} (est.)",
+                 report=rep)
+        log.ours("unit_finished", status.value, status=status.value, detail=detail)
+
+        if opts.get("check", True) and stats is not None and task.acceptance.exists():
+            tests = sandbox.check(ctx.run_dir / "final", task.acceptance, ctx.run_dir)
+            log.ours("tests_checked", f"{tests['passed']}/{tests['total']} passed",
+                     **{k: tests[k] for k in ("total", "passed", "failed", "errors", "skipped", "exit_code")},
+                     cases=tests["cases"])
+            all_pass = tests["total"] > 0 and tests["passed"] == tests["total"]
+            if status == UnitStatus.done and not all_pass:
+                log.ours("report_mismatch", f"unit said done; hidden tests {tests['passed']}/{tests['total']}",
+                         kind="acceptance", claimed=status.value, actual=f"{tests['passed']}/{tests['total']}")
+        totals = _totals(ctx.calls)
+        log.ours("run_finished", f"{status.value}" + (f" · {detail[:80]}" if detail else ""), status=status.value,
+                 detail=detail, mode="unit", calls=len(ctx.calls), invocations=len(ctx.calls),
+                 model=next((c.model for c in ctx.calls if c.purpose == "work"), None), **totals,
+                 ledger=ctx.ledger.summary())
+    except Exception as e:
+        status, detail = UnitStatus.infra_error, f"kernel error at the end of the unit: {e!r}"
+        log.ours("infra_error", detail, detail=detail, trace=traceback.format_exc()[-2000:])
+        log.ours("run_finished", f"infra_error · {detail[:80]}", status=status.value, detail=detail, mode="unit")
+    finally:
+        for name, eng in ctx.engines.items():
+            cleanup = getattr(eng, "cleanup", None)  # e.g. Codex: delete the per-run CODEX_HOME
+            if cleanup:
+                try:
+                    note = cleanup(ctx.run_id)
+                    if note:
+                        log.agent(AgentEvent(type="notice", summary=note[:100], data={"auth_refresh": note, "is_error": True}))
+                except Exception as e:
+                    log.agent(AgentEvent(type="notice", summary=f"engine cleanup failed: {e!r}"[:100]))
+        _save_state(ctx, status, questions)
+        if opts.get("keep"):
+            sandbox.executor().close()
+        else:
+            leftovers = sandbox.delete()
+            log.ours("sandbox_deleted", str(sandbox.base) + (f" · {len(leftovers)} paths left behind" if leftovers else ""),
+                     leftovers=leftovers)
+        log.ours("run_closed", status.value)
+        _index(log.path)
+    return Outcome(ctx.run_id, status, tests, detail)
+
+
+def _index(path: Path) -> None:
+    """The index is disposable (`vsm reindex` rebuilds it): a failure here never fails the run."""
+    try:
+        con = store.connect(config.DB)
+        try:
+            store.index_run(con, path)
+        finally:
+            con.close()
+    except Exception as e:  # noqa: BLE001
+        print(f"warning: could not update the index ({e!r}); run `vsm reindex`")
+
+
+def _totals(calls: list[Call]) -> dict:
+    costs = [c.cost_usd for c in calls if c.cost_usd is not None]
+    toks = [c.tokens for c in calls if c.tokens]
+    return {"cost_usd": round(sum(costs), 6) if costs else None,
+            "tokens": {k: sum((t.get(k) or 0) for t in toks) for k in toks[0]} if toks else None,
+            "turns": sum(c.turns or 0 for c in calls),
+            "duration_s": round(sum(c.duration_s or 0 for c in calls), 2)}
+
+
+def _save_state(ctx: Ctx, status: UnitStatus, questions: list[dict]) -> None:
+    """unit.json: a convenience copy (the events are the source of truth), and what
+    answer_unit needs to continue a paused unit."""
+    state = {"unit_id": ctx.unit_id, "parent_unit_id": None, "run_id": ctx.run_id, "task": ctx.task.id,
+             "task_dir": str(ctx.task.path) if ctx.task.id == GOAL_TASK_ID else None,
+             "engine": ctx.log.engine, "status": status.value, "goal": ctx.options["goal"],
+             "clarifications": ctx.clarifications, "questions": questions, "options": ctx.options,
+             "ledger": ctx.ledger.summary() | {"tokens": ctx.ledger.tokens},
+             "calls": [c.model_dump() for c in ctx.calls]}
+    (ctx.run_dir / "unit.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def run_unit_with_retries(task_id: str | None = None, **kw) -> list[Outcome]:
+    """Rule 9: only infra_error is retried automatically (at most twice), each as a new run.
+    usage_limited stops and reports (re-run after the reset); auth_error is never retried."""
+    run_id = kw.pop("run_id", None)
+    outcomes = [run_unit(task_id, **kw, run_id=run_id)]
+    while outcomes[-1].status == UnitStatus.infra_error and len(outcomes) <= 2:
+        outcomes.append(run_unit(task_id, **kw, attempt=len(outcomes) + 1, retry_of=outcomes[0].run_id))
+    return outcomes

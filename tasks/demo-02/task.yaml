@@ -1,0 +1,10 @@
+id: demo-02
+size: small
+language: python
+role: worker
+limits:
+  timeout_s: 900
+  max_turns: 40
+  max_budget_usd: 2.0
+  memory_mb: 4096
+  max_processes: 64

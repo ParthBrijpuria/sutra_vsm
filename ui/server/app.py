@@ -1,0 +1,336 @@
+"""Workbench UI backend (FastAPI). Localhost only.
+
+It reads ONLY the common event schema (log/events.py) and the SQLite index (log/store.py),
+plus the run folder's diff.patch / tests.json. The one exception is /raw, which returns the
+engine's original lines verbatim for the Raw tab. Runs are started through the same kernel
+function `vsm run` uses; this module never builds or starts an agent command (two doors).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from kernel import config
+from kernel.tasks import list_tasks, load_task
+from log import store
+from log.events import Event, Tail, read_events
+from log.units import fold_unit
+from viewer.show import is_meaningful
+
+WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+RUN_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+
+# Stage 0 runs one agent at a time (brief, Part 5); the UI respects that.
+_active: dict[str, dict] = {}
+_active_lock = threading.Lock()
+_indexed_mtimes: dict[Path, float] = {}
+_index_lock = threading.Lock()
+
+
+def refresh_index() -> None:
+    """Index any events file that is new or changed since we last looked, so runs started
+    from the terminal show up (and update) before the kernel's own end-of-run indexing."""
+    with _index_lock:
+        con = None
+        for path in config.LOGS.glob("*.events.jsonl"):
+            m = path.stat().st_mtime
+            if _indexed_mtimes.get(path) != m:
+                con = con or store.connect(config.DB)
+                store.index_run(con, path)
+                _indexed_mtimes[path] = m
+        if con:
+            con.close()
+
+
+def events_path(run_id: str) -> Path:
+    if not RUN_ID_RE.match(run_id):
+        raise HTTPException(400, "bad run id")
+    p = config.LOGS / f"{run_id}.events.jsonl"
+    if not p.exists():
+        raise HTTPException(404, "no such run")
+    return p
+
+
+def event_json(ev: Event) -> dict:
+    return {**ev.model_dump(), "meaningful": is_meaningful(ev)}
+
+
+class NewRun(BaseModel):
+    goal: str | None = None  # a fresh prompt in plain words ...
+    task: str | None = None  # ... or a demo task id (exactly one of the two)
+    engine: str = "claude"
+    model: str | None = None
+    plant_gap: bool = False  # demo aid, demo tasks only
+
+
+class Answer(BaseModel):
+    answer: str
+
+
+ENGINE_NOTES = {"codex": "no budget/turn limits: timeout only"}
+
+# The Architecture page's source viewer: read-only, repo files only, never run data or secrets.
+ARCHITECTURE_DOC = config.ROOT / "docs" / "architecture.md"
+SOURCE_HIDDEN = {"var", ".venv", "node_modules", ".git", "__pycache__", "dist", ".pytest_cache"}
+SOURCE_MAX_BYTES = 400_000
+
+
+def _source_hidden(name: str) -> bool:
+    low = name.lower()
+    return (name in SOURCE_HIDDEN or low.endswith(".egg-info") or low.startswith(".env")
+            or "credential" in low or low in ("auth.json", ".claude", ".codex"))
+
+
+def source_entry(rel: str) -> dict:
+    """A repo file's text or a folder's listing, for links on the Architecture page."""
+    rel = rel.strip().strip("/").replace("\\", "/")
+    target = (config.ROOT / rel).resolve()
+    root = config.ROOT.resolve()
+    if target != root and root not in target.parents:
+        raise HTTPException(400, "path outside the project")
+    parts = target.relative_to(root).parts
+    if any(_source_hidden(p) for p in parts):
+        raise HTTPException(403, "not shown here")
+    if not target.exists():
+        raise HTTPException(404, "no such file")
+    shown = "/".join(parts)
+    if target.is_dir():
+        entries = sorted((p for p in target.iterdir() if not _source_hidden(p.name)),
+                         key=lambda p: (not p.is_dir(), p.name.lower()))
+        return {"path": shown, "kind": "dir",
+                "entries": [{"name": p.name, "dir": p.is_dir()} for p in entries]}
+    data = target.read_bytes()
+    if len(data) > SOURCE_MAX_BYTES:
+        return {"path": shown, "kind": "file", "text": None, "note": f"too large to show ({len(data):,} bytes)"}
+    if b"\0" in data[:8192]:
+        return {"path": shown, "kind": "file", "text": None, "note": "binary file"}
+    return {"path": shown, "kind": "file", "text": data.decode("utf-8", errors="replace")}
+
+
+def create_app() -> FastAPI:
+    from kernel.runner import ENGINES  # engines the kernel can run
+
+    app = FastAPI(title="vsm workbench", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+    @app.get("/api/meta")
+    def meta():
+        cfg = config.load_engines()
+        return {
+            "engines": [{"name": n, "available": n in ENGINES, "note": ENGINE_NOTES.get(n)}
+                        for n in (cfg.get("engines") or {})],
+            "roles": list((cfg.get("roles") or {}).keys()),
+            "unit_roles": {r: (cfg.get("roles") or {}).get(r) for r in ("charter", "worker", "reviewer")},
+            "tasks": list_tasks(),
+            "active": list(_active.values()),
+        }
+
+    @app.get("/api/runs")
+    def runs(task: str | None = None, status: str | None = None, q: str | None = None, limit: int = 500):
+        refresh_index()
+        con = store.connect(config.DB)
+        rows = store.list_runs(con, task=task, status=status, q=q, limit=limit)
+        con.close()
+        for r in rows:
+            r.pop("header", None)  # big; the run page fetches it
+        return rows
+
+    @app.get("/api/runs/{run_id}")
+    def run_detail(run_id: str):
+        path = events_path(run_id)
+        events = read_events(path)
+        start = next((e for e in events if e.type == "run_started"), None)
+        run_dir = config.RUNS / run_id
+        return {
+            "run_id": run_id,
+            "header": start.data.get("header", {}) if start else {},
+            "events": [event_json(e) for e in events],
+            "closed": any(e.type == "run_closed" for e in events),
+            "has_diff": (run_dir / "diff.patch").exists(),
+            "has_tests": (run_dir / "tests.json").exists(),
+            "unit": fold_unit(events),  # None for Stage 0 (plain) runs
+        }
+
+    @app.get("/api/runs/{run_id}/stream")
+    async def stream(run_id: str, request: Request, after: int = -1):
+        """Server-sent events: every common event with seq > `after`, live, until run_closed."""
+        path = events_path(run_id)
+
+        async def gen():
+            tail = Tail(path)
+            last_ping = time.monotonic()
+            yield "retry: 2000\n\n"
+            while True:
+                if await request.is_disconnected():
+                    return
+                batch = tail.read_new()
+                for ev in batch:
+                    if ev.seq > after:
+                        yield f"id: {ev.seq}\nevent: event\ndata: {json.dumps(event_json(ev), default=str)}\n\n"
+                # End only when run_closed is the newest event: a unit paused for a human answer
+                # has an earlier run_closed followed by run_resumed and more events.
+                if batch and batch[-1].type == "run_closed":
+                    yield "event: end\ndata: {}\n\n"
+                    return
+                if time.monotonic() - last_ping > 15:
+                    last_ping = time.monotonic()
+                    yield ": ping\n\n"
+                await asyncio.sleep(0.3)
+
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/runs/{run_id}/diff", response_class=PlainTextResponse)
+    def diff(run_id: str):
+        events_path(run_id)
+        p = config.RUNS / run_id / "diff.patch"
+        return p.read_text(encoding="utf-8") if p.exists() else ""
+
+    @app.get("/api/runs/{run_id}/tests")
+    def tests(run_id: str):
+        events_path(run_id)
+        p = config.RUNS / run_id / "tests.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    @app.get("/api/runs/{run_id}/raw", response_class=PlainTextResponse)
+    def raw(run_id: str, call_id: str | None = None):
+        """The engine's original JSONL, untouched: the only engine-specific view.
+        Stage 1 runs keep one raw file per call (pass call_id); without it, all calls in order."""
+        events = read_events(events_path(run_id))
+        if call_id is not None and not RUN_ID_RE.match(call_id):
+            raise HTTPException(400, "bad call id")
+        unit = fold_unit(events)
+        if unit:
+            calls = [c for c in unit["calls"] if call_id in (None, c["call_id"])]
+            if call_id and not calls:
+                raise HTTPException(404, "no such call")
+            parts = []
+            for c in calls:
+                p = config.LOGS / run_id / f"{c['call_id']}.{c['engine']}.jsonl"
+                text = p.read_text(encoding="utf-8") if p.exists() else ""
+                parts.append(text if call_id else f"# call {c['call_id']} · {c['purpose']} · {c['engine']}\n{text}")
+            return "".join(parts)
+        engine = events[0].engine if events else "claude"
+        p = config.LOGS / f"{run_id}.{engine}.jsonl"
+        return p.read_text(encoding="utf-8") if p.exists() else ""
+
+    @app.get("/api/runs/{run_id}/report")
+    def unit_report(run_id: str):
+        events_path(run_id)
+        p = config.RUNS / run_id / "report.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    @app.post("/api/runs/{run_id}/answer", status_code=202)
+    def answer(run_id: str, body: Answer):
+        """Answer a unit's needs_human questions; it continues in the background (same run)."""
+        from kernel.unit_runner import answer_unit  # the same function `vsm answer` calls
+
+        path = events_path(run_id)
+        unit = fold_unit(read_events(path))
+        if not unit or unit["status"] != "needs_human":
+            raise HTTPException(409, "this run isn't waiting for an answer")
+        if not body.answer.strip():
+            raise HTTPException(400, "empty answer")
+        with _active_lock:
+            if _active:
+                raise HTTPException(409, "a run is already in progress (one at a time)")
+            _active[run_id] = {"run_id": run_id, "task": None, "engine": None, "answering": True}
+
+        def work():
+            try:
+                answer_unit(run_id, body.answer)
+            finally:
+                with _active_lock:
+                    _active.pop(run_id, None)
+
+        threading.Thread(target=work, name=f"answer-{run_id[:8]}", daemon=True).start()
+        return {"run_id": run_id}
+
+    @app.post("/api/runs", status_code=202)
+    def start_run(body: NewRun):
+        from kernel.unit_runner import run_unit_with_retries  # the same function `vsm run` calls
+
+        goal = (body.goal or "").strip() or None
+        if bool(goal) == bool(body.task):
+            raise HTTPException(400, "give either a goal or a demo task")
+        if body.task and body.task not in list_tasks():
+            raise HTTPException(404, f"unknown task {body.task}")
+        if body.plant_gap and not body.task:
+            raise HTTPException(400, "plant_gap only works with a demo task")
+        if body.engine not in ENGINES:
+            raise HTTPException(400, f"unknown engine {body.engine}")
+        with _active_lock:
+            if _active:
+                raise HTTPException(409, "a run is already in progress (one unit at a time)")
+            run_id = str(uuid.uuid4())
+            _active[run_id] = {"run_id": run_id, "task": body.task or "goal", "engine": body.engine,
+                               "title": (goal or "").splitlines()[0][:120] if goal else None}
+
+        def work():
+            try:
+                run_unit_with_retries(body.task, goal=goal, engine=body.engine, model=body.model or None,
+                                      run_id=run_id, plant_gap=body.plant_gap)
+            finally:
+                with _active_lock:
+                    _active.pop(run_id, None)
+
+        threading.Thread(target=work, name=f"run-{run_id[:8]}", daemon=True).start()
+        return {"run_id": run_id}
+
+    @app.get("/api/tasks")
+    def tasks():
+        refresh_index()
+        con = store.connect(config.DB)
+        out = []
+        for tid in list_tasks():
+            t = load_task(tid)
+            notes = t.path / "notes.md"
+            out.append({
+                "id": t.id, "size": t.size, "language": t.language, "role": t.role,
+                "limits": t.limits.model_dump(), "prompt": t.prompt(),
+                "notes": notes.read_text(encoding="utf-8") if notes.exists() else "",
+                "change": t.change(), "has_acceptance": t.acceptance.exists(),
+                "latest_runs": [{k: r[k] for k in ("run_id", "status", "started_at", "tests_passed", "tests_total",
+                                                   "engine", "model", "cost_usd")}
+                                for r in store.list_runs(con, task=tid, limit=5)],
+            })
+        con.close()
+        return out
+
+    @app.get("/api/architecture")
+    def architecture():
+        """docs/architecture.md verbatim: the UI renders its Mermaid blocks (single source of truth)."""
+        return {"path": "docs/architecture.md", "markdown": ARCHITECTURE_DOC.read_text(encoding="utf-8")}
+
+    @app.get("/api/source")
+    def source(path: str = ""):
+        return source_entry(path)
+
+    # --- the built frontend (single-page app) ---
+    if (WEB_DIST / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        f = WEB_DIST / path
+        if path and f.is_file() and WEB_DIST in f.resolve().parents:
+            return FileResponse(f)
+        index = WEB_DIST / "index.html"
+        if index.exists():
+            return FileResponse(index)
+        return HTMLResponse("<p>Frontend not built. Run <code>vsm ui</code> (it builds once) "
+                            "or <code>npm run build</code> in ui/web.</p>")
+
+    return app
