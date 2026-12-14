@@ -29,7 +29,7 @@ Only the latest stage runs: type a goal (CLI or the UI's New run) and a unit sta
 
 ```sh
 uv venv --python 3.12 .venv
-uv pip install --python .venv/Scripts/python.exe -e .
+uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
 .venv/Scripts/vsm ui                        # workbench UI on http://localhost:8787 (builds the frontend once)
 .venv/Scripts/vsm run "build a CLI that ..."  # a fresh goal, run as one unit: charter -> work -> audit -> report
 .venv/Scripts/vsm run --task demo-01        # or a demo task (adds its hidden acceptance tests; --plant-gap to demo rework)
@@ -38,9 +38,17 @@ uv pip install --python .venv/Scripts/python.exe -e .
 .venv/Scripts/vsm list
 .venv/Scripts/vsm reindex                   # rebuild var/index.sqlite from the JSONL logs
 .venv/Scripts/vsm check-task                # validate the demo tasks
-.venv/Scripts/python -m pytest              # offline tests
-.venv/Scripts/python -m pytest -m live      # real Claude runs (uses subscription quota)
+.venv/Scripts/python -m pytest --testmon 2>&1 | tee var/last_test.txt   # after an edit: only affected, fast tests
+.venv/Scripts/python -m pytest -m "slow or not slow" 2>&1 | tee var/last_test.txt   # the full run, before every commit
+.venv/Scripts/python -m pytest -m live      # real Claude runs (uses subscription quota; never in the full run)
 ```
+
+Tests run in parallel (pytest-xdist, `-n auto`, at most 8 workers; `-n 0` for one process).
+`slow` tests (over 5 s on their own) are skipped by default; `-m "slow or not slow"` is the full
+suite and is required before every commit; CI (`.github/workflows/tests.yml`, windows-latest)
+runs it on every push. pytest-testmon picks the tests an edit can affect (`--testmon`); its data
+is in `.testmondata` (git-ignored). Test output goes to `var/last_test.txt`: read it instead of
+running the suite again.
 
 Frontend development: run `vsm ui --no-open` and then `npm run dev` in `ui/web` (Vite on :5173, proxying `/api`).
 Frontend tests: `npm test` in `ui/web`.

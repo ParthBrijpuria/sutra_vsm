@@ -1,0 +1,52 @@
+# The full offline suite on every push (live agent runs are never part of it: no credentials here).
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        shell: bash
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
+      - name: Full suite (slow included, live excluded)
+        shell: bash
+        run: |
+          mkdir -p var
+          set -o pipefail
+          .venv/Scripts/python -m pytest -m "slow or not slow" -p no:testmon -rfE 2>&1 | tee var/last_test.txt
+      - name: Keep the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last_test
+          path: var/last_test.txt
+
+  web:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: npx vitest run
+      - run: npm run build

@@ -20,12 +20,20 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-import networkx as nx
 from pydantic import BaseModel, Field, ValidationError
 
 from kernel.charter import Charter, _inline_refs
+
+if TYPE_CHECKING:
+    import networkx as nx
+
+
+def _nx():
+    """networkx is imported on first use: it costs ~1 s, and most runs (execute mode) never plan."""
+    import networkx
+    return networkx
 
 TASK_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,23}$")
 FORBIDDEN_OWNS = {".git", ".claude", ".codex", "claude.md", "agents.md", ".mcp.json", "interfaces.json"}
@@ -135,7 +143,7 @@ def owner_of(path: str, tasks: list[TaskSpec]) -> str | None:
 # ---------------------------------------------------------------------------
 
 def graph(plan: Plan) -> nx.DiGraph:
-    g = nx.DiGraph()
+    g = _nx().DiGraph()
     for t in plan.tasks:
         g.add_node(t.id)
     for t in plan.tasks:
@@ -147,9 +155,9 @@ def graph(plan: Plan) -> nx.DiGraph:
 
 def width(g: nx.DiGraph) -> int:
     """How many tasks can run side by side: the largest topological generation."""
-    if not g.number_of_nodes() or not nx.is_directed_acyclic_graph(g):
-        return 0
-    return max(len(gen) for gen in nx.topological_generations(g))
+    if not g.number_of_nodes() or not _nx().is_directed_acyclic_graph(g):
+        return 0  # no tasks, or a cycle: nothing can run side by side
+    return max(len(gen) for gen in _nx().topological_generations(g))
 
 
 def validate(plan: Plan, charter: Charter, max_tasks: int = 8) -> list[str]:
@@ -173,8 +181,8 @@ def validate(plan: Plan, charter: Charter, max_tasks: int = 8) -> list[str]:
             elif d not in known:
                 errors.append(f"{t.id} depends on {d}, which isn't a task")
     g = graph(plan)
-    if not nx.is_directed_acyclic_graph(g):
-        cyc = nx.find_cycle(g)
+    if not _nx().is_directed_acyclic_graph(g):
+        cyc = _nx().find_cycle(g)
         errors.append("dependency cycle: " + " -> ".join([a for a, _b in cyc] + [cyc[0][0]]))
 
     # ownership: the S2 rule
@@ -237,13 +245,13 @@ def validate(plan: Plan, charter: Charter, max_tasks: int = 8) -> list[str]:
     for n, who in providers.items():
         if n not in declared:
             errors.append(f"{', '.join(who)} provides {n}, which isn't in the interfaces list")
-    acyclic = nx.is_directed_acyclic_graph(g)
+    acyclic = _nx().is_directed_acyclic_graph(g)
     for t in tasks:
         for n in t.interfaces.uses:
             iface = declared.get(n)
             if iface is None:
                 errors.append(f"{t.id} uses {n}, which isn't in the interfaces list")
-            elif iface.owner != t.id and iface.owner in known and acyclic and iface.owner not in nx.ancestors(g, t.id):
+            elif iface.owner != t.id and iface.owner in known and acyclic and iface.owner not in _nx().ancestors(g, t.id):
                 errors.append(f"{t.id} uses {n} from {iface.owner} but doesn't depend on {iface.owner}")
     return errors
 
@@ -311,7 +319,7 @@ class TaskGraph:
 
     def order(self) -> list[str]:
         """Deterministic: by topological depth, then task id."""
-        depth = {n: i for i, gen in enumerate(nx.topological_generations(self.g)) for n in gen}
+        depth = {n: i for i, gen in enumerate(_nx().topological_generations(self.g)) for n in gen}
         return sorted(self.g.nodes, key=lambda n: (depth[n], n))
 
     def set(self, task_id: str, status: str, **info) -> None:
@@ -321,7 +329,7 @@ class TaskGraph:
         self.save()
 
     def to_json(self) -> dict:
-        data = nx.node_link_data(self.g, edges="edges")
+        data = _nx().node_link_data(self.g, edges="edges")
         for node in data["nodes"]:
             t = self.tasks[node["id"]]
             node.update(title=t.title, owns=t.owns, size=t.size, done_checks=t.done_checks,

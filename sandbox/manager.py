@@ -509,7 +509,9 @@ def safe_pytest(copy_dir: Path, targets: list[str], scratch: Path, *, timeout_s:
            "--noconftest", "-c", str(ini), "--rootdir", str(copy_dir), f"--junitxml={junit}",
            *[a for p in (plugins or []) for a in ("-p", p)], *(extra_args or [])]
     started = time.monotonic()
-    exit_code, output = run_jailed(cmd, copy_dir, timeout_s, env=env)
+    # Only the plugins we name (-p) load: nothing installed in the kernel's venv (xdist, testmon,
+    # whatever comes next) runs inside a check of agent code.
+    exit_code, output = run_jailed(cmd, copy_dir, timeout_s, env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", **(env or {})})
     if exit_code is None:
         output = f"{name} timed out\n" + output
     return {"exit_code": exit_code, "duration_s": round(time.monotonic() - started, 2),

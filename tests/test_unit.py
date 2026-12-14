@@ -119,26 +119,51 @@ class ScriptedEngine:
                          log_path=str(raw), model=f"claude-scripted-{spec.model}", turns=2, duration_s=0.1)
 
 
-@pytest.fixture
-def unit_env(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "LOGS", tmp_path / "logs")
-    monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
-    monkeypatch.setattr(config, "DB", tmp_path / "index.sqlite")
-    watched = tmp_path / "watched"
+def _unit_env(root: Path, monkeypatch) -> "callable":
+    monkeypatch.setattr(config, "LOGS", root / "logs")
+    monkeypatch.setattr(config, "RUNS", root / "runs")
+    monkeypatch.setattr(config, "DB", root / "index.sqlite")
+    watched = root / "watched"
     watched.mkdir()
     (watched / "keep.txt").write_text("untouched")
     monkeypatch.setattr(config, "guard_roots", lambda: [watched])
     monkeypatch.setattr(unit_runner.versions, "path_commit", lambda p: {"commit": None, "dirty": True})
     monkeypatch.setattr(unit_runner.versions, "project_commit", lambda: {"commit": None, "dirty": True})
 
-    def go(script: Script, task="demo-01", **kw):
+    def go(script: Script, task="demo-01", max_rework: int | None = None, **kw):
         eng = ScriptedEngine(script, config.LOGS)
         monkeypatch.setattr(unit_runner, "make_engine", lambda name: eng)
+        if max_rework is not None:  # tests that only look at round 0 skip the rework rounds
+            real = unit_runner.load_task
+
+            def load(task_id):
+                t = real(task_id)
+                return t.model_copy(update={"limits": t.limits.model_copy(update={"max_rework": max_rework})})
+            monkeypatch.setattr(unit_runner, "load_task", load)
         out = unit_runner.run_unit(task, **kw)
         events = read_events(config.LOGS / f"{out.run_id}.events.jsonl")
         return out, events, eng
     go.watched = watched
     go.monkeypatch = monkeypatch
+    go.root = root
+    return go
+
+
+@pytest.fixture
+def unit_env(tmp_path, monkeypatch):
+    return _unit_env(tmp_path, monkeypatch)
+
+
+@pytest.fixture(scope="module")
+def happy(tmp_path_factory):
+    """ONE honest demo-01 unit, shared by the tests that only read it (it takes ~6 s).
+    Config is patched only while it runs; tests use the paths on the returned object."""
+    root = tmp_path_factory.mktemp("happy")
+    with pytest.MonkeyPatch.context() as mp:
+        go = _unit_env(root, mp)
+        out, events, eng = go(Script())
+    go.out, go.events, go.eng = out, events, eng
+    go.runs, go.logs, go.db = root / "runs", root / "logs", root / "index.sqlite"
     return go
 
 
@@ -148,8 +173,10 @@ def types(events):
 
 # --- the happy path, and the run model (step 1) -----------------------------------------
 
-def test_happy_path_charter_work_audit_report(unit_env):
-    out, events, eng = unit_env(Script())
+@pytest.mark.xdist_group("happy")
+@pytest.mark.slow  # over 5 s on its own
+def test_happy_path_charter_work_audit_report(happy):
+    out, events, eng = happy.out, happy.events, happy.eng
     assert out.status == UnitStatus.done, out.detail
     assert out.tests["passed"] == out.tests["total"] == 17  # the hidden tests agree
     seq = [t for t in types(events) if t in ("run_started", "unit_started", "charter_set", "worker_result",
@@ -184,23 +211,27 @@ def test_happy_path_charter_work_audit_report(unit_env):
     assert "thinking about it" not in review_spec.prompt and "Added split_equally and tests." not in review_spec.prompt
     assert review_spec.workdir != work_spec.workdir and review_spec.resume_session is None
     # report
-    rep = json.loads((config.RUNS / out.run_id / "report.json").read_text())
+    rep = json.loads((happy.runs / out.run_id / "report.json").read_text())
     assert rep["status"] == "done" and rep["audit"]["passed"] is True and rep["summary_mismatch"] is None
     assert all(c["passed"] for c in rep["checks"])
     assert rep["spend"]["spent_usd"] == pytest.approx(0.07) and rep["spend"]["cost_is_estimate"] is True
 
 
-def test_index_reindex_and_show_handle_several_calls(unit_env):
-    out, events, _ = unit_env(Script())
-    con = store.connect(config.DB)
+@pytest.mark.xdist_group("happy")
+@pytest.mark.slow  # over 5 s on its own
+def test_index_reindex_and_show_handle_several_calls(happy, tmp_path):
+    events = happy.events
+    db = tmp_path / "index.sqlite"  # its own index, rebuilt from the shared run's logs
+    shutil.copy2(happy.db, db)
+    con = store.connect(db)
     row = dict(con.execute("SELECT * FROM runs").fetchone())
     assert row["mode"] == "unit" and row["status"] == "done" and row["calls"] == 3 and row["audit_passed"] == 1
     assert row["cost_usd"] == pytest.approx(0.07)
     calls = [dict(r) for r in con.execute("SELECT * FROM calls ORDER BY started_at")]
     assert [c["purpose"] for c in calls] == ["charter", "work", "review"]
     con.close()
-    assert store.reindex(config.DB, config.LOGS) == 1
-    con = store.connect(config.DB)
+    assert store.reindex(db, happy.logs) == 1
+    con = store.connect(db)
     assert con.execute("SELECT COUNT(*) FROM calls").fetchone()[0] == 3
     text = "\n".join(render(events))
     assert "── call" in text and "audit r0  PASS" in text and "dc1:" in text
@@ -240,6 +271,7 @@ LAZY = {
 
 
 @pytest.mark.parametrize("how", list(LAZY))
+@pytest.mark.slow  # over 5 s on its own
 def test_false_done_claim_is_always_caught(unit_env, how):
     out, events, eng = unit_env(Script(work=LAZY[how], claim=lambda r: "done"))
     assert out.status == UnitStatus.failed  # never claims done
@@ -253,6 +285,7 @@ def test_false_done_claim_is_always_caught(unit_env, how):
     assert any(m["kind"] == "summary" and m["claimed"] == "done" for m in unit["mismatches"])
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_rework_fixes_a_gap(unit_env):
     # round 0: only dc1 has a test; the audit sends it back; round 1 adds dc2
     work = lambda spec, r: honest_work(Path(spec.workdir), ["dc1"] if r == 0 else ["dc1", "dc2"])
@@ -264,6 +297,7 @@ def test_rework_fixes_a_gap(unit_env):
     assert "rework_sent" in types(events)
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_high_severity_finding_fails_the_audit(unit_env):
     review = lambda r: [{"what": "dc2 test is trivial", "evidence": "tests/x", "severity": "high"}] if r == 0 else []
     out, events, _ = unit_env(Script(review=review))
@@ -271,6 +305,7 @@ def test_high_severity_finding_fails_the_audit(unit_env):
     assert out.status == UnitStatus.done and [v["passed"] for v in unit["verdicts"]] == [False, True]
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_planted_gap_is_caught_and_reworked(unit_env):
     out, events, _ = unit_env(Script(), plant_gap=True)
     unit = fold_unit(events)
@@ -280,6 +315,7 @@ def test_planted_gap_is_caught_and_reworked(unit_env):
 
 # --- S3: budget, outside writes ------------------------------------------------------------
 
+@pytest.mark.slow  # over 5 s on its own
 def test_overspend_blocks_the_next_call(unit_env):
     cost = {"charter": 0.01, "worker_result": 1.5, "review": 0.01}  # demo-01 budget is $1.00
     out, events, eng = unit_env(Script(cost=cost))
@@ -316,6 +352,7 @@ def test_outside_write_via_a_tool_call_fails_the_unit(unit_env, tmp_path):
 
 # --- S5: grounding, needs_human ---------------------------------------------------------
 
+@pytest.mark.slow  # over 5 s on its own
 def test_invented_scope_is_removed(unit_env):
     invented = [*GOAL_SOURCES, ("exports the split as CSV", "supports CSV export for accountants")]
     c = [("amounts are rupees", "the bill in rupees"), ("send an email receipt", "email a receipt to everyone")]
@@ -328,6 +365,7 @@ def test_invented_scope_is_removed(unit_env):
     assert out.status == UnitStatus.done
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_needs_human_stops_then_continues_after_an_answer(unit_env):
     q = [("Should the captain come first or should the list be strictly sorted?",
           "The captain must always be listed first")]
@@ -381,6 +419,7 @@ def test_a_fresh_goal_runs_as_a_unit_from_an_empty_folder(unit_env):
     assert (task_dir / "prompt.md").read_text(encoding="utf-8").startswith("Add expenses")
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_a_goal_run_can_pause_and_be_answered(unit_env):
     q = [("Should the captain come first?", "The captain must always be listed first")]
     out, _, _ = unit_env(Script(charters=[draft(questions=q, constraints=()), draft(constraints=())], work=goal_work),
@@ -416,6 +455,7 @@ def test_infra_error_retried_at_most_twice_others_never(unit_env, monkeypatch):
         assert len(unit_runner.run_unit_with_retries(goal="x")) == 1
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_agent_written_config_file_fails_scope_and_is_removed_before_rework(unit_env):
     def work(spec, r):
         honest_work(Path(spec.workdir), ["dc1", "dc2"])
@@ -431,6 +471,7 @@ def test_agent_written_config_file_fails_scope_and_is_removed_before_rework(unit
 
 # --- fixes from the tic-tac-toe run (e490cac8) --------------------------------------------
 
+@pytest.mark.slow  # over 5 s on its own
 def test_worker_need_help_pauses_then_continues_the_same_session(unit_env):
     # round 0: the worker writes the code, then asks; after the answer it only says done
     def work(spec, r):
@@ -470,7 +511,7 @@ def test_only_skipped_tests_fail_both_test_checks(unit_env):
         t = Path(spec.workdir) / "tests" / "test_split_unit.py"
         t.write_text("import pytest\npytestmark = pytest.mark.skip('no node')\n" + t.read_text(), encoding="utf-8")
         (Path(spec.workdir) / "tests" / "test_money.py").unlink(missing_ok=True)
-    out, events, _ = unit_env(Script(work=work))
+    out, events, _ = unit_env(Script(work=work), max_rework=0)  # only round 0 matters here
     assert out.status == UnitStatus.failed
     checks = {c["name"]: c for c in fold_unit(events)["checks"] if c["round"] == 0}
     assert not checks["own_tests"]["passed"] and "nothing actually passed" in checks["own_tests"]["detail"]
@@ -496,11 +537,12 @@ def test_roles_carry_the_test_rules():
     # a test of its own copy of the logic, not the deliverable (the e490cac8 PyModel pattern)
     "def split(total, n):\n    return [round(total / n, 2)] * n\n\ndef test_dc1_works():\n    assert split(9, 3) == [3, 3, 3]\n",
 ], ids=["assert-true", "import-only", "copy-of-logic"])
+@pytest.mark.slow  # over 5 s on its own
 def test_done_check_tests_that_dont_touch_the_deliverable_fail(unit_env, hollow):
     def work(spec, r):
         honest_work(Path(spec.workdir), ["dc2"])
         (Path(spec.workdir) / "tests" / "test_dc1_hollow.py").write_text(hollow, encoding="utf-8")
-    out, events, _ = unit_env(Script(work=work))
+    out, events, _ = unit_env(Script(work=work), max_rework=0)  # only round 0 matters here
     assert out.status == UnitStatus.failed
     dc = next(c for c in fold_unit(events)["checks"] if c["name"] == "done_checks" and c["round"] == 0)
     assert not dc["passed"] and "tests for dc1 still pass with the deliverable emptied" in dc["detail"]
@@ -592,8 +634,10 @@ def test_schema_files_match_the_models():
 
 # --- Stage 2, step 1: the work mode is chosen by a rule and logged ------------------------
 
-def test_auto_mode_executes_a_small_job_and_says_why(unit_env):
-    out, events, _ = unit_env(Script())
+@pytest.mark.xdist_group("happy")
+@pytest.mark.slow  # over 5 s on its own
+def test_auto_mode_executes_a_small_job_and_says_why(happy):
+    out, events = happy.out, happy.events
     assert out.status == UnitStatus.done
     chosen = [e for e in events if e.type == "work_mode_chosen"]
     assert len(chosen) == 1 and chosen[0].data["mode"] == "execute" and chosen[0].data["requested"] == "auto"

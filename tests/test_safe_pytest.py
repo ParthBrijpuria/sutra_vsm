@@ -112,6 +112,7 @@ def test_packages_in_the_copy_are_importable(tmp_path):
     assert (r["total"], r["passed"]) == (1, 1), r["output_tail"]
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_checks_run_jailed_minimal_env_and_leftovers_are_killed(tmp_path, monkeypatch):
     import os, time
     from sandbox.manager import safe_pytest
@@ -130,6 +131,7 @@ def test_checks_run_jailed_minimal_env_and_leftovers_are_killed(tmp_path, monkey
     assert not marker.exists()  # the background child died with the check's job
 
 
+@pytest.mark.slow  # over 5 s on its own
 def test_a_hanging_check_times_out(tmp_path):
     from sandbox.manager import safe_pytest
     copy = tmp_path / "copy"

@@ -212,6 +212,7 @@ def test_source_viewer_refuses_outside_hidden_and_missing(client, path, code):
 
 # --- Stage 1: unit runs through the API ------------------------------------------------------
 
+@pytest.mark.slow  # over 5 s on its own
 def test_unit_run_detail_raw_per_call_and_answer(client, env, monkeypatch):
     from kernel import unit_runner
     from tests.test_unit import Script, ScriptedEngine as UnitEngine, draft
