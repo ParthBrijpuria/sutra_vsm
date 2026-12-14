@@ -219,6 +219,22 @@ def test_a_failure_in_a_file_no_child_owns_goes_to_the_parent(root):
     assert set(out) == {PARENT} and u.parent_paths == {"duo/__init__.py"}
 
 
+def test_a_held_test_failing_on_a_childs_code_goes_to_that_child(root):
+    """Live 830da318: tests/parent/ failed on c2's code; both fix rounds went to the parent."""
+    from kernel.org import Unfolding
+    ctx, _ = root()
+    write_files(ctx.sandbox.work, {"tests/parent/test_money.py": "from words.text import slug\n\ndef test_x():\n    assert slug(1)\n"})
+    u = Unfolding.__new__(Unfolding)
+    ch = duo_charter()
+    u.ctx, u.trimmed, u.held, u.held_paths, u.charter = ctx, {}, set(), {"tests/parent/"}, ch
+    u.specs = {"c1": ChildSpec("c1", ch.model_copy(update={"done_checks": [ch.done_checks[0]]}), ["calc/"], 1, None),
+               "c2": ChildSpec("c2", ch.model_copy(update={"done_checks": [ch.done_checks[1]]}), ["words/"], 1, None)}
+    checks = [{"name": "own_tests", "passed": False, "detail": "1 failed",
+               "output_tail": "tests\\parent\\test_money.py:4: Failed\nFAILED tests/parent/test_money.py::test_x"}]
+    out = u.fix_targets(checks, [])
+    assert set(out) == {"c2"} and "tests/parent/test_money.py" in out["c2"][0] and not u.parent_paths
+
+
 def test_a_cross_cutting_done_check_the_parent_kept_goes_to_the_parent():
     """Live demo-10: checks spanning every package are the parent's from the start."""
     from kernel.org import PARENT, Unfolding

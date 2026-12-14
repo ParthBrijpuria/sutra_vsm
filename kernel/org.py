@@ -700,11 +700,11 @@ class Unfolding:
         self.parent_paths = set()
 
         def owners_in(text: str) -> list[str]:
-            hits = []
+            hits, text = [], text.replace("\\", "/")  # Windows tracebacks
             for cid, sp in specs.items():
                 for o in sp.owns:
                     n = o.rstrip("/")
-                    mod = n[:-3].replace("/", ".") if n.endswith(".py") else None
+                    mod = n[:-3].replace("/", ".") if n.endswith(".py") else n.replace("/", ".") if o.endswith("/") else None
                     if n and (n in text or (mod and mod in text)):
                         hits.append(cid)
                         break
@@ -736,6 +736,16 @@ class Unfolding:
                 out.setdefault(dc_owner[dcid], []).append(line)
                 return
             paths = unowned_in(text)
+            # Only the parent's own tests named (found live: 830da318 sent a held test's failure in
+            # c2's code to the parent twice, which can't edit it): the child whose code they import fixes it.
+            work = self.ctx.sandbox.work
+            tests = [p for p in paths if drv_mod.area(p) is None and (work / p).is_file()]
+            if paths and len(tests) == len(paths):
+                owners = owners_in("\n".join((work / p).read_text(encoding="utf-8", errors="replace") for p in tests))
+                for cid in owners:
+                    out.setdefault(cid, []).append(f"{line} (the failing test is {', '.join(tests)}; it exercises your code)")
+                if owners:
+                    return
             if paths:
                 out.setdefault(PARENT, []).append(line)
                 self.parent_paths |= set(paths)
