@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kernel import activities as act_mod, drivers as drv_mod, mode as mode_mod
+from kernel import activities as act_mod, alarms, drivers as drv_mod, mode as mode_mod, s4, s5
 
 if TYPE_CHECKING:
     from kernel.charter import Charter
@@ -154,6 +154,7 @@ class Unfolding:
             why = f"{name} isn't a shared interface {cid} provides or uses"
             ctx.log.ours("interface_decided", f"parent: {name} REJECTED · {why}"[:120], interface=name, accept=False,
                          decision="rejected", reason=why, from_unit=from_unit, requeued=[])
+            self._interface_feedback(cid, name, False, why, missing=item is None)
             return False, why, None
         iface = s2.Interface(name=name, kind=item["kind"], signature=item["signature"],
                              owner=item["owner"], notes=item.get("notes") or "")
@@ -185,7 +186,16 @@ class Unfolding:
                                           f"{d.get('reason') or ''}"[:120], interface=name, accept=accept,
                      decision="accepted" if accept else "rejected", reason=d.get("reason"), from_unit=from_unit,
                      requeued=[task_id] if task_id else [], interfaces_version=reg.version)
+        self._interface_feedback(cid, name, accept, d.get("reason") or "", missing=False)
         return accept, d.get("reason") or "", reg.items[name] if accept else None
+
+    def _interface_feedback(self, cid: str, name: str, accepted: bool, reason: str, *, missing: bool) -> None:
+        child = self.live.get(cid)
+        if child is not None:
+            note = s4.interface_feedback(child, self.specs[cid].charter, name, accepted, reason, missing=missing)
+            if note:
+                with child._lock:
+                    child.notes.append(note)
 
     # -- step 6: children in parallel ---------------------------------------------------------
     def _carve_shares(self, specs: list) -> None:
@@ -204,6 +214,8 @@ class Unfolding:
             self.ctx.log.ours("guard_blocked", f"limits: ${low[0].usd} per child is below the minimum "
                                                f"${self.cfg['min_child_usd']}", kind="limits",
                               reason="not enough money left after the contracts for the children's minimum")
+            alarms.signal(self.ctx, "budget_exhausted", "not enough money for the children's minimum",
+                          action="unfold refused")
             raise UnitStop(UnitStatus.failed, f"unfold: ${low[0].usd} per child after the contracts is below the "
                                               f"minimum ${self.cfg['min_child_usd']}")
 
@@ -225,6 +237,8 @@ class Unfolding:
         futures = {self._submit(pool, sp): sp.cid for sp in specs}
         failed = []
         while futures:
+            alarms.check_pause(self.ctx)
+            s4.requirements(self.ctx, self.charter)
             done, _ = wait(futures, timeout=self.cfg["poll_s"], return_when=FIRST_COMPLETED)
             if not done:
                 self._commitments()
@@ -267,7 +281,11 @@ class Unfolding:
             sp = self.specs[r.cid]
             note = (f"Your previous attempt ended {r.status.value}: {r.detail or ''}. Your files from it are in "
                     f"place. Finish only what failed: {', '.join(dcs)}.")
+            if advice := s4.retry_note(ctx, uid):
+                note += f"\n\n{advice}"
             return self._respec(sp, note, mode="execute", done_checks=dcs, seed=r.partial, cap=sp.share_usd)
+        alarms.signal(ctx, "blocked", r.detail or why, unit_id=uid,
+                      action="parent attempting repair" if action == "absorb" else "child stopped")
         if action == "absorb":
             self.absorbed.add(r.cid)
             ok = self._parent_fix([f"done check {d}: sub-unit {uid} failed it twice" for d in dcs],
@@ -352,6 +370,7 @@ class Unfolding:
                             f"running then: {', '.join(who) or 'nothing'}")
             self.ctx.log.ours("guard_blocked", f"escape ({where}): {problems[0]}"[:120], kind="escape",
                               reason=self.escaped, problems=problems, running=who)
+            alarms.signal(self.ctx, "unsafe_action", self.escaped, action="run stopped")
             self.stop_all()
             raise UnitStop(UnitStatus.guard_blocked, self.escaped)
 
@@ -435,10 +454,13 @@ class Unfolding:
                 action = "none"
         elif action == "trim":
             dropped = [x for x in (d.get("drop_done_checks") or []) if x in mine]
-            if not dropped or len(dropped) >= len(mine):  # a child keeps at least one done check
+            candidate = sp.charter.model_copy(update={"done_checks": [d for d in sp.charter.done_checks
+                                                                    if d.id not in dropped]})
+            if (not dropped or not candidate.done_checks or
+                    not s5.check_charter(ctx, self.uid(cid), candidate, sp.sources)):
                 action, dropped = "none", []
             else:  # the child's live audit reads this charter: it stops checking them
-                sp.charter.done_checks = [x for x in sp.charter.done_checks if x.id not in dropped]
+                sp.charter.done_checks = candidate.done_checks
                 for x in dropped:
                     self.trimmed[x] = cid
                 self.og.update(self.uid(cid), done_checks=[x.id for x in sp.charter.done_checks])
@@ -618,6 +640,7 @@ class Unfolding:
         if viol:
             ctx.log.ours("guard_blocked", f"slice (parent fix): {viol[0]}"[:120], kind="slice",
                          reason="the parent's fix worker changed files outside its paths", problems=viol)
+            alarms.signal(ctx, "unsafe_action", viol[0], action="changes discarded")
             changes = {}
         with self.merge_lock:
             self._verify(f"after the parent's fix ({why})")
@@ -656,6 +679,7 @@ class Unfolding:
             try:
                 self._carve_shares(specs)
                 failed = self._run_children(specs, pool)
+                alarms.check_pause(ctx)
                 if failed:
                     self.stop_all()
                     raise UnitStop(UnitStatus.failed, f"child unit(s) {', '.join(failed)} failed: "
@@ -666,9 +690,15 @@ class Unfolding:
                     self._verify(f"before audit {round_}")
                     passed, checks, findings = self.audit_fn(ctx, self.charter, round_)
                     self._verify(f"after audit {round_}")
+                    advice = s4.audit_feedback(ctx, self.charter, passed, checks, findings)
                     if passed or round_ == lim.integration_rounds:
+                        if advice and ctx.parent_unit_id:
+                            s4.retry_note(ctx, ctx.unit_id, advice)
                         break
                     targets = self.fix_targets(checks, findings)
+                    if advice:
+                        for problems in targets.values():
+                            problems.append(advice)
                     ctx.log.ours("integration_round", f"round {round_ + 1}: fixes for "
                                                       f"{', '.join(targets)}"[:120], round=round_ + 1,
                                  fix_units=[{"unit_id": ctx.unit_id if c == PARENT else self.uid(c), "problems": p,

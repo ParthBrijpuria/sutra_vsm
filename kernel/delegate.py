@@ -13,7 +13,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from kernel import charter as charter_mod, config, loadmeter, mode as mode_mod, plan as plan_mod, s2
+from kernel import alarms, charter as charter_mod, config, loadmeter, mode as mode_mod, plan as plan_mod, s2, s4
 from kernel.guard import EscapeWatch, ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
@@ -84,7 +84,7 @@ def decide(ctx: "Ctx", charter: charter_mod.Charter, choice: mode_mod.Choice
 # Step 4: packets and stateless task workers
 # ---------------------------------------------------------------------------
 
-CAUSES = ["missing_context", "bad_interface", "too_big", "tool_problem", "other", "none"]
+CAUSES = ["missing_context", "missing_dependency", "bad_interface", "too_big", "tool_problem", "other", "none"]
 TASK_SCHEMA = {
     "title": "task_result",
     "type": "object",
@@ -98,6 +98,7 @@ TASK_SCHEMA = {
                      "properties": {"interface": {"type": "string"}, "change": {"type": "string"},
                                     "why": {"type": "string"}}},
         "question": {"type": "string", "description": "only with need_help"},
+        "alarm": alarms.SCHEMA,
     },
     "required": ["status", "summary"],
 }
@@ -271,6 +272,7 @@ class Delegation:
                             f"running since the last clean check: {', '.join(who) or 'nothing'}")
             self.ctx.log.ours("guard_blocked", f"escape ({where}): {problems[0]}"[:120], kind="escape",
                               reason=self.escaped, problems=problems, running=who, **(tag or {}))
+            alarms.signal(self.ctx, "unsafe_action", self.escaped, action="unit stopped")
             raise UnitStopType()(UnitStatus.guard_blocked, self.escaped)
 
     # -- one task, in a worker thread ----------------------------------------------------
@@ -333,6 +335,7 @@ class Delegation:
                          reason=f"{tid}'s copy changed outside its owned files" +
                          (f" (also running then: {', '.join(others)})" if others else ""),
                          problems=viol, running=[label, *others], call_id=call.call_id, **tag)
+                alarms.signal(ctx, "unsafe_action", viol[0], action="changes discarded")
                 return TaskRun(tid, lane, "failed", "other", f"changed files it doesn't own: {', '.join(viol)[:200]}")
             if status == "failed":
                 # A claim of failure is checked like a claim of success: our check decides
@@ -394,6 +397,8 @@ class Delegation:
         with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
             futures: dict = {}
             while True:
+                alarms.check_pause(self.ctx)
+                s4.requirements(self.ctx, self.charter)
                 tg = self.tg
                 if self.stop is None:
                     for tid in self.sched.ready():
@@ -417,15 +422,19 @@ class Delegation:
                     if not self.sched.unfinished():
                         return
                     if any(tg.status[t] == "waiting" for t in tg.order()):
+                        alarms.signal(self.ctx, "budget_exhausted", "remaining tasks cannot start",
+                                      action="queue stopped")
                         raise UnitStopType()(UnitStatus.over_budget, "not enough budget left to start the remaining tasks")
                     if self.fixing:  # failed fix tasks: no replan, the next audit decides (S6)
                         return
+                    failed = [t for t in tg.order() if tg.status[t] == "failed"]
                     if self._replan():
                         continue
-                    failed = [t for t in tg.order() if tg.status[t] == "failed"]
+                    alarms.signal(self.ctx, "blocked", f"task(s) {', '.join(failed)} failed",
+                                  action="queue stopped")
                     raise UnitStopType()(UnitStatus.failed, f"task(s) {', '.join(failed)} failed; "
                                                             f"{len(self.sched.unfinished())} task(s) not done")
-                finished, _ = wait(futures, return_when=FIRST_COMPLETED)
+                finished, _ = wait(futures, timeout=1.0, return_when=FIRST_COMPLETED)
                 for f in sorted(finished, key=lambda f: futures[f]):  # same order every time
                     self.promised.pop(futures.pop(f), None)
                     r = f.result()
@@ -453,12 +462,16 @@ class Delegation:
             self.sched.finish(r.tid, True)
             tg.set(r.tid, "done", worker=r.lane)
             return
-        if r.status == "need_change" and self.proposed.get(r.tid, 0) == 0 and r.proposal:
+        if r.status == "need_change" and self.proposed.get(r.tid, 0) < 2 and r.proposal:
             self.sched.finish(r.tid, True)
-            self.proposed[r.tid] = 1
+            self.proposed[r.tid] = self.proposed.get(r.tid, 0) + 1
             self._decide_interface(r)
             return
         cause = r.cause or ("bad_interface" if r.status == "need_change" else "other")
+        if cause == "missing_dependency":
+            advice = s4.missing_dependency(self.ctx, self.charter, r.tid, r.summary)
+            if advice:
+                s4.retry_note(self.ctx, self.ctx.unit_id, advice)
         tg.set(r.tid, "failed", worker=r.lane, cause=cause, detail=r.summary[:300])
         if self.fixing:  # a fix task that failed: its old files stay; the next audit decides (S6)
             self.sched.finish(r.tid, True)
@@ -474,6 +487,8 @@ class Delegation:
         iface = self.ifaces.items.get(name)
         if iface is None and ctx.escalate is not None:  # Stage 3: a sibling contract; the parent decides
             accept, reason, now = ctx.escalate(ctx.unit_id, r.tid, r.proposal)
+            if accept:
+                self.proposed[r.tid] = 2
             self.notes[r.tid] = (f"The parent unit ACCEPTED your change to {name}: {now.get('signature')} | "
                                  f"{now.get('notes', '')}. Finish the task with it." if accept else
                                  f"The parent unit rejected your change to {name}: {reason}. Keep the registry's "
@@ -492,6 +507,7 @@ class Delegation:
         accept = bool(d.get("accept")) and iface is not None
         requeued, stale = [], []
         if accept:
+            self.proposed[r.tid] = 2
             self.ifaces.change(name, d.get("signature"), d.get("notes"))
             for t in tg.order():
                 if t != r.tid and t in users and t in self.sched.lanes:  # running on the old notes
@@ -518,6 +534,10 @@ class Delegation:
                  interfaces_version=self.ifaces.version,
                  interface_now=self.ifaces.items[name].model_dump() if name in self.ifaces.items else None,
                  _task_id=r.tid)
+        advice = s4.interface_feedback(ctx, self.charter, name, accept, d.get("reason") or "",
+                                       missing=iface is None)
+        if advice:
+            self.notes[r.tid] += f"\n\n{advice}"
 
     def _replan(self) -> bool:
         """After failures: one capped planner call for the work that's left (step 5)."""
@@ -532,6 +552,8 @@ class Delegation:
                   "\n\nREPLAN. These tasks are DONE; don't list them again, don't own their files (you may depend "
                   "on them):\n" + "\n".join(f"- {t.id} {t.title}: owns {', '.join(t.owns)}" for t in done) +
                   f"\n\nThese FAILED:\n{why}\n\nReturn tasks for the remaining work only (new ids).")
+        if advice := s4.retry_note(ctx, ctx.unit_id):
+            prompt += f"\n\n{advice}"
         with self.merge_lock:
             view = ctx.sandbox.copy_work(f"replan-{self.replans}")
         _call, res = ctx.call("plan", "planner", prompt, schema=plan_mod.plan_schema(), workdir=view,
@@ -620,7 +642,10 @@ class Delegation:
             finally:
                 self.watch.leave(token)
             self._verify(f"after audit {round_}")
+            advice = s4.audit_feedback(self.ctx, self.charter, passed, checks, findings)
             if passed or round_ == lim.integration_rounds:
+                if advice and self.ctx.parent_unit_id:
+                    s4.retry_note(self.ctx, self.ctx.unit_id, advice)
                 return passed, checks, findings, round_
             targets = self.fix_targets(checks, findings)
             self.ctx.log.ours("integration_round", f"round {round_ + 1}: fix tasks for {', '.join(targets)}"[:120],
@@ -630,6 +655,8 @@ class Delegation:
                 self.kinds[t] = "fix"
                 self.notes[t] = ("The whole-result audit failed on your part:\n" + "\n".join(f"- {p}" for p in problems)
                                  + "\nFix it in your owned files and run your test.")
+                if advice:
+                    self.notes[t] += f"\n\n{advice}"
                 self.tg.set(t, "pending")
             self.fixing = True
             try:

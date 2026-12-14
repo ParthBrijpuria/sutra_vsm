@@ -185,6 +185,8 @@ def default_handlers(**over) -> dict:
         "plan": lambda spec, n, emit: good_plan(),
         "task_result": honest_task_worker(),
         "interface_decision": lambda spec, n, emit: {"accept": True, "reason": "needed"},
+        "s4_proposal": lambda spec, n, emit: {
+            "action": "change_approach", "why": "Continue the current bounded recovery.", "details": {}},
         "worker_result": lambda spec, n, emit: (
             [write_files(Path(spec.workdir), f) for f in FILES.values()],
             {"status": "done", "summary": "all of it", "claims": ["did it"]})[1],

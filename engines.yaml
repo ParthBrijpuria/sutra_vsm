@@ -119,6 +119,16 @@ roles:
     max_turns: 4
     tools: [Read]
 
+  # Stage 4: event-triggered adaptation. S4 proposes from the supplied evidence.
+  s4:
+    engine: claude
+    model: sonnet
+    max_turns: 1
+    tools: [Read]
+
+s4:
+  max_proposals_per_unit: 2
+
 # Stage 2 scheduler: how many task workers may run at once (a task's max_parallel may lower it).
 scheduler:
   concurrency: 3
