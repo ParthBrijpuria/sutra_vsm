@@ -125,6 +125,34 @@
 .org-grid svg { display: block; width: 100%; }
 .org-grid text { fill: var(--muted); font-size: 10px; }
 .org-progress { color: var(--accent); }
+.unit-card .reg-tree, .reg-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reg-tree li { position: relative; }
+.reg-tree li li { padding-left: clamp(12px, 3vw, 32px); }
+.reg-tree li li::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-left: 1px solid var(--line-2);
+}
+.reg-tree li li:last-child::before { height: 22px; }
+.reg-tree li li::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  left: 0;
+  width: clamp(8px, 2vw, 24px);
+  border-top: 1px solid var(--line-2);
+}
+.reg-node, .reg-row { padding: 10px 0; }
+.reg-row + .reg-row { border-top: 1px solid var(--line); }
+.reg-node header, .reg-row header { justify-content: flex-start; flex-wrap: wrap; }
+.reg-cost { margin-left: auto; font-variant-numeric: tabular-nums; }
+.org-scroll .reg-rights td:last-child { min-width: 0; }
+.reg-rights th:first-child { position: sticky; left: 0; background: var(--panel); white-space: nowrap; }
 .org-spend { color: var(--st-bad_answer); }
 .unit-card {
   background: var(--panel);

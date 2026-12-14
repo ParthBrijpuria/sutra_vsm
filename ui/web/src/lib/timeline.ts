@@ -1,9 +1,15 @@
 // Pure timeline logic (no React), unit-tested in timeline.test.ts.
 import type { VsmEvent } from "../api";
 
+export const regulationTypes = new Set([
+  "cancel_propagated", "parent_context", "alarm_raised", "alarm_routed", "alarm_resolved",
+  "s4_triggered", "s4_proposal", "s5_decision", "functions_table",
+]);
+
 // Event types with a custom row design. Anything else renders as a generic row,
 // so new event kinds from later stages appear immediately.
 export const KNOWN_TYPES = new Set([
+  ...regulationTypes,
   "unit_created", "unit_status", "budget_carved", "budget_returned", "orggraph_version",
   "activities_proposed", "activities_accepted", "drivers_set", "unfold_decision", "registry_version",
   "child_decision", "parent_fix", "over_carve", "integration_round",
