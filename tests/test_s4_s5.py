@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from kernel import config, s4, s5, unit_runner
+from kernel import alarms, config, s4, s5, unit_runner
 from log.events import read_events
 from tests.delegate_fakes import default_handlers
 from tests.stage3_fakes import kit_charter, root  # noqa: F401
@@ -96,7 +96,7 @@ def test_s5_routes_goal_change_from_s4_to_human(root):
     with pytest.raises(unit_runner.NeedsHuman) as pause:
         s4.requirements(ctx, charter)
     assert pause.value.paused is None
-    assert pause.value.questions[0]["source"] == "s5" and ctx.cancel.is_set()
+    assert pause.value.questions[0]["source"] == "s5" and not ctx.cancel.is_set() and alarms.pending(ctx)
 
 
 def test_child_charter_sources_must_trace_to_the_original_goal(root):

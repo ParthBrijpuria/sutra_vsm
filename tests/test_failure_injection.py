@@ -84,7 +84,7 @@ def test_a_requirement_change_goes_to_s4_and_a_goal_change_stops_at_s5_for_the_h
     assert eng.counts["s4_proposal"] == 1 and of(ctx, "s4_proposal")  # S4 only proposed
     decision, = of(ctx, "s5_decision")
     assert decision["decision"] == "human" and decision["rule"] == "original_goal"
-    assert pause.value.questions[0]["source"] == "s5" and ctx.cancel.is_set()
+    assert pause.value.questions[0]["source"] == "s5" and not ctx.cancel.is_set() and alarms.pending(ctx)
 
 
 @pytest.mark.parametrize("cap", ["depth", "units"])
