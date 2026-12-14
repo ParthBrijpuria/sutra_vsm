@@ -428,7 +428,7 @@
   padding: 16px;
   overflow: auto;
   overflow-wrap: anywhere;
-  box-shadow: -12px 0 30px #0002;
+  box-shadow: var(--shadow-pop);
 }
 .inspector header {
   margin-bottom: 16px;
@@ -490,7 +490,7 @@
   padding: 6px 8px;
 }
 .output-row .primary { padding: 6px 12px; border-radius: 6px; }
-.output-row .primary:hover { text-decoration: none; background: #2058d4; }
+.output-row .primary:hover { text-decoration: none; opacity: .88; }
 .deliverable details a { margin-top: 8px; }
 .app-preview iframe {
   display: block;

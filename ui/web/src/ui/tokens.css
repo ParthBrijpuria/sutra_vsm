@@ -1,0 +1,189 @@
+/* Workbench v2 design tokens (ui/DESIGN.md §1).
+ * Components use these custom properties only, never raw hex values.
+ * Theme: :root[data-theme="light" | "dark"]. With no attribute, or data-theme="system",
+ * the theme follows prefers-color-scheme. The app writes the *resolved* theme
+ * ("light" / "dark") on <html>, see src/ui/theme.ts. */
+
+/* Geist Sans + Geist Mono (OFL), self-hosted from the `geist` npm package. The package's
+ * `exports` map hides the font files, so they are referenced by relative path; Vite
+ * fingerprints and emits them at build time. */
+@font-face {
+  font-family: "Geist";
+  src: url("../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* type */
+  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-24: 24px;
+  --text-32: 32px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-title: 600;
+  --tracking-tight: -0.01em;
+
+  /* space: 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 28px;
+  --s-8: 32px;
+  --s-9: 36px;
+  --s-10: 40px;
+  --s-11: 44px;
+  --s-12: 48px;
+  --gutter: 24px;
+  --content-max: 1200px;
+  --topbar-h: 56px;
+
+  /* radius */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-full: 9999px;
+
+  /* control heights */
+  --h-sm: 28px;
+  --h-md: 32px;
+
+  /* focus + motion */
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --dur: 150ms;
+  --dur-pop: 120ms;
+}
+@media (max-width: 719px) {
+  :root { --gutter: 16px; }
+}
+
+/* ---------- light (default) ---------- */
+:root,
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --surface: #ffffff;
+  --surface-hover: #f5f5f5;
+  --border: #ebebeb;
+  --border-strong: #d4d4d4;
+  --fg: #0a0a0a;
+  --fg-muted: #666666;
+  --fg-faint: #8f8f8f;
+  --accent: #0070f3;
+  --accent-bg: #e9f2fe;
+  --ok: #0a7c42;
+  --ok-bg: #e8f7ee;
+  --warn: #a35200;
+  --warn-bg: #fff4e5;
+  --err: #d93036;
+  --err-bg: #fdecec;
+  --add: #0a7c42;
+  --add-bg: #e8f7ee;
+  --del: #d93036;
+  --del-bg: #fdecec;
+  --on-danger: #ffffff;
+  --overlay: rgba(0, 0, 0, .32);
+  --shadow-pop: 0 4px 12px rgba(0, 0, 0, .08);
+  --skeleton: #f0f0f0;
+  --skeleton-hi: #f8f8f8;
+  color-scheme: light;
+}
+
+/* ---------- dark ---------- */
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg-subtle: #0a0a0a;
+  --surface: #0a0a0a;
+  --surface-hover: #111111;
+  --border: #1f1f1f;
+  --border-strong: #333333;
+  --fg: #ededed;
+  --fg-muted: #a1a1a1;
+  --fg-faint: #6b6b6b;
+  --accent: #3291ff;
+  --accent-bg: #0a1d33;
+  --ok: #3ecf8e;
+  --ok-bg: #0b2a1a;
+  --warn: #f5a623;
+  --warn-bg: #2b1d05;
+  --err: #ff6166;
+  --err-bg: #2d0e0f;
+  --add: #3ecf8e;
+  --add-bg: #0b2a1a;
+  --del: #ff6166;
+  --del-bg: #2d0e0f;
+  --on-danger: #0a0a0a;
+  --overlay: rgba(0, 0, 0, .64);
+  --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6);
+  --skeleton: #141414;
+  --skeleton-hi: #1c1c1c;
+  color-scheme: dark;
+}
+
+/* "system" (or no attribute yet): follow the OS. Same values as the dark block. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --bg: #000000;
+    --bg-subtle: #0a0a0a;
+    --surface: #0a0a0a;
+    --surface-hover: #111111;
+    --border: #1f1f1f;
+    --border-strong: #333333;
+    --fg: #ededed;
+    --fg-muted: #a1a1a1;
+    --fg-faint: #6b6b6b;
+    --accent: #3291ff;
+    --accent-bg: #0a1d33;
+    --ok: #3ecf8e;
+    --ok-bg: #0b2a1a;
+    --warn: #f5a623;
+    --warn-bg: #2b1d05;
+    --err: #ff6166;
+    --err-bg: #2d0e0f;
+    --add: #3ecf8e;
+    --add-bg: #0b2a1a;
+    --del: #ff6166;
+    --del-bg: #2d0e0f;
+    --on-danger: #0a0a0a;
+    --overlay: rgba(0, 0, 0, .64);
+    --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6);
+    --skeleton: #141414;
+    --skeleton-hi: #1c1c1c;
+    color-scheme: dark;
+  }
+}
+
+/* Theme-scoped preview boxes (the style guide shows both themes side by side). */
+.theme-light {
+  --bg: #ffffff; --bg-subtle: #fafafa; --surface: #ffffff; --surface-hover: #f5f5f5;
+  --border: #ebebeb; --border-strong: #d4d4d4; --fg: #0a0a0a; --fg-muted: #666666; --fg-faint: #8f8f8f;
+  --accent: #0070f3; --accent-bg: #e9f2fe; --ok: #0a7c42; --ok-bg: #e8f7ee; --warn: #a35200; --warn-bg: #fff4e5;
+  --err: #d93036; --err-bg: #fdecec; --add: #0a7c42; --add-bg: #e8f7ee; --del: #d93036; --del-bg: #fdecec; --on-danger: #ffffff;
+  --shadow-pop: 0 4px 12px rgba(0, 0, 0, .08); --skeleton: #f0f0f0; --skeleton-hi: #f8f8f8;
+  color-scheme: light; background: var(--bg); color: var(--fg);
+}
+.theme-dark {
+  --bg: #000000; --bg-subtle: #0a0a0a; --surface: #0a0a0a; --surface-hover: #111111;
+  --border: #1f1f1f; --border-strong: #333333; --fg: #ededed; --fg-muted: #a1a1a1; --fg-faint: #6b6b6b;
+  --accent: #3291ff; --accent-bg: #0a1d33; --ok: #3ecf8e; --ok-bg: #0b2a1a; --warn: #f5a623; --warn-bg: #2b1d05;
+  --err: #ff6166; --err-bg: #2d0e0f; --add: #3ecf8e; --add-bg: #0b2a1a; --del: #ff6166; --del-bg: #2d0e0f; --on-danger: #0a0a0a;
+  --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6); --skeleton: #141414; --skeleton-hi: #1c1c1c;
+  color-scheme: dark; background: var(--bg); color: var(--fg);
+}
