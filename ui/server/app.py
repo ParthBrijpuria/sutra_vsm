@@ -9,7 +9,10 @@ function `vsm run` uses; this module never builds or starts an agent command (tw
 from __future__ import annotations
 
 import asyncio
+import io
 import json
+import mimetypes
+import zipfile
 import re
 import threading
 import time
@@ -17,7 +20,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -118,10 +121,56 @@ def source_entry(rel: str) -> dict:
     return {"path": shown, "kind": "file", "text": data.decode("utf-8", errors="replace")}
 
 
+# --- the deliverable: what the unit made (var/runs/<id>/final), served for opening ----------
+# Agent-written pages are untrusted. They are served with a CSP sandbox (an opaque origin, so
+# they can't read or call this app's API as the same origin), and the API refuses state-changing
+# requests from any other origin.
+DELIVERABLE_SKIP = {"tests", "test", "node_modules", "__pycache__", ".pytest_cache", ".git"}
+DELIVERABLE_CSP = ("sandbox allow-scripts allow-forms allow-modals allow-popups; default-src 'self' 'unsafe-inline' "
+                   "data: blob:; connect-src 'none'")
+TEXT_TYPES = {".py", ".md", ".txt", ".toml", ".yaml", ".yml", ".cfg", ".ini", ".ts", ".tsx", ".jsx", ".sh"}
+
+
+def final_dir(run_id: str) -> Path:
+    if not RUN_ID_RE.match(run_id):
+        raise HTTPException(400, "bad run id")
+    return config.RUNS / run_id / "final"
+
+
+def deliverable_info(run_id: str) -> dict:
+    root = final_dir(run_id)
+    if not root.is_dir():
+        return {"available": False, "files": [], "entry": None, "kind": None, "url": None}
+    files = sorted((p.relative_to(root).as_posix(), p.stat().st_size) for p in root.rglob("*") if p.is_file())
+    entries = [f for f, _ in files if f.lower().endswith("index.html")
+               and not set(f.lower().split("/")[:-1]) & DELIVERABLE_SKIP]
+    entries.sort(key=lambda f: (f.count("/"), f))
+    if not entries:
+        entries = [f for f, _ in files if "/" not in f and f.lower().endswith((".html", ".htm"))]
+    entry = entries[0] if entries else None
+    base = f"/deliverable/{run_id}/"
+    return {"available": True, "kind": "web" if entry else "files", "entry": entry,
+            "url": base + entry if entry else None, "zip_url": f"/api/runs/{run_id}/deliverable.zip",
+            "files": [{"path": f, "size": n, "url": base + f,
+                       "test": bool(set(f.lower().split("/")[:-1]) & DELIVERABLE_SKIP) or
+                       f.split("/")[-1].startswith("test_")} for f, n in files]}
+
+
 def create_app() -> FastAPI:
     from kernel.runner import ENGINES  # engines the kernel can run
 
     app = FastAPI(title="vsm workbench", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+    @app.middleware("http")
+    async def same_origin_writes(request: Request, call_next):
+        # Starting runs costs quota: only this app's own pages (or tools sending no Origin,
+        # like curl and tests) may POST. A sandboxed deliverable page has Origin "null".
+        origin = request.headers.get("origin")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and origin is not None:
+            host = request.headers.get("host", "")
+            if origin not in (f"http://{host}", f"https://{host}") and origin not in ("http://localhost:5173", "http://127.0.0.1:5173"):
+                return PlainTextResponse("cross-origin writes are refused", status_code=403)
+        return await call_next(request)
 
     @app.get("/api/meta")
     def meta():
@@ -306,6 +355,35 @@ def create_app() -> FastAPI:
             })
         con.close()
         return out
+
+    @app.get("/api/runs/{run_id}/deliverable")
+    def deliverable(run_id: str):
+        return deliverable_info(run_id)
+
+    @app.get("/api/runs/{run_id}/deliverable.zip")
+    def deliverable_zip(run_id: str):
+        root = final_dir(run_id)
+        if not root.is_dir():
+            raise HTTPException(404, "no deliverable (the run has not frozen its output)")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(root.rglob("*")):
+                if p.is_file():
+                    z.write(p, p.relative_to(root).as_posix())
+        return Response(buf.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="sutra-{run_id[:8]}.zip"'})
+
+    @app.get("/deliverable/{run_id}/{path:path}", include_in_schema=False)
+    def deliverable_file(run_id: str, path: str):
+        root = final_dir(run_id).resolve()
+        target = (root / (path or "index.html")).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            raise HTTPException(404, "no such file in the deliverable")
+        kind = "text/plain; charset=utf-8" if target.suffix.lower() in TEXT_TYPES else \
+            (mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+        return FileResponse(target, media_type=kind, headers={
+            "Content-Security-Policy": DELIVERABLE_CSP, "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
     @app.get("/api/architecture")
     def architecture():

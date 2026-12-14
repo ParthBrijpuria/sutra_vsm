@@ -1,4 +1,4 @@
-/* Calm, dense, technical. Monospace only for code, diffs and raw lines. */
+/* Calm, dense, technical. Monospace only for code and identifiers. */
 :root, :root[data-theme="dark"] {
   --bg: #0b0b0b; --panel: #121212; --panel-2: #1e1e1e; --line: #232323; --line-2: #333333;
   --text: #f1f1f1; --muted: #a1a1a1; --faint: #898989; --accent: #7aa2f7; --accent-ink: #0b0b0b;
@@ -23,7 +23,7 @@ html, body, #root { height: 100%; margin: 0; }
 body { overflow:hidden; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, "Segoe UI", system-ui, Roboto, sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-code, .mono, pre, .code, .dtable, .raw { font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace; font-size: 12px; }
+code, .mono, pre, .code { font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace; font-size: 12px; }
 h1 { font-size: 16px; font-weight: 600; margin: 0; }
 h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .muted { color: var(--muted); }
@@ -38,7 +38,7 @@ button, select, input {
 }
 button { cursor: pointer; }
 button:hover { border-color: var(--faint); }
-button.primary { background: #2866ee; color: white; border-color: #397aff; font-weight: 600; }
+button.primary, a.primary { background: #2866ee; color: white; border-color: #397aff; font-weight: 600; }
 button.primary:disabled { opacity: .5; cursor: default; }
 button.sm { height: 24px; padding: 0 10px; }
 button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
@@ -159,25 +159,6 @@ pre.code.diff-del { background: var(--del-bg); } pre.code.diff-add { background:
 .unit-group { border-left: 2px solid var(--line-2); padding-left: 8px; margin: 6px 0; }
 .unit-head { display: flex; gap: 6px; align-items: baseline; padding: 4px 8px; font-size: 12px; }
 .unit-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; color: var(--muted); }
-
-/* diff */
-.dfile { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 12px; background: var(--panel); }
-.dfile-head { padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
-.dtable { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.dtable td { padding: 0 8px; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
-.dtable col.c-ln { width: 48px; }
-.dtable .ln { text-align: right; color: var(--faint); user-select: none; border-right: 1px solid var(--line); }
-.dtable .lc.add { background: var(--add-bg); } .dtable .lc.del { background: var(--del-bg); }
-.dtable .lc.none { background: var(--panel-2); }
-.dtable .hunk td { color: var(--muted); background: var(--panel-2); padding: 2px 8px; }
-
-/* raw */
-.raw { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 0; }
-.raw-line { display: flex; gap: 10px; padding: 1px 10px; cursor: pointer; }
-.raw-line:hover { background: var(--panel-2); }
-.raw-line .ln { color: var(--faint); width: 32px; text-align: right; flex: none; }
-.raw-line pre { margin: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.raw-line.open pre { white-space: pre-wrap; word-break: break-all; }
 
 /* tasks */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(460px,100%), 1fr)); gap: 12px; }

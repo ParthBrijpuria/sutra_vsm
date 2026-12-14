@@ -8,8 +8,8 @@ are grouped by unit automatically. So every stage below starts out visible, and 
 
 | Stage | Adds to the UI | Where |
 |---|---|---|
-| **0** (done) | Runs list (filter, search), run page (header + versions, timeline, diff, tests, raw), live view over SSE, New run, task gallery | Runs, Tasks |
-| **1** (done) | Free-text goals and optional demos in a single unit, grounded charter and removals, human questions and answers, per-call timelines and raw logs, audit rounds, guard blocks, budget, report and mismatch warnings, event-driven canvas | Runs, New run, Unit, Timeline and Canvas |
+| **0** (done) | Runs list (filter, search), run page (header + versions, timeline and run summary), live view over SSE, New run, task gallery | Runs, Tasks |
+| **1** (done) | Free-text goals and optional demos in a single unit, grounded charter and removals, human questions and answers, per-call timelines and raw logs, audit rounds, guard blocks, budget, report and mismatch warnings, event-driven canvas, persistent Deliverable pane with sandboxed web preview, direct links and ZIP download | Runs, New run, Unit, Timeline and Canvas |
 | **2**: delegation | **Task graph view (DAG)** of sub-tasks and their dependencies (React Flow); **worker lanes**, one lane per worker over time; **the load meter** (active workers vs. capacity) | New "Work" tab on the run page |
 | **3**: VIPLAN unfold | **Organization tree** with React Flow (system in focus → recursion levels → units); **the unfold decision**, with the candidates considered and the reasons for the choice; **interface registry** (who talks to whom, through what channel) | **Organization** section (enabled) |
 | **4**: full recursion, S2–S5 | **Recursion depth** indicator; **alarms panel** (algedonic signals, escalations); **S4 proposals and S5 rulings** as a decision log; **management-to-work token ratio** | Organization, plus an alarms badge in the nav |

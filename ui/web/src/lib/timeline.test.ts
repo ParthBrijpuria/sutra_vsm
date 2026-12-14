@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { VsmEvent } from "../api";
 import { buildRows, groupByUnit, isKnown } from "./timeline";
-import { parseDiff, splitRows } from "./diff";
 
 let seq = 0;
 function ev(p: Partial<VsmEvent>): VsmEvent {
@@ -33,15 +32,5 @@ describe("timeline", () => {
     expect(g.map((x) => x.unit)).toEqual([null, "u1", "u2"]);
     expect(g.map((x) => x.depth)).toEqual([0, 1, 2]);
     expect(g[1].rows).toHaveLength(2);
-  });
-});
-
-describe("diff", () => {
-  test("parses files, hunks and pairs side by side", () => {
-    const d = "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n";
-    const [f] = parseDiff(d);
-    expect(f.newPath).toBe("x.py");
-    expect(f.hunks[0].lines.map((l) => l.kind)).toEqual(["ctx", "del", "add"]);
-    expect(splitRows(f.hunks[0])[1].map((l) => l?.text)).toEqual(["b", "c"]);
   });
 });

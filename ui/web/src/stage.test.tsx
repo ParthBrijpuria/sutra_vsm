@@ -101,6 +101,9 @@ test("resume reconnects after the first close and recovers when SSE ends early",
     unit: { ...final.unit!, status: "needs_human", answers: [] },
   };
   const run = vi.spyOn(api, "run").mockResolvedValueOnce(paused).mockResolvedValue(final);
+  const fetchOutput = vi.spyOn(api, "deliverable").mockResolvedValue({
+    available: false, kind: null, entry: null, url: null, zip_url: "", files: [],
+  });
   const submit = vi.spyOn(api, "answer").mockResolvedValue(undefined);
   let stream: EventTarget | undefined;
   let url = "";
@@ -137,6 +140,7 @@ test("resume reconnects after the first close and recovers when SSE ends early",
       stream!.dispatchEvent(new Event("end"));
     });
     expect(run).toHaveBeenCalledTimes(2);
+    expect(fetchOutput).toHaveBeenCalledTimes(2);
     expect(el.textContent).toContain("Answered questions");
     expect(el.querySelector(".bar .badge")?.textContent).toBe("done");
   } finally {
@@ -144,4 +148,64 @@ test("resume reconnects after the first close and recovers when SSE ends early",
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
+});
+
+const output = {
+  available: true, entry: null, url: null, zip_url: "/files.zip",
+  files: [{ path: "main.py", size: 88, url: "/main.py", test: false }],
+};
+
+async function withOutput(data: Awaited<ReturnType<typeof api.deliverable>>, check: (el: HTMLElement) => void) {
+  const detail = answered as unknown as RunDetail;
+  vi.spyOn(api, "run").mockResolvedValue(detail);
+  vi.spyOn(api, "deliverable").mockResolvedValue(data);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    await act(async () => root.render(<RunPage id={detail.run_id} tab="diff" />));
+    check(el);
+  } finally {
+    act(() => root.unmount());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}
+
+test("retired tab falls back to Unit and only current tabs remain", async () => {
+  await withOutput({ ...output, kind: "files" }, (el) => {
+    expect(Array.from(el.querySelectorAll(".bar .switch button"), b => b.textContent))
+      .toEqual(["unit", "timeline", "canvas"]);
+    expect(el.querySelector(".switch .on")?.textContent).toBe("unit");
+  });
+});
+
+test("web app opens directly and previews in an opaque sandbox", async () => {
+  const url = "/deliverable/r/index.html";
+  await withOutput({ ...output, kind: "web", url, entry: "index.html" }, (el) => {
+    const link = el.querySelector<HTMLAnchorElement>(".deliverable a.primary")!;
+    expect(link.textContent).toContain("Open app");
+    expect(link.href).toBe(window.location.origin + url);
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noopener noreferrer");
+    expect(el.querySelector(".deliverable textarea")?.getAttribute("readonly")).toBe("");
+    expect(el.querySelector("iframe")?.getAttribute("src")).toBe(url);
+    expect(el.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts allow-forms allow-modals");
+  });
+});
+
+test("files have individual and archive links without an app action", async () => {
+  await withOutput({ ...output, kind: "files" }, (el) => {
+    expect(el.textContent).not.toContain("Open app");
+    expect(el.querySelector("iframe")).toBeNull();
+    expect(el.querySelector('a[href="/main.py"]')?.textContent).toContain("88 B");
+    expect(el.querySelector('a[href="/files.zip"]')?.textContent).toBe("Download .zip");
+  });
+});
+
+test("unavailable output waits for the unit", async () => {
+  await withOutput({ ...output, available: false, kind: null, files: [] }, (el) => {
+    expect(el.textContent).toContain("The deliverable appears here when the unit finishes");
+    expect(el.querySelector(".deliverable a")).toBeNull();
+  });
 });

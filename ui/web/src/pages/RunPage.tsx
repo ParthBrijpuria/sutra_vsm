@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { api, type RunDetail, type TestResult, type VsmEvent } from "../api";
-import { DiffView } from "../components/DiffView";
+import { useEffect, useState } from "react";
+import { api, type RunDetail, type VsmEvent } from "../api";
+import { DeliverablePane } from "../components/DeliverablePane";
 import { Timeline } from "../components/Timeline";
 import { AUDIT_ONLY, runLabel, Empty, fmtCost, fmtDur, fmtNum, StatusBadge } from "../components/common";
 import { go } from "../lib/router";
@@ -10,7 +10,7 @@ import { Canvas } from "../components/Canvas";
 import { UnitView } from "../components/UnitView";
 import "../stage.css";
 
-const TABS = ["unit", "timeline", "canvas", "diff", "tests", "raw"] as const;
+const TABS = ["unit", "timeline", "canvas"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Loads the run, then follows it over SSE until run_closed (works for terminal-started runs too). */
@@ -94,7 +94,7 @@ function RunContext({ detail, events }: { detail: RunDetail; events: VsmEvent[] 
   const commits = h.commits ?? {};
   const sha = (c: any) => (c?.commit ? String(c.commit).slice(0, 7) : "uncommitted") + (c?.dirty ? "*" : "");
   return (
-    <aside>
+    <>
       <h2>Run summary</h2>
       <div className="stats">
         <div>
@@ -177,108 +177,7 @@ function RunContext({ detail, events }: { detail: RunDetail; events: VsmEvent[] 
           </div>
         )}
       </div>
-    </aside>
-  );
-}
-
-function Lazy<T>({
-  load,
-  deps,
-  render,
-}: {
-  load: () => Promise<T>;
-  deps: unknown[];
-  render: (v: T) => JSX.Element;
-}) {
-  const [v, setV] = useState<{ value: T } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const loader = useRef(load);
-  loader.current = load;
-  useEffect(() => {
-    setV(null);
-    loader
-      .current()
-      .then((x) => setV({ value: x }))
-      .catch((e) => setErr(String(e)));
-  }, deps); // eslint-disable-line
-  if (err) return <p className="error">{err}</p>;
-  if (!v) return <Empty>Loading…</Empty>;
-  return render(v.value);
-}
-
-function TestsView({ t }: { t: TestResult | null }) {
-  if (!t) return <Empty>No acceptance results (the check runs after the agent finishes).</Empty>;
-  return (
-    <div>
-      <div className="tl-bar">
-        <span>
-          <b className={t.passed === t.total ? "pass" : "fail"}>
-            {t.passed}/{t.total} passed
-          </b>
-          <span className="muted">
-            {" "}
-            · {t.failed} failed · {t.errors} errors · {t.skipped} skipped · {t.duration_s}s · run in a clean
-            copy, never the agent's folder
-          </span>
-        </span>
-      </div>
-      <table className="grid">
-        <thead>
-          <tr>
-            <th>Outcome</th>
-            <th>Test</th>
-            <th>Message</th>
-          </tr>
-        </thead>
-        <tbody>
-          {t.cases.map((c) => (
-            <tr key={c.name}>
-              <td>
-                <span className={c.outcome === "passed" ? "pass" : "fail"}>{c.outcome}</span>
-              </td>
-              <td className="mono">{c.name}</td>
-              <td className="muted">{c.message}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {t.cases.length === 0 && t.output_tail && <pre className="code">{t.output_tail}</pre>}
-    </div>
-  );
-}
-
-function RawView({ text }: { text: string }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const lines = text.split("\n").filter(Boolean);
-  if (!lines.length) return <Empty>No raw engine log.</Empty>;
-  return (
-    <div className="raw">
-      <div className="tl-bar">
-        <span className="muted">
-          {lines.length} lines · the engine's original JSONL, untouched · click a line to pretty-print
-        </span>
-      </div>
-      {lines.map((l, i) => {
-        let pretty = l;
-        if (open === i) {
-          try {
-            pretty = JSON.stringify(JSON.parse(l), null, 2);
-          } catch {
-            /* keep raw */
-          }
-        }
-        return (
-          <div
-            key={i}
-            className={`raw-line ${open === i ? "open" : ""}`}
-            onClick={() => setOpen(open === i ? null : i)}
-          >
-            <span className="ln">{i + 1}</span>
-            <pre>{pretty}</pre>
-          </div>
-        );
-      })}
-    </div>
+    </>
   );
 }
 
@@ -309,7 +208,7 @@ export function RunPage({ id, tab }: { id: string; tab?: string }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className={current === "canvas" ? "workspace wide" : "workspace"}>
+    <div className={current === "canvas" ? "workspace run-page wide" : "workspace run-page"}>
       <section className="run">
         <header className="bar">
           <h1>{runLabel(h.task, h.title) ?? "?"}</h1>
@@ -335,26 +234,13 @@ export function RunPage({ id, tab }: { id: string; tab?: string }) {
           )}
           {current === "canvas" && <Canvas events={events} />}
           {current === "timeline" && <Timeline events={events} />}
-          {current === "diff" && (
-            <Lazy
-              load={() => api.diff(id)}
-              deps={[id, detail.has_diff]}
-              render={(d) => <DiffView text={d} />}
-            />
-          )}
-          {current === "tests" && (h.task === "goal" ? <Empty>{AUDIT_ONLY}</Empty> :
-            <Lazy
-              load={() => api.tests(id)}
-              deps={[id, detail.has_tests]}
-              render={(t) => <TestsView t={t} />}
-            />
-          )}
-          {current === "raw" && (
-            <Lazy load={() => api.raw(id)} deps={[id, live]} render={(r) => <RawView text={r} />} />
-          )}
         </div>
       </section>
-      {current !== "canvas" && <RunContext detail={detail} events={events} />}
+      <aside>
+        <DeliverablePane id={id} status={detail.unit?.status ?? o.status}
+          closedAt={events.at(-1)?.type === "run_closed" ? events.at(-1)?.seq : undefined} />
+        <RunContext detail={detail} events={events} />
+      </aside>
     </div>
   );
 }

@@ -90,11 +90,6 @@ function Inspector({ data: d, close }: { data: FlowNode["data"]; close: () => vo
           <Findings items={findings ?? []} />
         </>
       )}
-      {d.kind === "report" && (
-        <p>
-          <a href={"#/runs/" + d.events[0].run_id + "/diff"}>View deliverable diff</a>
-        </p>
-      )}
       <Timeline events={d.events} />
     </section>
   );

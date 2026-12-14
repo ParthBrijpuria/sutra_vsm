@@ -41,7 +41,7 @@
 - **`vsm list` and the UI list show "running"** for runs with no `run_finished` yet. A run whose process was killed hard will stay "running" forever. There is no liveness check, because there's no process registry in Stage 0.
 - **The runs list polls every 3 s** instead of using SSE. Only run pages stream, which is what the brief asked for. Polling the list is simpler and cheap at this scale.
 - **The frontend smoke test uses `renderToString`** instead of a DOM library such as jsdom or Testing Library, to keep dependencies low.
-- **No URL query state for list filters.** Run tabs are in the URL (`#/runs/<id>/diff`), but filters reset on reload.
+- **No URL query state for list filters.** Run tabs are in the URL (`#/runs/<id>/timeline`), but filters reset on reload.
 - **Pinned versions:** React 18.3, Vite 5.4, TypeScript 5.6, vitest 2.1 and @xyflow/react 12.3. These are older, well-known versions, not the latest. npm 11 skipped esbuild's install script, and the build works without it.
 - **Grouping order:** in unit-grouped mode, run-level events are listed first as their own group, rather than interleaved by time with unit events.
 
@@ -127,7 +127,7 @@ and the removed Codex write-back (described below).
 
 The workbench defaults to dark and remembers the selected theme. Thin borders, compact controls and monospaced measurements separate run history, the active view and its context. On narrow screens the context moves below the main view.
 
-New run uses a task picker and the saved prompt. Options contains role and model overrides. The sidebar groups indexed runs by status. The timeline pairs tool calls with results, and the right panel shows measured usage, acceptance results, permissions and versions. Diff, Tests and Raw retain their own routes.
+New run uses a task picker and the saved prompt. Options contains role and model overrides. The sidebar groups indexed runs by status. The timeline pairs tool calls with results, and the right panel shows measured usage, acceptance results, permissions and versions. The Deliverable pane now replaces the Diff, Tests and Raw tabs.
 
 [The UI roadmap](../ui/ROADMAP.md) places charters and S3* audits in Stage 1, the dependency graph and worker lanes in Stage 2, Organization in Stage 3, and full S2–S5 coordination and S5 rulings in Stage 4. Health and Learning follow in Stages 5 and 6. Stage 0 has no per-function call counts. Voice input has no assigned UI stage.
 
@@ -155,3 +155,9 @@ Checked the production build at http://127.0.0.1:8787 using existing runs. No li
 The single-mode update passed the production build, 21 Vitest tests and 20 API tests. The earlier Stage 1 verification passed 15 Vitest tests, including a mocked answer and resume using the saved demo-08 events. Pytest passed 133 tests with 15 deselected. Vite warned about large chunks and Starlette warned about its deprecated httpx test client integration.
 
 The server sets closed when any run_closed exists. The stream also ends at the first run_closed even when its sequence precedes the requested cursor. The UI reconnects after the last sequence on answer, checks the latest event, and polls the run every second if the stream ends before the resumed run closes. A live answer remains untested to preserve quota.
+
+### Deliverable pane
+
+Unit, Timeline and Canvas share a right column above the run summary. Older tab links fall back to Unit for unit runs and Timeline for plain runs. The pane refreshes `GET /api/runs/{id}/deliverable` on status changes and stream closure. Web output opens directly on the UI server, with a copyable URL and a sandboxed preview. Both output types offer individual files and a ZIP archive.
+
+[Web preview](screenshots/stage1/deliverable-web.png) ? [Files](screenshots/stage1/deliverable-files.png)

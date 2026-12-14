@@ -256,3 +256,35 @@ def test_stream_continues_past_a_paused_units_first_run_closed(client, env):
         log.ours(t, t)
     names = [d["type"] for n, d in sse_events(client.get("/api/runs/r1/stream").text) if n == "event"]
     assert names == ["run_started", "needs_human", "run_closed", "run_resumed", "unit_finished", "run_closed"]
+
+
+def test_deliverable_is_listed_served_sandboxed_and_zipped(client, env):
+    final = env / "runs" / "r1" / "final"
+    (final / "tests").mkdir(parents=True)
+    (final / "index.html").write_text("<script src='game.js'></script>")
+    (final / "game.js").write_text("var x = 1;")
+    (final / "tests" / "test_game.py").write_text("def test_x(): pass")
+    (env / "secret.txt").write_text("outside")
+    d = client.get("/api/runs/r1/deliverable").json()
+    assert d["kind"] == "web" and d["entry"] == "index.html" and d["url"] == "/deliverable/r1/index.html"
+    assert {f["path"]: f["test"] for f in d["files"]} == {"game.js": False, "index.html": False,
+                                                         "tests/test_game.py": True}
+    page = client.get(d["url"])
+    assert page.status_code == 200 and "text/html" in page.headers["content-type"]
+    assert page.headers["content-security-policy"].startswith("sandbox allow-scripts")
+    assert "allow-same-origin" not in page.headers["content-security-policy"]
+    assert client.get("/deliverable/r1/tests/test_game.py").headers["content-type"].startswith("text/plain")
+    for bad in ("/deliverable/r1/../secret.txt", "/deliverable/r1/..%2Fsecret.txt", "/deliverable/r1/..%2F..%2Fsecret.txt"):
+        assert "outside" not in client.get(bad).text, bad
+    import io, zipfile
+    z = zipfile.ZipFile(io.BytesIO(client.get(d["zip_url"]).content))
+    assert sorted(z.namelist()) == ["game.js", "index.html", "tests/test_game.py"]
+    assert client.get("/api/runs/nope/deliverable").json()["available"] is False
+
+
+def test_cross_origin_writes_are_refused(client):
+    # a sandboxed deliverable page has Origin "null"; it must never start a run
+    r = client.post("/api/runs", json={"goal": "x"}, headers={"Origin": "null"})
+    assert r.status_code == 403
+    r = client.post("/api/runs", json={}, headers={"Origin": "http://testserver"})
+    assert r.status_code == 400  # same origin gets through to normal validation

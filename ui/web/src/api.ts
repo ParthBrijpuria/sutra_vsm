@@ -1,5 +1,4 @@
-// Types mirror log/events.py (Event) and log/store.py (runs table). The UI reads nothing else,
-// except the Raw tab, which shows the engine's lines verbatim.
+// Types mirror log/events.py (Event) and log/store.py (runs table).
 
 export type Json = any; // event data is open-ended by design: later stages add fields
 
@@ -59,21 +58,13 @@ export interface RunDetail {
   has_tests: boolean;
 }
 
-export interface TestCase {
-  name: string;
-  outcome: string;
-  message: string;
-}
-export interface TestResult {
-  total: number;
-  passed: number;
-  failed: number;
-  errors: number;
-  skipped: number;
-  exit_code: number | null;
-  duration_s: number;
-  cases: TestCase[];
-  output_tail: string;
+export interface Deliverable {
+  available: boolean;
+  kind: "web" | "files" | null;
+  entry: string | null;
+  url: string | null;
+  zip_url: string;
+  files: { path: string; size: number; url: string; test: boolean }[];
 }
 
 export interface TaskInfo {
@@ -110,10 +101,10 @@ export interface SourceEntry {
   entries?: { name: string; dir: boolean }[];
 }
 
-async function get<T>(url: string, text = false): Promise<T> {
+async function get<T>(url: string): Promise<T> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
-  return (text ? r.text() : r.json()) as Promise<T>;
+  return r.json() as Promise<T>;
 }
 
 export const api = {
@@ -122,9 +113,7 @@ export const api = {
     return get<RunRow[]>(`/api/runs?${qs}`);
   },
   run: (id: string) => get<RunDetail>(`/api/runs/${id}`),
-  diff: (id: string) => get<string>(`/api/runs/${id}/diff`, true),
-  tests: (id: string) => get<TestResult | null>(`/api/runs/${id}/tests`),
-  raw: (id: string) => get<string>(`/api/runs/${id}/raw`, true),
+  deliverable: (id: string) => get<Deliverable>(`/api/runs/${id}/deliverable`),
   tasks: () => get<TaskInfo[]>(`/api/tasks`),
   meta: () => get<Meta>(`/api/meta`),
   architecture: () => get<{ path: string; markdown: string }>(`/api/architecture`),
