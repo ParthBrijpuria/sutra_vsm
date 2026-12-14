@@ -61,6 +61,117 @@ def test_ledger_rejects_bad_amounts_without_mutating_book():
     assert book.add(day, "bank", "-1.50", "food") == 1
 
 
+def test_ledger_budget_without_rollover_counts_split_spending_only():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    book.set_budget("food", "100", "2024-03")
+    book.add(date(2024, 3, 3), "bank", "-30", None, splits={"food": "-25", "tip": "-5"})
+    book.add(date(2024, 3, 9), "bank", "10", "food")  # a refund is not spending
+    book.add(date(2024, 2, 9), "bank", "-50", "food")
+    status = book.budget_status("2024-03")
+    assert status == {"food": {"limit": D("100"), "spent": D("25"), "available": D("75")}}
+    assert str(status["food"]["available"]) == "75.00"
+    assert book.budget_status("2024-02") == {}  # before the budget's start
+    assert book.budget_status("2024-04")["food"]["available"] == D("100.00")
+
+
+def test_ledger_budget_rollover_carries_surplus_and_overspending():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    book.set_budget("fun", "50", "2024-01", rollover=True)
+    book.add(date(2024, 1, 5), "bank", "-20", "fun")
+    book.add(date(2024, 2, 5), "bank", "-110", "fun")
+    assert book.budget_status("2024-01")["fun"]["available"] == D("30.00")
+    assert book.budget_status("2024-02")["fun"] == {"limit": D("50"), "spent": D("110"), "available": D("-30")}
+    assert book.budget_status("2024-03")["fun"]["available"] == D("20.00")
+    assert book.budget_status("2025-01")["fun"]["available"] == D("520.00")
+
+
+def test_ledger_setting_a_budget_again_replaces_it():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    book.set_budget("fun", "50", "2024-01", rollover=True)
+    book.add(date(2024, 1, 5), "bank", "-20", "fun")
+    book.set_budget("fun", "40", "2024-02")
+    assert book.budget_status("2024-01") == {}
+    assert book.budget_status("2024-02")["fun"]["available"] == D("40.00")
+
+
+def test_ledger_budget_rejects_bad_input():
+    book = ledger.Ledger()
+    for limit in ("0", "-5", "1.234"):
+        with pytest.raises(ValueError):
+            book.set_budget("food", limit, "2024-01")
+    with pytest.raises(TypeError):
+        book.set_budget("food", 5.0, "2024-01")
+    for month in ("2024-13", "2024-1", "March"):
+        with pytest.raises(ValueError):
+            book.set_budget("food", "5", month)
+    with pytest.raises(ValueError):
+        book.budget_status("2024/01")
+    assert book.budget_status("2024-01") == {}
+
+
+def test_ledger_monthly_recurrence_clamps_and_keeps_its_day():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    rid = book.add_recurring("bank", "-1200", "rent", date(2024, 1, 31), note="flat")
+    assert rid == 1
+    ids = book.post_recurring(date(2024, 4, 30))
+    assert ids == [1, 2, 3, 4]
+    rows = book.transactions()
+    assert [row["date"] for row in rows] == [date(2024, 1, 31), date(2024, 2, 29), date(2024, 3, 31), date(2024, 4, 30)]
+    assert rows[0] == {"id": 1, "date": date(2024, 1, 31), "account": "bank", "amount": D("-1200.00"),
+                       "category": "rent", "note": "flat"}
+    assert book.balance("bank") == D("-4800.00")
+
+
+def test_ledger_posting_recurring_twice_does_not_duplicate():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    book.add_recurring("bank", "-10", "gym", date(2024, 1, 1), every="weekly")
+    assert book.post_recurring(date(2024, 1, 15)) == [1, 2, 3]
+    assert book.post_recurring(date(2024, 1, 15)) == []
+    assert book.post_recurring(date(2024, 1, 10)) == []
+    book.add(date(2024, 1, 20), "bank", "5", "refund")
+    assert book.post_recurring(date(2024, 1, 29)) == [5, 6]
+    assert len(book.transactions(month="2024-01")) == 6
+
+
+def test_ledger_recurring_posts_in_date_then_schedule_order_within_limits():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    weekly = book.add_recurring("bank", "-5", "coffee", date(2024, 3, 1), every="weekly", count=2)
+    monthly = book.add_recurring("bank", "100", "salary", date(2024, 2, 8), end=date(2024, 4, 7))
+    assert (weekly, monthly) == (1, 2)
+    book.post_recurring(date(2024, 12, 31))
+    assert [(row["date"], row["category"]) for row in book.transactions()] == [
+        (date(2024, 2, 8), "salary"), (date(2024, 3, 1), "coffee"),
+        (date(2024, 3, 8), "coffee"), (date(2024, 3, 8), "salary"),
+    ]
+    rows = book.transactions()
+    assert [row["id"] for row in rows] == [1, 2, 3, 4]
+
+
+def test_ledger_recurring_rejects_bad_schedules_without_changes():
+    book = ledger.Ledger()
+    book.add_account("bank")
+    day = date(2024, 1, 1)
+    with pytest.raises(KeyError):
+        book.add_recurring("cash", "-5", "x", day)
+    with pytest.raises(ValueError):
+        book.add_recurring("bank", "-5", "x", day, every="daily")
+    with pytest.raises(ValueError):
+        book.add_recurring("bank", "-5", "x", day, count=0)
+    with pytest.raises(ValueError):
+        book.add_recurring("bank", "-5", "x", day, end=date(2023, 12, 31))
+    with pytest.raises(ValueError):
+        book.add_recurring("bank", "0", "x", day)
+    with pytest.raises(TypeError):
+        book.add_recurring("bank", -5.0, "x", day)
+    assert book.post_recurring(date(2025, 1, 1)) == [] and book.add_recurring("bank", "-5", "x", day) == 1
+
+
 # --- bank -----------------------------------------------------------------------------------
 def test_bank_amount_forms():
     assert str(bank.parse_amount(" 1,234.50 ")) == "1234.50"

@@ -5,3 +5,8 @@ Stage 4 step 10 needs a goal with two levels of independent work. The root has t
 their own parsing, validation, output and CLI work, with no links between them. The importers
 child should face enough work to unfold again on its own. Auto mode decides at both levels.
 Nothing is forced and no rule changed. Acceptance tests check library behaviour only.
+
+Re-run change (after live run 7977e7ac): the evaluator refused the root unfold because the model
+labelled the ledger's decision load "low" (plain bookkeeping). The ledger now carries decisions of
+its own: budgets with rollover, and recurring schedules with month-end clamping and idempotent
+posting. The demo changed; no rule did. The ledger acceptance tests (3 old + 8 new) pass against a scratch reference.
