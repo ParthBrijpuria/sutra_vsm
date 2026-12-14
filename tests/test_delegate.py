@@ -649,3 +649,27 @@ def test_a_task_may_read_only_its_ancestors_files():
 
 def test_the_planner_is_told_where_cross_task_checks_go():
     assert "depends on all of them" in plan_mod.prompt(charter_obj(), [], 8)
+
+
+def test_shares_handed_out_but_not_yet_held_are_not_free():
+    """Live run 277dff1f: three ready tasks started in one pass each saw the whole remainder
+    (the earlier tasks hadn't reserved yet), so T3's share ($2.96) didn't fit what was left."""
+    from types import SimpleNamespace
+
+    from kernel.delegate import Delegation
+    from kernel.ledger import Ledger
+    led = Ledger(budget_usd=6.0, budget_turns=300, budget_s=None)
+    status = {"T1": "ready", "T2": "ready", "T3": "ready"}
+    d = Delegation.__new__(Delegation)
+    d.ctx = SimpleNamespace(ledger=led, task=SimpleNamespace(limits=SimpleNamespace(max_turns=150)))
+    d.tg = SimpleNamespace(order=lambda: list(status), status=status)
+    d.promised = {}
+    shares = []
+    for tid in status:  # one scheduling pass: nothing reserved yet
+        shares.append(d._share())
+        status[tid] = "running"
+        d.promised[tid] = shares[-1]
+    assert sum(s[0] for s in shares) <= 6.0 and sum(s[1] for s in shares) <= 300
+    for i, s in enumerate(shares):  # now the calls reserve: every share fits
+        assert led.reserve(f"c{i}", s[0], s[1])[1] is None
+    assert d._share() is None or d._share()[0] <= led.left_usd() + 1e-9  # a held share isn't counted twice

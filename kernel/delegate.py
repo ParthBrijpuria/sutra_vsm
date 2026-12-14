@@ -186,6 +186,7 @@ class Delegation:
         self.kinds: dict[str, str] = {}  # task | fix | requeue
         self.proposed: dict[str, int] = {}
         self.waiting_logged: set[str] = set()
+        self.promised: dict[str, tuple] = {}  # tid -> the share handed to a running task (till handled)
         self.replans = 0
         self.stale: set[str] = set()  # running tasks whose interface changed under them (S5)
         self.fixing = False  # inside an integration round: a failed fix task doesn't replan (S6)
@@ -236,6 +237,13 @@ class Delegation:
         led = self.ctx.ledger
         remaining = len([t for t in self.tg.order() if self.tg.status[t] not in ("done", "running", "checking")])
         usd, turns = led.left_usd(), led.left_turns()
+        # A share handed out but not yet held (the task's call hasn't reserved it, or it sits
+        # between calls) is not free: without this, tasks started in one pass each saw the
+        # whole remainder, and the last one's share didn't fit (live run 277dff1f).
+        if usd is not None:
+            usd -= max(0.0, sum(p[0] or 0.0 for p in self.promised.values()) - led.held_usd())
+        if turns is not None:
+            turns -= max(0, sum(p[1] or 0 for p in self.promised.values()) - led.held_turns())
         share_usd = share_turns = None
         if usd is not None:
             share_usd = round(usd / (remaining + 1), 4)  # +1 keeps room for the integration audit
@@ -401,6 +409,7 @@ class Delegation:
                             break
                         lane = self.sched.start(tid)
                         tg.set(tid, "running", worker=lane)
+                        self.promised[tid] = share
                         futures[pool.submit(self.run_task, tid, lane, share)] = tid
                 if not futures:
                     if self.stop is not None:
@@ -418,7 +427,7 @@ class Delegation:
                                                             f"{len(self.sched.unfinished())} task(s) not done")
                 finished, _ = wait(futures, return_when=FIRST_COMPLETED)
                 for f in sorted(finished, key=lambda f: futures[f]):  # same order every time
-                    futures.pop(f)
+                    self.promised.pop(futures.pop(f), None)
                     r = f.result()
                     self._handle(r)
                     self._sample(f"{r.tid} {r.status}")

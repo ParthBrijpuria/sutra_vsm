@@ -143,8 +143,14 @@ Rules (same as Stage 2):
   - (c) Child boxes are `children/<cid>-<n>-<random hex>`, so a sibling's path can't be guessed. The real fix is per-child OS isolation (noted in the report).
 - **demo-09** (new): three independent stdlib packages (`budget`, `textstats`, `workdays`), each with a library, a command line and its own tests, sharing nothing. It is for an honest auto-mode unfold run; demo-05/06 are one coupled system. Hidden tests were checked against a scratch reference implementation (8/8).
 
+- **demo-09 auto, live (run 277dff1f, Haiku workers):**
+  - The rules refused the unfold, fairly. "unfold 3 (by area)": coupling was 0/4 = 0.0, but c2 (textstats) had decision load low, low (needs med+), and the parent load was below the breaking point: delegate would need ~13.5k context and 9 decisions (breaks at 30000 / 14). Delegate won (net +1.50 vs unfold −0.48).
+  - A genuine Stage 2 bug showed up: three ready tasks started in one scheduling pass each saw the whole remainder, because the earlier tasks hadn't reserved their shares yet. T3's share ($2.96) didn't fit the $2.47 free, so it was refused (`guard_blocked` budget), and the run ended over_budget at $0.09 with workdays missing.
+  - Fix: `Delegation.promised` holds the shares handed out to running tasks; `_share` subtracts those not yet held. The test fails without the fix.
+- **demo-10** (new): the re-check's suggested goal. It has three areas, each bigger than demo-09's: `ledger` (accounts, splits, recurring with month-end clamping, envelopes with carry-over, JSON v1→v2 migration), `csvio` (amount/date parsing with ambiguity, a mapped bank CSV import with line errors, dedupe, round-trip export, a CLI) and `reports` (monthly summary, largest-remainder percentages, month over month, top payees, text/markdown/html rendering, a CLI). They share no code. Hidden tests were checked against a scratch reference (10/10).
+
 ## Next
-- demo-09 auto, live, once; then `docs/stage3_report.md`.
+- demo-10 auto, live, once; then `docs/stage3_report.md`.
 
 ## Open issues
 - Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.
