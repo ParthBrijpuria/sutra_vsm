@@ -10,3 +10,7 @@ Re-run change (after live run 7977e7ac): the evaluator refused the root unfold b
 labelled the ledger's decision load "low" (plain bookkeeping). The ledger now carries decisions of
 its own: budgets with rollover, and recurring schedules with month-end clamping and idempotent
 posting. The demo changed; no rule did. The ledger acceptance tests (3 old + 8 new) pass against a scratch reference.
+
+Second re-run change (after live run 830da318, root unfold asked): inside the importers child both
+sub-packages listed the shared empty `importers/__init__.py`, which glued them into one area. The goal
+now makes `importers` a namespace package (no shared file). The demo changed; no rule did.

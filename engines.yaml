@@ -123,7 +123,7 @@ roles:
   s4:
     engine: claude
     model: sonnet
-    max_turns: 1
+    max_turns: 4   # structured output needs at least 2 turns (found live: 830da318 ended error_max_turns at 1)
     tools: [Read]
 
 s4:
