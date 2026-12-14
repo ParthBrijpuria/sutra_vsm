@@ -109,8 +109,10 @@ class Unfolding:
         if self.tree.og is None:  # one org graph per run: a nested unfolding adds to it (Stage 4)
             root_log = getattr(ctx.log, "root", None) or ctx.log
             self.tree.og = OrgGraph(ctx.unit_id, ctx.run_dir / "orggraph.json",
-                                    on_change=lambda v, data: root_log.ours("orggraph_version", f"org graph v{v}",
-                                                                            version=v, orggraph=data),
+                                    on_change=lambda v, data, meta=None: root_log.ours(
+                                        "orggraph_version", f"org graph v{v}" + (f" · {meta['op']}: {meta['reason']}"[:100]
+                                                                                 if meta else ""),
+                                        version=v, orggraph=data, **(meta or {})),
                                     saved=ctx.checkpoint.get("unfold", {}).get("orggraph"))
         elif ctx.unit_id not in self.tree.og.units:
             self.tree.og.add(ctx.unit_id, parent=ctx.parent_unit_id, depth=ctx.depth, title=ctx.unit_id)
@@ -122,7 +124,7 @@ class Unfolding:
         # Unfinished attempts restart from the parent's merged workspace.
         specs = {cid: {**{k: v for k, v in vars(sp).items() if k != "seed"}, "charter": sp.charter.model_dump()}
                  for cid, sp in self.specs.items()}
-        return {"decision": self.decision.as_event(), "orggraph": self.og.to_json(), "specs": specs,
+        return {"decision": self.decision.as_event(), "orggraph": {**self.og.to_json(), "history": self.og.history}, "specs": specs,
                 "registry": self.registry.as_list(), "registry_version": self.registry.version,
                 "completed": {cid: next((bool(c["passed"]) for c in self.results[cid].report.get("checks", [])
                                          if c["name"] == "done_checks"), False) for cid in sorted(self.completed)},

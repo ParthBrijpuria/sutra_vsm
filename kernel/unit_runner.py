@@ -245,15 +245,19 @@ class Ctx:
             with slots:
                 self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
                 guarded = True
-                # Admit the call under the same lock used to request a human pause.
-                with tree_of(self)._lock:
-                    self._check_call_allowed()
+                # Admit the call under the same lock used to request a human pause; a unit paused
+                # at a checkpoint (Stage 5) waits here, nothing is killed.
+                from kernel import checkpoint
+                checkpoint.admit_call(self)
                 clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
                                           f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
                           engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
                           budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
                           permission=permission)
-                result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
+                try:
+                    result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
+                finally:
+                    checkpoint.call_done(self)
         except BaseException:
             self.ledger.release(call.call_id)
             if guarded:

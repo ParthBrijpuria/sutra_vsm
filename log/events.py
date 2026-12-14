@@ -45,6 +45,9 @@ OUR_EVENTS = {
     "cancel_propagated", "parent_context", "alarm_raised", "alarm_routed", "alarm_resolved",
     "s4_triggered", "s4_proposal", "s5_decision", "functions_table",
     "requirement_received", "function_routed", "budget_moved", "s4_action_failed",
+    # Stage 5: restructuring during the run (docs/stage5_plan.md). Names fixed in step 1: the UI builds on them.
+    "health_signal", "diagnosis", "restructure_proposed", "restructure_checked", "restructure_applied",
+    "restructure_rolled_back", "unit_paused", "unit_resumed",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -68,6 +71,8 @@ VSM_OF = {
     "alarm_resolved": "algedonic", "s4_triggered": "S4", "s4_proposal": "S4", "s5_decision": "S5",
     "functions_table": "S5", "requirement_received": "S4", "function_routed": "S5",
     "budget_moved": "S3", "s4_action_failed": "S5",
+    "health_signal": "S3", "diagnosis": "S4", "restructure_proposed": "S4", "restructure_checked": "S5",
+    "restructure_applied": "S3", "restructure_rolled_back": "S3", "unit_paused": "S3", "unit_resumed": "S3",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
                "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3",

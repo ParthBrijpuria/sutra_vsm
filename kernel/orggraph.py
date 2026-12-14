@@ -8,10 +8,25 @@ activity graph; inside it the child runs its own task graph.
 
 from __future__ import annotations
 
+import copy
 import json
 import threading
 from pathlib import Path
 from typing import Callable
+
+
+def diff(before: dict, after: dict) -> dict:
+    """What a structural change did: units added/removed/changed (field by field), channels added/removed."""
+    b = {u["unit_id"]: u for u in before["units"]}
+    a = {u["unit_id"]: u for u in after["units"]}
+    changed = {uid: {k: [b[uid].get(k), a[uid].get(k)] for k in sorted(set(b[uid]) | set(a[uid]))
+                     if k != "budget" and b[uid].get(k) != a[uid].get(k)}
+               for uid in sorted(set(a) & set(b))}
+    key = lambda c: (c["from"], c["to"], c["kind"])  # noqa: E731
+    bc, ac = {key(c) for c in before["channels"]}, {key(c) for c in after["channels"]}
+    return {"added": sorted(set(a) - set(b)), "removed": sorted(set(b) - set(a)),
+            "changed": {uid: ch for uid, ch in changed.items() if ch},
+            "channels_added": [list(c) for c in sorted(ac - bc)], "channels_removed": [list(c) for c in sorted(bc - ac)]}
 
 
 class OrgGraph:
@@ -22,13 +37,65 @@ class OrgGraph:
         self.units: dict[str, dict] = {}
         self.channels: list[dict] = []  # {from, to, kind}: command/report (parent-child), interface (siblings)
         self._lock = threading.RLock()
+        self._batch = 0
+        # Stage 5: structural versions only (status/budget updates bump `version` but aren't structural).
+        # Each: {version, parent_version, op, reason, approved_by, snapshot}. Rollback restores a snapshot.
+        self.history: list[dict] = []
         if saved:
             self.version = saved["version"]
             self.units = {unit["unit_id"]: unit for unit in saved["units"]}
             self.channels = saved["channels"]
+            self.history = saved.get("history") or []
             self.update(root_id, status="running")
         else:
             self.add(root_id, parent=None, depth=0, title="root")
+        if not self.history:
+            self.history.append({"version": self.version, "parent_version": None, "op": "create", "reason": "run start",
+                                 "approved_by": "kernel", "snapshot": self._snapshot()})
+
+    # -- Stage 5: structural changes ------------------------------------------------------
+    @property
+    def structural_version(self) -> int:
+        return self.history[-1]["version"]
+
+    def apply(self, op: str, reason: str, approved_by: str, mutate: Callable[["OrgGraph"], None]) -> dict:
+        """The one way to change the structure: `mutate` runs under the lock with change events
+        held back; the result is one new version whose parent is the last structural version."""
+        with self._lock:
+            before = self._snapshot()
+            self._batch += 1
+            try:
+                mutate(self)
+            except BaseException:
+                self.units, self.channels = before["units_by_id"], before["channels"]
+                raise
+            finally:
+                self._batch -= 1
+            after = self._snapshot()
+            meta = {"op": op, "reason": reason, "approved_by": approved_by, "parent_version": self.structural_version,
+                    "diff": diff(self._public(before), self._public(after))}
+            self._changed(meta)
+            self.history.append({"version": self.version, "parent_version": meta["parent_version"], "op": op,
+                                 "reason": reason, "approved_by": approved_by, "snapshot": after})
+            if self.path is not None:  # history rides along in orggraph.json for resume
+                self._write()
+            return meta
+
+    def restore(self, version: int, reason: str, approved_by: str = "kernel") -> dict:
+        """Roll back: the structure of an earlier structural version becomes a new version."""
+        snap = next(h["snapshot"] for h in self.history if h["version"] == version)
+
+        def put_back(og: "OrgGraph") -> None:
+            og.units = copy.deepcopy(snap["units_by_id"])
+            og.channels = copy.deepcopy(snap["channels"])
+        return self.apply("rollback", f"to v{version}: {reason}", approved_by, put_back)
+
+    def _snapshot(self) -> dict:
+        return {"units_by_id": copy.deepcopy(self.units), "channels": copy.deepcopy(self.channels)}
+
+    @staticmethod
+    def _public(snap: dict) -> dict:
+        return {"units": list(snap["units_by_id"].values()), "channels": snap["channels"]}
 
     def add(self, unit_id: str, *, parent: str | None, depth: int, title: str, owns: list[str] | None = None,
             budget: dict | None = None, done_checks: list[str] | None = None, activities: list[str] | None = None
@@ -70,14 +137,23 @@ class OrgGraph:
             return {"version": self.version, "units": [dict(u, budget=dict(u["budget"])) for u in self.units.values()],
                     "channels": [dict(c) for c in self.channels]}
 
-    def _changed(self) -> None:
+    def _changed(self, meta: dict | None = None) -> None:
+        if self._batch:
+            return
         self.version += 1
         data = self.to_json()
+        self._write()
+        if self.on_change:
+            if meta is None:
+                self.on_change(self.version, data)
+            else:
+                self.on_change(self.version, data, meta)
+
+    def _write(self) -> None:
         if self.path is not None:
+            data = {**self.to_json(), "history": [{k: v for k, v in h.items()} for h in getattr(self, "history", [])]}
             self.written = json.dumps(data, indent=2).encode("utf-8")
             self.path.write_bytes(self.written)
-        if self.on_change:
-            self.on_change(self.version, data)
 
     def matches_file(self, f: Path) -> bool:
         """Is orggraph.json what the kernel last wrote? (the parent's escape watch)"""
