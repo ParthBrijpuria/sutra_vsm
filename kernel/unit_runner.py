@@ -491,6 +491,16 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
     return _drive(ctx)
 
 
+def _structure(ctx: Ctx) -> dict | None:
+    org = ctx.org
+    if org is None or not hasattr(org, "summary"):
+        return None
+    try:
+        return org.summary()
+    except Exception as e:  # noqa: BLE001  a report section must never sink the report
+        return {"error": repr(e)}
+
+
 def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     """Choose the mode, do the work, audit it. Shared by the root unit and (Stage 3) children.
     Returns (status, detail, passed, checks, findings, rounds, worker)."""
@@ -601,7 +611,8 @@ def _drive(ctx: Ctx) -> Outcome:
                                charter=charter.model_dump() if charter else None, checks=checks, findings=findings,
                                verdict_passed=passed, rounds=rounds, ledger=ctx.ledger.summary(), worker=worker,
                                questions=questions, evidence=evidence, notes=notes,
-                               delegation=ctx.delegation.summary() if ctx.delegation else None)
+                               delegation=ctx.delegation.summary() if ctx.delegation else None,
+                               structure=_structure(ctx))
         if rep["summary_mismatch"]:
             log.ours("report_mismatch", f"summary vs checks: {rep['summary_mismatch']}", kind="summary",
                      claimed=rep["claimed_status"], actual=status.value)

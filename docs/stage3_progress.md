@@ -54,8 +54,40 @@ Rules (same as Stage 2):
   - Tests: `tests/test_evaluator.py` (7) plus 2 run-level tests.
   - One full suite run covered steps 3 and 4: 256 passed in 41 s.
 
+- **Steps 5–7** (one commit: they share `Unfolding` in `kernel/org.py`).
+  - **Step 5, contracts** (`kernel/contracts.py`):
+    - Child charters: code fills the structure (done checks, owned paths plus `tests/<cid>/`, budget, decision rights, the registry contracts it provides/uses); one contract_writer call writes only the wording. `ground()` ties every item to the parent charter, or the build raises.
+    - Registry: one parent call before any child builds. Code checks that every cross-child link has an interface (dependency: provider → user), with one repair. Written to `interfaces/registry.json` (versioned, a kernel file under the parent's escape watch).
+    - Children get a read-only copy; editing it trips the slice check.
+    - Proposals: a child's task worker that needs a registry change escalates (`Delegation._decide_interface` → `ctx.escalate` → `Unfolding.propose`). Code refuses non-parties with no call; otherwise one parent call decides. On accept: version bump, `registry_version`, `interface_notified` to the siblings involved, who are flagged for re-check (their spot check runs on the merged result).
+  - **Step 6, children** (`Unfolding.run`):
+    - Children run in parallel under a run-wide worker semaphore (`max_workers_total` 4). The parent keeps `parent_reserve` (25%); the rest is split evenly and carved.
+    - Each finished child is merged under the merge lock and the parent's escape watch (`skip=children/`), and gets a `child_report`.
+    - The commitments tracker polls every 2 s (`commitment_sample`: progress vs spend). Drift (≥ 60% spent and spend − progress ≥ 0.4) triggers at most one `renegotiation` per child: extend from the parent's free money, else move from the sibling with the most left; `Ledger.grow` / `grow_budget` keep the totals equal.
+    - A failed child is retried once, narrowed (one worker, the failure as a note, a fresh carve). Then the parent cancels and fails, naming it. Usage, auth, guard and cancel stops are never retried.
+  - **Step 7, integration:**
+    - Spot checks re-run each child's own test files on a fresh copy of the merged result. A mismatch logs `report_mismatch` kind=spot_check and sets the child's trust to low.
+    - The parent's whole-result audit routes each failure to the owning child (named file → owned path, else the done check's child, else the biggest child), as a fix run: ≤ `integration_rounds` (2), with `integration_round.fix_units`.
+    - The report gains `structure`: children, registry, renegotiations, and `loadmeter.org_load` (tokens per unit, management:work ratio, the root's max context next to the projected delegate context). `budget_returned` now uses the child's final budget, so extensions count.
+  - Tests: `tests/test_unfold.py` (14). They cover:
+    - a full unfold;
+    - retry bounded / retry succeeds;
+    - proposal flow and notification;
+    - one renegotiation and budget moves conserving the total;
+    - a missing interface caught;
+    - an ungrounded child charter rejected;
+    - a sibling-slice write blocked (no merge, no retry);
+    - an escape into the parent's work caught;
+    - spot-check mismatch → low trust;
+    - an integration fix routed to the owner;
+    - fix-target routing;
+    - a whole `run_unit` with `structure` in the report.
+  - Suite: default run 225 passed in 37 s; full run (`-m "slow or not slow"`) 270 passed in 107 s. Five unfold tests are marked slow; the full run is over 90 s because of them and the Stage 2 delegate tests.
+  - Bug found while testing: a retry spec wasn't stored, so the retry bound never applied (an endless loop). Fixed.
+
 ## Next
-- Step 5: contract writer and contract-first registry.
+- Step 8: UI (design subagent, against a fixture from a fake unfold run).
 
 ## Open issues
-- (none yet)
+- Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.
+- Commitment progress is coarse for an execute child (0/1 until done), so drift there means "spent most and not finished".

@@ -153,9 +153,9 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     finally:
         entry = parent.ledger.settle(f"carve:{spec.cid}#{spec.attempt}", "child", ledger.spent_usd, ledger.tokens,
                                      ledger.spent_turns)
-        returned = round((held["usd"] or 0) - ledger.spent_usd, 6) if held["usd"] is not None else None
+        returned = round(ledger.budget_usd - ledger.spent_usd, 6) if ledger.budget_usd is not None else None
         parent.log.ours("budget_returned", f"{uid}: spent ${ledger.spent_usd:.4f}, returned ${returned}",
-                        unit_id=uid, carved=held["usd"], spent=ledger.spent_usd, returned=returned,
+                        unit_id=uid, carved=ledger.budget_usd, spent=ledger.spent_usd, returned=returned,
                         spent_turns=ledger.spent_turns, ledger=entry)
         box.delete()
     done, total = progress(ctx)

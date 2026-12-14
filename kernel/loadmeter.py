@@ -123,3 +123,44 @@ def sample(events, trigger: str, running: int, done: int) -> dict:
             "decisions": (c.get("decisions") or {}).get("total", 0),
             "manager_tokens": (c.get("manager") or {}).get("tokens", 0),
             "worker_time_s": (c.get("workers") or {}).get("time_s", 0.0), "running": running, "done": done}
+
+
+MANAGEMENT = {"plan", "decide", "activities", "drivers", "contract", "registry", "renegotiate", "charter", "review"}
+WORK = {"task", "work"}
+
+
+def org_load(events, root_id: str, inputs: dict | None = None) -> dict:
+    """Stage 3: load per unit (the root and each child) and the management-to-work token ratio,
+    next to what the evaluator projected a single delegating manager's context would be."""
+    purpose, unit_of = {}, {}
+    units: dict[str, dict] = {}
+    for e in events:
+        uid = getattr(e, "unit_id", None) or root_id
+        if e.type == "call_started":
+            purpose[e.call_id] = e.data.get("purpose")
+            unit_of[e.call_id] = uid
+        elif e.type == "call_finished" and e.call_id in purpose:
+            u = units.setdefault(unit_of[e.call_id], {"management_tokens": 0, "work_tokens": 0, "management_calls": 0,
+                                                      "work_calls": 0, "max_context_tokens": 0, "cost_usd": 0.0})
+            tk = e.data.get("tokens") or {}
+            ctx = int(sum(tk.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                  "cache_creation_input_tokens")))
+            p = purpose[e.call_id]
+            if p in WORK:
+                u["work_tokens"] += _tok(tk)
+                u["work_calls"] += 1
+            else:
+                u["management_tokens"] += _tok(tk)
+                u["management_calls"] += 1
+                u["max_context_tokens"] = max(u["max_context_tokens"], ctx)
+            u["cost_usd"] = round(u["cost_usd"] + (e.data.get("cost_usd") or 0.0), 6)
+    mt = sum(u["management_tokens"] for u in units.values())
+    wt = sum(u["work_tokens"] for u in units.values())
+    for u in units.values():
+        u["ratio"] = round(u["management_tokens"] / u["work_tokens"], 3) if u["work_tokens"] else None
+    root = units.get(root_id) or {}
+    return {"units": units, "management_tokens": mt, "work_tokens": wt,
+            "management_to_work": round(mt / wt, 3) if wt else None,
+            "root_max_context_tokens": root.get("max_context_tokens", 0),
+            "projected_delegate_context": (inputs or {}).get("projected_delegate_context"),
+            "projected_delegate_decisions": (inputs or {}).get("projected_delegate_decisions")}

@@ -107,6 +107,31 @@ class Ledger:
         with self._lock:
             self.reserved.pop(call_id, None)
 
+    def grow(self, call_id: str, usd: float) -> bool:
+        """Stage 3: change a held share (a child's carve) by usd. Growing must fit what's free."""
+        with self._lock:
+            r = self.reserved.get(call_id)
+            if r is None or r["usd"] is None:
+                return False
+            left = self.left_usd()
+            if usd > 0 and left is not None and usd > left + 1e-9:
+                return False
+            if r["usd"] + usd < 0:
+                return False
+            r["usd"] = round(r["usd"] + usd, 6)
+            return True
+
+    def grow_budget(self, usd: float) -> bool:
+        """Stage 3: a child's budget moved by its parent (renegotiation). Shrinking can't take
+        money already spent or held."""
+        with self._lock:
+            if self.budget_usd is None:
+                return False
+            if usd < 0 and (self.left_usd() or 0) + usd < -1e-9:
+                return False
+            self.budget_usd = round(self.budget_usd + usd, 6)
+            return True
+
     def add(self, call_id: str, purpose: str, cost_usd: float | None, tokens: dict | None,
             turns: int | None) -> dict:
         return self.settle(call_id, purpose, cost_usd, tokens, turns)

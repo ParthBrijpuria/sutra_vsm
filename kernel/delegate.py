@@ -460,6 +460,15 @@ class Delegation:
         ctx, log, tg = self.ctx, self.ctx.log, self.tg
         name = (r.proposal or {}).get("interface", "")
         iface = self.ifaces.items.get(name)
+        if iface is None and ctx.escalate is not None:  # Stage 3: a sibling contract; the parent decides
+            accept, reason, now = ctx.escalate(ctx.unit_id, r.tid, r.proposal)
+            self.notes[r.tid] = (f"The parent unit ACCEPTED your change to {name}: {now.get('signature')} | "
+                                 f"{now.get('notes', '')}. Finish the task with it." if accept else
+                                 f"The parent unit rejected your change to {name}: {reason}. Keep the registry's "
+                                 "interface and finish the task with it.")
+            self.kinds[r.tid] = "requeue"
+            tg.set(r.tid, "pending")
+            return
         users = [t.id for t in tg.plan.tasks if name in t.interfaces.uses or name in t.interfaces.provides]
         log.ours("interface_proposed", f"{r.tid} proposes a change to {name}: {r.proposal.get('change', '')}"[:120],
                  interface=name, proposal=r.proposal, _task_id=r.tid, _worker=r.lane)
