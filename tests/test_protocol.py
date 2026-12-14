@@ -476,3 +476,18 @@ def test_split_and_observation_survive_a_human_pause(tmp_path, monkeypatch, wors
     graph = json.loads((run_dir / "orggraph.json").read_text(encoding="utf-8"))
     assert graph["history"][-1]["op"] == ("rollback" if worsens else "split")
     assert all((run_dir / "final" / p).is_file() for p in paths)
+
+
+def test_a_change_the_cooldown_refuses_asks_no_human(running):
+    """Audit M1: the oscillation limits run before the authority rules, so a goal-changing re-charter
+    inside a cooldown is refused without queuing a question for the human."""
+    import time as _time
+    ctx, children, _ = running
+    calc = children["calc"]
+    oscillation.record(ctx, rs.adjust_rights(table_of(ctx).rows, calc.unit_id, "interface_changes", "never", "x"),
+                       _time.time())
+    plan = rs.recharter(ctx.org.og.to_json(), calc.unit_id, {"goal": "Build something else entirely"}, "new goal")
+    assert not protocol.submit(ctx, plan, decided_by=ctx.unit_id)
+    checked = [e.data for e in read_events(ctx.log.path) if e.type == "restructure_checked"]
+    assert [c["stage"] for c in checked] == ["protocol"] and checked[0]["rule"] == "restructure_cooldown"
+    assert not alarms.pending(ctx)

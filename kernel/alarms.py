@@ -192,7 +192,7 @@ def answered(ctx: Ctx, questions: list[dict], answer: str | None = None) -> None
             else:
                 ctx.log.ours("restructure_checked", f"{plan.op}: refused by human", unit_id=plan.unit,
                              op=plan.op, plan_id=plan.id, passed=False, ok=False, decision="refuse",
-                             rule="human_refused", by=HUMAN, detail="The human did not approve the change.",
+                             rule="human_refused", stage="human", by=HUMAN, detail="The human did not approve the change.",
                              reason=plan.reason)
 
 

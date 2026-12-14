@@ -62,11 +62,11 @@ def fast(monkeypatch):
     """Short health windows and parent polls; only the named signal can fire."""
     real = config.load_engines
 
-    def only(signal):
+    def only(*signals, window=WINDOW_S):
         def load():
             data = real()
-            data["health"] = {**data["health"], "cadence_s": 0, "window_s": WINDOW_S,
-                              **dict(v for k, v in OFF.items() if k != signal)}
+            data["health"] = {**data["health"], "cadence_s": 0, "window_s": window,
+                              **dict(v for k, v in OFF.items() if k not in signals)}
             data["unfold"] = {**(data.get("unfold") or {}), "poll_s": 0.05}
             return data
         monkeypatch.setattr(config, "load_engines", load)
@@ -180,37 +180,72 @@ def test_1_a_task_that_grows_is_split_and_the_run_finishes(root, fast):
     assert after[box["c2"]]["budget"]["carved_usd"] + children == pytest.approx(ctx.org.specs["c2"].usd)
 
 
-@pytest.mark.skip(reason="pending audit B2 (few_decisions only for managing units) and M4 (merged done checks)")
-def test_2_a_unit_with_nothing_to_decide_is_merged_into_its_parent(root, fast):
-    """c2 works through whole windows without a decision; after a local fix it still decides
-    nothing, so S4 merges it into the root, which finishes its done check."""
-    fast("few_decisions")
+PKG = {"words/__init__.py": "from words.text import slug\nfrom words.count import count\n",
+       "tests/test_words_pkg.py": "import words\n\n\ndef test_pkg():\n    assert words.count(words.slug('a b')) == 1\n"}
+TASK_FILES = {"T1": {k: v for k, v in TEXT.items() if k != "words/__init__.py"}, "T2": COUNT, "T3": PKG}
+
+
+def words_plan():
+    from tests.delegate_fakes import task
+    return {"tasks": [task("T1", "slug", list(TASK_FILES["T1"]), "tests/test_text.py", ["dc2"]),
+                      task("T2", "count", list(COUNT), "tests/test_count.py", ["dc3"]),
+                      task("T3", "package", list(PKG), "tests/test_words_pkg.py", [], deps=["T1", "T2"])],
+            "interfaces": [], "layout": "words/ holds slug and count; one test file each"}
+
+
+def test_2_a_manager_with_nothing_to_decide_is_merged_into_its_parent(root, fast):
+    """The words child delegates three small tasks and then decides nothing through whole windows of
+    work. After a local fix it still decides nothing, so S4 merges it into the root; the root's own
+    worker finishes its done checks (audit M4) and the run completes."""
+    from tests.delegate_fakes import task_of
+    window = 2.5  # the quiet span is two windows; T3 starts inside it, so the signal waits for its result
+    fast("few_decisions", window=window)
+    box = {}
+
+    def task_worker(spec, n, emit):
+        tid = task_of(spec.prompt)
+        if tid == "T2":  # the second task finishes once the first signal had its local fix
+            assert wait_for(lambda: diagnosed(box["ctx"], box["c2"], 1))
+        elif tid == "T1":
+            time.sleep(2 * window + 0.1)
+        else:  # T3 ends after the quiet span since the first signal
+            first = next(e for e in kinds(box["ctx"], "health_signal") if e.data["unit_id"] == box["c2"])
+            time.sleep(max(0.0, first.data["window"]["end"] + 2 * window + 0.1 - time.time()))
+        write_files(Path(spec.workdir), TASK_FILES[tid])
+        return {"status": "done", "summary": f"{tid} done", "extra_reads": [], "failure_cause": None}
 
     def worker(spec, n, emit):
         work = Path(spec.workdir)
-        unit = sandbox_unit(work)
-        if unit == "c1":
+        if sandbox_unit(work) == "c1":
             write_files(work, DUO_FILES["calc"])
-        elif unit == "c2":
-            time.sleep(WINDOW_S + 0.05)
-            write_files(work, WORDS_CODE)
-        else:  # the root's own fix worker, after the merge
-            write_files(work, {"tests/test_text.py": DUO_FILES["words"]["tests/test_text.py"]})
+        else:  # the root's own worker, finishing what the merged unit left
+            write_files(work, {**TEXT, **COUNT, **PKG})
         return {"status": "done", "summary": "done", "claims": ["did it"]}
 
-    ctx, engine = root(duo_handlers(worker_result=worker,
-                                    health_diagnosis=local_fix_then({"op": "merge", "args": {}})), budget=BUDGET)
-    c2 = f"{ctx.unit_id}.c2"
+    acts = grown_activities()
+    acts["activities"][1]["touches"] = acts["activities"][1]["outputs"] = [*TEXT, *COUNT, *PKG]
+    ctx, engine = root(duo_handlers(
+        activities=lambda spec, n, emit: acts,
+        child_wording=lambda spec, n, emit: {"children": [
+            {"cid": "c1", "transformation": "calc/ops.py with add", "customer": "the user"},
+            {"cid": "c2", "transformation": "words with slug and count", "customer": "the user"}]},
+        plan=lambda spec, n, emit: words_plan(), task_result=task_worker, worker_result=worker,
+        health_diagnosis=local_fix_then({"op": "merge", "args": {}})), budget=BUDGET)
+    ctx.task.limits.delegate_min_checks = 2  # the fake charters are tiny
+    ctx.ledger.budget_turns = 240  # three task workers in a child need more turns than the 80 default
+    box.update(ctx=ctx, c2=f"{ctx.unit_id}.c2")
+    c2 = box["c2"]
 
-    [applied] = run(ctx, duo_charter())
+    [applied] = run(ctx, grown_charter())
     assert applied.data["op"] == "merge" and applied.data["plan"]["remove"] == [c2]
-    [signal, *_] = [e for e in kinds(ctx, "health_signal") if e.data["unit_id"] == c2]
-    assert signal.data["signal"] == "few_decisions"
+    signals = [e.data["signal"] for e in kinds(ctx, "health_signal") if e.data["unit_id"] == c2]
+    assert signals and set(signals) == {"few_decisions"}
+    assert not any(e.data["signal"] == "few_decisions" and e.data["unit_id"] != c2 for e in kinds(ctx, "health_signal"))
     assert chain_of(ctx, applied.data["plan_id"])[-1] == "restructure_applied"
     og = tree_of(ctx).og
     assert c2 not in og.units and og.history[-1]["op"] == "merge"
-    assert "dc2" in og.units[ctx.unit_id]["done_checks"]
-    assert (ctx.sandbox.work / "words/text.py").is_file()
+    assert {"dc2", "dc3"} <= set(og.units[ctx.unit_id]["done_checks"])
+    assert all((ctx.sandbox.work / p).is_file() for p in [*TEXT, *COUNT])
 
 
 def test_3_an_untrusted_unit_has_its_rights_narrowed(root, fast):
@@ -249,15 +284,16 @@ def test_3_an_untrusted_unit_has_its_rights_narrowed(root, fast):
     assert tree_of(ctx).og.history[-1]["op"] == "adjust_rights"
 
 
-@pytest.mark.skip(reason="pending audit B2/M4/S6 (rollback measured from real health events)")
-def test_4_a_change_that_makes_health_worse_is_rolled_back_and_the_run_finishes(root, fast, monkeypatch):
-    """Scenario 2's merge, but health is worse in the window after it: the protocol restores the
-    previous version, c2 comes back, and the run finishes."""
-    fast("few_decisions")
-    applied = []
-    monkeypatch.setattr(protocol, "measure", lambda ctx, unit: 1.0 if applied else 0.0)
-    monkeypatch.setattr(protocol, "WINDOW_S", 0.2)
-    real_record = protocol._optional_module
+def test_4_a_split_that_makes_health_worse_is_rolled_back_and_the_run_finishes(root, fast):
+    """Scenario 1's split, but both new children keep failing their audits: health is worse in the
+    window after the change than before it (measured from real health signals, no stubbed score),
+    so the protocol restores the previous version; the words child gets its slice back and finishes."""
+    window = 6.0  # the measurement window must cover two audits of the new children
+    fast("budget_ahead_of_progress", "repeated_audit_failures", window=window)
+    box = {"rolled": False}
+
+    def rolled_back():
+        return bool(kinds(box["ctx"], "restructure_rolled_back"))
 
     def worker(spec, n, emit):
         work = Path(spec.workdir)
@@ -265,25 +301,43 @@ def test_4_a_change_that_makes_health_worse_is_rolled_back_and_the_run_finishes(
         if unit == "c1":
             write_files(work, DUO_FILES["calc"])
         elif unit == "c2":
-            time.sleep(WINDOW_S + 0.05)
-            write_files(work, DUO_FILES["words"] if applied else WORDS_CODE)
-        else:
-            write_files(work, {"tests/test_text.py": DUO_FILES["words"]["tests/test_text.py"]})
+            if rolled_back():  # its slice is back: it finishes both modules
+                write_files(work, {**TEXT, **COUNT})
+                return {"status": "done", "summary": "slug and count", "claims": ["both"]}
+            write_files(work, TEXT)
+            rounds = box.setdefault("rounds", 0)
+            box["rounds"] += 1
+            if rounds < 2:
+                time.sleep(window + 0.05)
+                box["ctx"].log.ours("commitment_sample", "80% spent, 0/2 done", unit_id=box["c2"],
+                                    spend=0.8, done=0, total=2, progress=0.0)
+                assert wait_for(lambda: diagnosed(box["ctx"], box["c2"], rounds + 1))
+            return {"status": "done", "summary": "slug only; count is still missing", "claims": ["slug"]}
+        elif unit == "text":  # the new children keep failing: a wrong slug, and count without a test
+            write_files(work, {"words/text.py": "def slug(s):\n    return s\n"})
+        elif unit == "count":
+            write_files(work, {k: v for k, v in COUNT.items() if not k.startswith("tests/")})
         return {"status": "done", "summary": "done", "claims": ["did it"]}
 
-    def optional(name):  # mark the moment the protocol records an applied change
-        module = real_record(name)
-        if name == "kernel.oscillation":
-            applied.append(time.monotonic())
-        return module
+    groups = [{"cid": "text", "title": "slug", "owns": list(TEXT), "done_checks": ["dc2"]},
+              {"cid": "count", "title": "count", "owns": list(COUNT), "done_checks": ["dc3"]}]
+    ctx, engine = root(duo_handlers(
+        activities=lambda spec, n, emit: grown_activities(),
+        child_wording=lambda spec, n, emit: {"children": [
+            {"cid": "c1", "transformation": "calc/ops.py with add", "customer": "the user"},
+            {"cid": "c2", "transformation": "words with slug and count", "customer": "the user"}]},
+        worker_result=worker,
+        health_diagnosis=local_fix_then({"op": "split", "args": {"groups": groups}})), budget=BUDGET)
+    box.update(ctx=ctx, c2=f"{ctx.unit_id}.c2")
 
-    monkeypatch.setattr(protocol, "_optional_module", optional)
-    ctx, engine = root(duo_handlers(worker_result=worker,
-                                    health_diagnosis=local_fix_then({"op": "merge", "args": {}})), budget=BUDGET)
-    [change] = run(ctx, duo_charter())
+    [change] = run(ctx, grown_charter())
     chain = chain_of(ctx, change.data["plan_id"])
     assert chain[-2:] == ["restructure_applied", "restructure_rolled_back"]
+    [rolled] = kinds(ctx, "restructure_rolled_back")
+    assert rolled.data["score"] > rolled.data["previous"]
+    assert any(e.data["signal"] == "repeated_audit_failures" and e.data["unit_id"].startswith(f"{box['c2']}.")
+               for e in kinds(ctx, "health_signal"))
     og = tree_of(ctx).og
-    assert f"{ctx.unit_id}.c2" in og.units
     assert og.history[-1]["op"] == "rollback"
-    assert (ctx.sandbox.work / "words/text.py").is_file()
+    assert not og.children(box["c2"])
+    assert (ctx.sandbox.work / "words/count.py").is_file()

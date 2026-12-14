@@ -641,6 +641,21 @@ class _Change:
             if into != org.ctx.unit_id:
                 charter.goal += f"\n\nADDITIONAL ASSIGNMENT:\n{sp.charter.goal}"
             self.undo.append(lambda: _set_charter(charter, old))
+        if into == org.ctx.unit_id and hasattr(org, "merged_work"):
+            # Audit M4: the parent now holds the merged unit's done checks and files, and its own worker
+            # finishes them at the next poll instead of meeting them first as integration failures.
+            dcs = [d.id for d in sp.charter.done_checks]
+            held, held_paths = set(org.held), set(org.held_paths)
+            org.held |= set(dcs)
+            org.held_paths |= set(sp.owns)
+            entry = (uid, dcs, list(sp.owns))
+            org.merged_work.append(entry)
+
+            def unhold():
+                org.held, org.held_paths = held, held_paths
+                if entry in org.merged_work:
+                    org.merged_work.remove(entry)
+            self.undo.append(unhold)
         retired = self.tree.extra.setdefault("retired_units", set())
         retired.add(uid)
         self.undo.append(lambda: retired.discard(uid))
@@ -761,7 +776,8 @@ class _Change:
                 continue
             if plan.op == "merge" and uid == plan.unit:
                 into = plan.target or next((m["to"] for m in plan.moves), self.og.units[uid]["parent"])
-                moves.update({(uid, t): into for t in d.tg.tasks})
+                # Done tasks stay done (their files move with the slice); the rest go to the survivor.
+                moves.update({(uid, t): into for t in d.tg.tasks if d.tg.status[t] != "done"})
             if plan.op == "split" and uid == plan.unit:
                 for tid, task in d.tg.tasks.items():
                     if d.tg.status[tid] == "done":
@@ -1054,8 +1070,71 @@ def _checked_files(ctx, offset):
             if e.unit_id == ctx.unit_id and e.task_id and e.type == "merge_done" for p in e.data.get("files", [])}
 
 
-def submit(ctx, plan, *, decided_by=None) -> bool:
-    """Propose and apply one change. The next observation window may reverse it."""
+def _transient(rule, detail) -> bool:
+    """A refusal because a unit was busy at that moment (a merge or copy-back, a running task, a
+    checkpoint already open), not because the change is wrong."""
+    return rule == "checkpoint" or (rule == "safe_change" and any(
+        k in (detail or "") for k in ("is still running", "in progress", "while reaching its checkpoint")))
+
+
+def submit(ctx, plan, *, decided_by=None, _retry=False) -> bool:
+    """Propose and apply one change. The next observation window may reverse it. A change refused only
+    because a unit was busy is held and tried again at later polls (two health windows, at least a minute)."""
+    tree = tree_of(ctx)
+    state = _state(tree)
+    with state["lock"]:
+        state["last_refusal"] = None
+        ok = _submit(ctx, plan, decided_by=decided_by)
+        refusal = state.get("last_refusal")
+        if not ok and not _retry and refusal and _transient(*refusal):
+            state.setdefault("deferred", []).append(
+                {"ctx": ctx, "plan": plan, "decided_by": decided_by, "since": time.monotonic()})
+        return ok
+
+
+RETRY_S = 0.5
+RETRY_MAX_S = 60.0  # a held change never pauses anyone while it waits
+
+
+def _busy(tree, plan) -> bool:
+    """A unit of the plan still has a task running or a merge in progress (checked without pausing)."""
+    for uid in {plan.unit, *plan.affected}:
+        live = tree.live.get(uid)
+        d = getattr(live, "delegation", None)
+        if d is not None and (d.sched.lanes or any(d.tg.status[t] in ("running", "checking", "rework")
+                                                   for t in d.tg.tasks)):
+            return True
+        for lock in (getattr(d, "merge_lock", None), getattr(getattr(live, "org", None), "merge_lock", None)):
+            if lock is not None and getattr(lock, "locked", lambda: False)():
+                return True
+    return False
+
+
+def retry_deferred(ctx) -> None:
+    """At a poll: try again each change that was refused only because a unit was busy."""
+    tree = tree_of(ctx)
+    state = _state(tree)
+    with state["lock"]:
+        items, state["deferred"] = state.get("deferred") or [], []
+        for item in items:
+            plan = item["plan"]
+            if time.monotonic() - item["since"] > max(2 * _window(), RETRY_MAX_S):
+                _checked(item["ctx"], plan, False, "expired", "The unit stayed busy for two health windows.")
+                continue
+            if tree.og is None or plan.unit not in tree.og.units:
+                continue
+            now = time.monotonic()
+            if now - item.get("tried", 0) < RETRY_S or _busy(tree, plan):  # don't pause a unit to find out
+                state["deferred"].append(item)
+                continue
+            item["tried"] = now
+            if not submit(item["ctx"], plan, decided_by=item["decided_by"], _retry=True):
+                refusal = state.get("last_refusal")
+                if refusal and _transient(*refusal):
+                    state["deferred"].append(item)
+
+
+def _submit(ctx, plan, *, decided_by=None) -> bool:
     tree = tree_of(ctx)
     with _state(tree)["lock"]:
         plan = _current_plan(ctx, plan)
@@ -1119,12 +1198,17 @@ protocol_submit = submit
 
 
 def _checked(ctx, plan, ok, rule, detail):
+    if not ok:
+        _state(tree_of(ctx))["last_refusal"] = (rule, detail)
+    # One line per stage (audit M1): decide logs "authority"; this is the protocol's overall verdict, after
+    # the oscillation limits (checked first, so no human is asked about a change they would refuse).
     ctx.log.ours("restructure_checked", f"{plan.op}: {rule}"[:120], unit_id=plan.unit, op=plan.op, plan_id=plan.id,
-                 passed=ok, ok=ok, rule=rule, detail=detail, reason=plan.reason)
+                 stage="protocol", passed=ok, ok=ok, rule=rule, detail=detail, reason=plan.reason)
 
 
 def observe(ctx, *, force=False) -> bool:
     """Take the next health sample. Return True if it made a rollback necessary."""
+    retry_deferred(ctx)
     tree = tree_of(ctx)
     state = _state(tree)
     with state["lock"]:

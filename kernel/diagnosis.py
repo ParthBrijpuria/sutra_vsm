@@ -203,9 +203,10 @@ def diagnose(ctx: Ctx, signals: list[dict]) -> dict:
         for signal in signals:
             after = fixed.get(health.signal_key(signal))
             latest_evidence = max(signal["evidence"], default=-1)
-            if after is not None and any(e.type == "call_started" and e.data.get("purpose") in {"work", "task"}
-                                         and health.subject(e) == unit_id and after < e.seq < latest_evidence
-                                         for e in events):
+            # A new attempt after the fix: a work/task call, or a delegated task started (its own evidence).
+            if after is not None and any(health.subject(e) == unit_id and after < e.seq <= latest_evidence and (
+                    (e.type == "call_started" and e.data.get("purpose") in {"work", "task"})
+                    or e.type == "task_started") for e in events):
                 persistent.append(signal)
         graph = _graph(tree, unit_id, target)
         prompt = {**data, **_context(ctx, unit_id, target, events, signals), "org_units": graph["units"],

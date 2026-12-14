@@ -109,6 +109,7 @@ class Unfolding:
         self.trimmed: dict[str, str] = {}  # done check id -> the child it was trimmed from
         self.absorbed: set[str] = set()  # failed children whose part the parent finished
         self.parent_paths: set[str] = set()
+        self.merged_work: list[tuple[str, list[str], list[str]]] = []  # (merged uid, done checks, paths) to finish
         keeps = (decision.best or {}).get("parent_keeps") or {}
         self.held: set[str] = set(keeps.get("done_checks") or [])  # cross-cutting done checks the parent keeps
         self.held_paths: set[str] = set(keeps.get("paths") or []) | {"tests/parent/"}
@@ -309,6 +310,10 @@ class Unfolding:
                 alarms.check_pause(self.ctx)
                 for sp in protocol.pending_specs(self.ctx, self):
                     futures[self._submit(pool, sp)] = sp.cid
+                while self.merged_work:  # audit M4: a child merged into this unit leaves its work here
+                    uid, dcs, paths = self.merged_work.pop(0)
+                    self._parent_fix([f"done check {d}: {uid} was merged into this unit; finish it if it isn't done"
+                                      for d in dcs], paths, why=f"merge {uid}")
                 protocol.observe(self.ctx, force=not futures)
                 if not futures:
                     break
