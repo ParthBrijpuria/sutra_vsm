@@ -66,3 +66,11 @@ Rules (same as Stage 3):
 - Nested stops cancel and kill only the stopping attempt's descendants. `cancel_propagated` names the scope.
 - Human pauses block new engine calls and let active calls finish. Resume restores the accepted charter, merged files, and completed root tasks and children.
 - Unfinished tasks and child attempts restart from the merged files. Interrupted checks resume at the saved audit round. Open questions in a charter draft still return to the charter writer.
+
+## Audit fixes (regulation)
+
+- Owners consume routed alarms in their decision loops. Budget alarms can move reserves or escalate, and unsafe-action and goal alarms always route.
+- Parents arbitrate child S4 proposals and can transfer done checks, schedule a new child assignment, or change the live carve.
+- `vsm require` and the run requirements API append to the inbox polled by S4.
+- Charter wording maps to function rights. Carves, budget moves, and trims check authority, and a refused carve releases its admission slot.
+- TASCOI records grounded constraints alongside assigned roles and upstream inputs.

@@ -661,11 +661,13 @@ def _execute_rounds(ctx: Ctx, charter: charter_mod.Charter, first: int, work_cal
         rounds = round_
         if ctx.parent_unit_id is None:
             ctx.checkpoint["work"] = {"call_id": work_call.call_id, "worker": worker}
+        alarms.poll(ctx)
         _ask_if_stuck(worker, round_, work_call)
         if ctx.parent_unit_id is None:
             alarms.check_pause(ctx)
         passed, checks, findings = _audit(ctx, charter, round_)
         advice = s4.audit_feedback(ctx, charter, passed, checks, findings)
+        alarms.poll(ctx)
         if passed:
             status = UnitStatus.done
             break
@@ -739,6 +741,7 @@ def _drive(ctx: Ctx) -> Outcome:
         status, detail = UnitStatus.infra_error, f"kernel error: {e!r}"
         log.ours("infra_error", detail, detail=detail, trace=traceback.format_exc()[-2000:])
 
+    alarms.poll(ctx, ctx.org._handle_alarm if ctx.org is not None else None)
     # Queues have drained, so this includes questions raised by calls that were already running.
     alarm_questions = alarms.pending(ctx)
     if ctx.cancel.is_set() and status == UnitStatus.needs_human:

@@ -198,9 +198,11 @@ class Delegation:
         if getattr(ctx, "box_watch", None) is not None:  # a child: its box is clean, then this watch takes over
             ctx.check_box("before delegating")
             ctx.box_watch = None
-        self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
-                                 {"taskgraph.json": lambda f: self.tg.matches_file(f),
-                                  s2.INTERFACES_FILE: lambda f: self.ifaces.matches_file(f)})
+        kernel_files = {"taskgraph.json": lambda f: self.tg.matches_file(f),
+                        s2.INTERFACES_FILE: lambda f: self.ifaces.matches_file(f)}
+        if ctx.parent_unit_id is None:
+            kernel_files[s4.REQUIREMENTS_FILE] = lambda f: not f.is_symlink()
+        self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id, kernel_files)
         self._events: list[Event] = []  # the load meter reads the log incrementally
         self._log_pos = 0
         self.started = time.monotonic()
@@ -420,6 +422,15 @@ class Delegation:
         return TaskRun(tid, lane, "failed", worker_cause or "other", "its own check still fails after rework")
 
     # -- the decision loop (step 5) --------------------------------------------------------
+    def _handle_alarm(self, alarm: alarms.Alarm) -> bool:
+        if alarm.kind != "blocked" or alarm.action:
+            return False
+        ctx = self.ctx
+        advice = s4.retry_note(ctx, ctx.unit_id)
+        s4.retry_note(ctx, ctx.unit_id, "\n".join(filter(None, [advice, f"Blocked work: {alarm.text}"])))
+        alarms.resolve(ctx, alarm, "recovery instructions added to the replan")
+        return True
+
     def run_queue(self) -> None:
         from kernel.unit_runner import NeedsHuman
 
@@ -441,6 +452,7 @@ class Delegation:
     def _run_queue(self, pool, futures: dict) -> None:
         log = self.ctx.log
         while True:
+            alarms.poll(self.ctx, self._handle_alarm)
             alarms.check_pause(self.ctx)
             s4.requirements(self.ctx, self.charter)
             tg = self.tg
@@ -468,6 +480,7 @@ class Delegation:
                 if any(tg.status[t] == "waiting" for t in tg.order()):
                     alarms.signal(self.ctx, "budget_exhausted", "remaining tasks cannot start",
                                   action="queue stopped")
+                    alarms.poll(self.ctx)
                     raise UnitStopType()(UnitStatus.over_budget, "not enough budget left to start the remaining tasks")
                 if self.fixing:  # failed fix tasks: no replan, the next audit decides (S6)
                     return
@@ -476,6 +489,7 @@ class Delegation:
                     continue
                 alarms.signal(self.ctx, "blocked", f"task(s) {', '.join(failed)} failed",
                               action="queue stopped")
+                alarms.poll(self.ctx)
                 raise UnitStopType()(UnitStatus.failed, f"task(s) {', '.join(failed)} failed; "
                                                         f"{len(self.sched.unfinished())} task(s) not done")
             finished, _ = wait(futures, timeout=1.0, return_when=FIRST_COMPLETED)

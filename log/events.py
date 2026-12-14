@@ -44,6 +44,7 @@ OUR_EVENTS = {
     # Stage 4: recursion with VSM regulation (docs/stage4_plan.md). Names fixed in step 1: the UI builds on them.
     "cancel_propagated", "parent_context", "alarm_raised", "alarm_routed", "alarm_resolved",
     "s4_triggered", "s4_proposal", "s5_decision", "functions_table",
+    "requirement_received", "function_routed", "budget_moved", "s4_action_failed",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -65,7 +66,8 @@ VSM_OF = {
     "child_decision": "S3", "over_carve": "S3", "parent_fix": "S3*",
     "cancel_propagated": "S3", "parent_context": "S3", "alarm_raised": "algedonic", "alarm_routed": "algedonic",
     "alarm_resolved": "algedonic", "s4_triggered": "S4", "s4_proposal": "S4", "s5_decision": "S5",
-    "functions_table": "S5",
+    "functions_table": "S5", "requirement_received": "S4", "function_routed": "S5",
+    "budget_moved": "S3", "s4_action_failed": "S5",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
                "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3",

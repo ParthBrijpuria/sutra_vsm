@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from kernel import alarms, charter as charter_mod, report as report_mod, s5
+from kernel.functions import allocation_allowed, guarded_interface_proposal, table_of
 from kernel.guard import ownership_violations
 from kernel.ledger import Ledger
 from kernel.plan import covers
@@ -69,11 +70,14 @@ def unit_id_of(parent: "Ctx", cid: str) -> str:
     return f"{parent.unit_id}.{cid}"
 
 
-def carve(parent: "Ctx", spec: ChildSpec) -> tuple[dict | None, str | None]:
-    """Reserve the child's budget in the parent's ledger. (held, None) or (None, why)."""
+def carve(parent: "Ctx", spec: ChildSpec) -> tuple[dict | None, tuple[str, str] | None]:
+    """Reserve the child's budget and return the guard kind and reason on refusal."""
+    uid = unit_id_of(parent, spec.cid)
+    if not allocation_allowed(parent, "budget_allocation", uid):
+        return None, ("scope", f"{parent.unit_id} lacks authority to allocate the carve")
     held, refused = parent.ledger.reserve(f"carve:{spec.cid}#{spec.attempt}", spec.usd, spec.turns)
     if refused:
-        return None, refused[1]
+        return None, refused
     parent.log.ours("budget_carved", f"{unit_id_of(parent, spec.cid)}: ${held['usd']} · {held['turns']} turns",
                     unit_id=unit_id_of(parent, spec.cid), usd=held["usd"], turns=held["turns"], attempt=spec.attempt)
     return held, None
@@ -153,7 +157,6 @@ def push_registry(child: "Ctx", data: bytes, note: str) -> None:
 
 def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, live: dict | None = None) -> ChildResult:
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
-    from kernel.functions import guarded_interface_proposal, table_of
     from kernel.guard import EscapeWatch
     from kernel.tree import CancelScope, tree_of
     from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
@@ -168,7 +171,8 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         parent.log.ours("guard_blocked", f"depth: {parent.unit_id} may not create children", kind="depth",
                         unit_id=uid, reason=f"a unit at depth {parent.depth} can't create children "
                                             f"(max depth {tree.max_depth})")
-        alarms.signal(parent, "unsafe_action", f"{uid} exceeds the depth limit", action="child refused")
+        alarms.signal(parent, "unsafe_action", f"{uid} exceeds the depth limit", unit_id=uid,
+                      action="child refused", refusal=True)
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {parent.unit_id} may not create children")
     table = table_of(parent)
     if table.right(parent.unit_id, "creating_children") != "decide":
@@ -184,23 +188,32 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
                         reason=f"{uid} breaks the unfold limits", problems=limits)
         why = "; ".join(limits)[:300]
         kind = "budget_exhausted" if all(problem.startswith("budget $") for problem in limits) else "unsafe_action"
-        alarms.signal(parent, kind, why, action="child refused")
+        alarms.signal(parent, kind, why, unit_id=uid, action="child refused", refusal=True)
         rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": limits}
         return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"limits: {why}", rep)
-    refused = tree.admit(parent.unit_id, uid, parent.depth + 1)
+    with tree._lock:
+        already_admitted = uid in tree.units
+        refused = tree.admit(parent.unit_id, uid, parent.depth + 1)
+        if refused is None:
+            held, uncarved = carve(parent, spec)
+            if held is None and not already_admitted:
+                tree.units.pop(uid)
     if refused:  # the run-wide unit caps (Stage 4)
         parent.log.ours("guard_blocked", f"{refused[0]} ({uid}): {refused[1]}"[:120], kind=refused[0], unit_id=uid,
                         reason=refused[1])
-        alarms.signal(parent, "unsafe_action", refused[1], action="child refused")
+        alarms.signal(parent, "unsafe_action", refused[1], unit_id=uid, action="child refused", refusal=True)
         rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": [refused[1]]}
         return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"{refused[0]}: {refused[1]}", rep)
-    table_of(parent).add_unit(uid, parent.unit_id, spec.charter, parent.depth + 1,
-                              parent.depth + 1 < tree.max_depth)
-    held, why = carve(parent, spec)
     if held is None:
-        alarms.signal(parent, "budget_exhausted", why, unit_id=uid, action="carve refused")
-        rep = {"unit_id": uid, "status": UnitStatus.over_budget.value, "open_issues": [why]}
-        return ChildResult(spec.cid, uid, UnitStatus.over_budget, why, rep)
+        guard, why = uncarved
+        denied = guard == "scope"
+        if denied:
+            parent.log.ours("guard_blocked", why, kind="scope", unit_id=uid, reason=why)
+        kind = "unsafe_action" if denied else "budget_exhausted"
+        alarms.signal(parent, kind, why, unit_id=uid, action="carve refused", refusal=True)
+        status = UnitStatus.guard_blocked if denied else UnitStatus.over_budget
+        rep = {"unit_id": uid, "status": status.value, "open_issues": [why]}
+        return ChildResult(spec.cid, uid, status, why, rep)
     ledger = Ledger(budget_usd=held["usd"], budget_turns=held["turns"], budget_s=parent.ledger.left_s())
     import secrets  # not guessable from a sibling's own path (the real fix is per-child OS isolation)
     box = LocalSandbox(f"{parent.run_id}/children/{spec.cid}-{spec.attempt}-{secrets.token_hex(6)}",

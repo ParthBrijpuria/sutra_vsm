@@ -82,6 +82,10 @@ class Answer(BaseModel):
     answer: str
 
 
+class Requirement(BaseModel):
+    text: str
+
+
 ENGINE_NOTES = {"codex": "no budget/turn limits: timeout only"}
 
 # The Architecture page's source viewer: read-only, repo files only, never run data or secrets.
@@ -279,6 +283,20 @@ def create_app() -> FastAPI:
         events_path(run_id)
         p = config.RUNS / run_id / "report.json"
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    @app.post("/api/runs/{run_id}/requirements", status_code=202)
+    def require(run_id: str, body: Requirement):
+        """Queue a requirement for the running kernel to read."""
+        from kernel.s4 import submit_requirement
+
+        events_path(run_id)
+        if not 0 < len(body.text.strip()) <= 2000:
+            raise HTTPException(400, "requirement text must have 1 to 2000 characters")
+        try:
+            submit_requirement(run_id, body.text)
+        except (ValueError, FileNotFoundError) as e:
+            raise HTTPException(409, str(e)) from e
+        return {"run_id": run_id}
 
     @app.post("/api/runs/{run_id}/answer", status_code=202)
     def answer(run_id: str, body: Answer):

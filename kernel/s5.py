@@ -20,31 +20,48 @@ class ProposalDetails(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
     note: str = Field(default="", max_length=1200)
+    child_id: str | None = Field(default=None, description="Direct child to adjust when the root proposes a change")
     paths: list[str] = Field(default_factory=list, max_length=24)
-    budget_usd: float | None = Field(default=None, ge=0)
+    budget_usd: float | None = Field(default=None, ge=0, description="Additional money to transfer for a budget action")
     goal: str | None = None
     loosen_constraints: list[str] = Field(default_factory=list)
-    drop_done_checks: list[str] = Field(default_factory=list)
+    drop_done_checks: list[str] = Field(default_factory=list, description="For rescope, checks the parent takes over")
 
 
 class Proposal(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    action: Literal["change_approach", "rescope", "resplit", "ask_human"]
+    action: Literal["change_approach", "rescope", "resplit", "budget", "ask_human"]
     why: str = Field(min_length=1, max_length=500)
     details: ProposalDetails
 
 
-def _log(ctx: Ctx, uid: str, subject: str, decision: str, rule: str, detail: str) -> str:
+def _log(ctx: Ctx, uid: str, subject: str, decision: str, rule: str, detail: str, *, by: str | None = None) -> str:
     ctx.log.ours("s5_decision", f"{subject}: {decision} ({rule})"[:120], unit_id=uid, subject=subject,
-                 decision=decision, rule=rule, detail=detail)
+                 decision=decision, rule=rule, detail=detail, by=by or ctx.unit_id)
     return decision
 
 
 def arbitrate(ctx: Ctx, charter: Charter, proposal: Proposal) -> str:
-    """Only a retry note can be applied automatically. Rights and charter stay in force."""
+    """The parent decides on a child's proposal. Apply authorized changes through its org."""
+    tree = tree_of(ctx)
+    table = table_of(ctx)
+    approver = ctx.parent_unit_id or ctx.unit_id
+    owner = table.owner_for(approver, "accepting_s4")
     decision, rule, detail = _proposal_rule(ctx, charter, proposal)
-    return _log(ctx, ctx.unit_id, "proposal", decision, rule, detail)
+    if decision == "accept" and owner == HUMAN:
+        decision, rule, detail = "human", "accepting_s4", "No unit has authority to accept this proposal."
+    if decision == "accept" and proposal.action != "change_approach":
+        manager = tree.live.get(approver)
+        org = manager.org if manager is not None else None
+        cid = ctx.unit_id.rsplit(".", 1)[-1] if ctx.parent_unit_id else proposal.details.child_id
+        if org is None or not cid:
+            decision, rule, detail = "refuse", "no_assignment", "The proposal needs a managed child assignment."
+        else:
+            applied, detail = org.apply_s4(cid, proposal)
+            if not applied:
+                decision, rule = "refuse", "action_unavailable"
+    return _log(ctx, ctx.unit_id, "proposal", decision, rule, detail, by=owner)
 
 
 def _proposal_rule(ctx: Ctx, charter: Charter, proposal: Proposal) -> tuple[str, str, str]:
@@ -53,28 +70,26 @@ def _proposal_rule(ctx: Ctx, charter: Charter, proposal: Proposal) -> tuple[str,
     authorized_goal = tree.goal if ctx.unit_id == tree.root_id else charter.goal
     if details.goal is not None and details.goal != authorized_goal:
         return "human", "original_goal", "Only the human can change the original goal or the unit's assigned goal."
-    if details.loosen_constraints or details.drop_done_checks:
+    if details.loosen_constraints or (details.drop_done_checks and
+                                     (proposal.action != "rescope" or not (ctx.parent_unit_id or details.child_id))):
         return "human", "preserve_charter", "The proposal loosens a constraint or drops a done check."
     if proposal.action == "ask_human":
         return "human", "human_requested", proposal.why
-    if details.paths and (ctx.owns is None or any(
-        path_problem(path) or not any(covers(owned, path) for owned in ctx.owns) for path in details.paths
+    owns = ctx.owns
+    if details.child_id:
+        if ctx.parent_unit_id:
+            return "refuse", "scope", "A child may only propose changes to its own assignment."
+        spec = getattr(ctx.org, "specs", {}).get(details.child_id)
+        owns = spec.owns if spec is not None else None
+    if details.paths and (owns is None or any(
+        path_problem(path) or not any(covers(owned, path) for owned in owns) for path in details.paths
     )):
         return "refuse", "scope", "The proposed paths exceed the unit's recorded file scope."
-    if details.budget_usd is not None:
+    if details.budget_usd is not None and proposal.action != "budget":
         ceilings = [n for n in (ctx.ledger.left_usd(), charter.budget.usd) if n is not None]
         if any(details.budget_usd > n for n in ceilings):
             return "refuse", "budget", "The proposal exceeds the available budget."
-    table = table_of(ctx)
-    right = table.right(ctx.unit_id, "accepting_s4")
-    if right == "never":
-        return "refuse", "accepting_s4", f"{ctx.unit_id} may not accept or propose this change."
-    owner = table.owner_for(ctx.unit_id, "accepting_s4")
-    if owner == HUMAN:
-        return "human", "accepting_s4", "No unit has authority to accept this proposal."
-    if owner not in tree.path(ctx.unit_id):
-        return "refuse", "accepting_s4", "The owner of this decision is outside the unit's chain of authority."
-    return "accept", "inside_charter", f"{owner} can authorize an advisory note within the current charter."
+    return "accept", "inside_charter", "The proposal stays within the current charter."
 
 
 def check_charter(ctx: Ctx, uid: str, charter: Charter, sources: list[str]) -> bool:

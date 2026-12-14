@@ -14,6 +14,7 @@ READ API (fixed now; steps 4-6 build on it, step 7 fills in how rows are made):
 from __future__ import annotations
 
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Callable, TYPE_CHECKING
@@ -26,6 +27,30 @@ FUNCTIONS = ("budget_allocation", "interface_changes", "quality_bar", "creating_
              "alarm_handling", "goal_change")
 RIGHTS = ("decide", "propose", "never")
 HUMAN = "human"
+KEYWORDS = {
+    "budget_allocation": {"budget", "money", "spend", "spending"},
+    "quality_bar": {"test", "tests", "testing", "quality", "acceptance", "done check", "done checks"},
+    "creating_children": {"child", "children", "split", "delegate", "delegation", "unfold"},
+    "interface_changes": {"interface", "interfaces", "contract", "contracts"},
+    "goal_change": {"goal", "scope"},
+    "accepting_s4": {"s4"},
+    "alarm_handling": {"alarm", "alarms"},
+}
+
+
+def _functions(entry: str) -> list[str]:
+    from kernel.charter import NEVER
+    # These are hard limits on specific behavior, not a ban on the entire function.
+    if entry in NEVER:
+        return ["goal_change"] if entry.startswith("change the goal") else []
+    name = "_".join(entry.lower().split())
+    if name in FUNCTIONS:
+        return [name]
+    # A ban on editing a particular path does not prohibit changing an interface by proposal.
+    text = re.sub(r"(?:[\w.-]+/)+[\w.-]+", "", entry.lower())
+    phrase = " ".join(re.findall(r"[a-z0-9]+", text))
+    return [function for function, keywords in KEYWORDS.items()
+            if any(f" {keyword} " in f" {phrase} " for keyword in keywords)]
 
 
 class FunctionsTable:
@@ -43,12 +68,13 @@ class FunctionsTable:
             if last is not None:
                 self.version = last["version"]
                 self.rows = {r["unit_id"]: {"parent": r["parent"], "depth": r["depth"],
-                                             "rights": {f: r[f] for f in FUNCTIONS}} for r in last["rows"]}
+                                             "rights": {f: r[f] for f in FUNCTIONS},
+                                             "unmapped": r.get("unmapped", [])} for r in last["rows"]}
                 self._written = self._encode(last)
 
     def default_rights(self, parent_id: str | None, depth: int, may_unfold: bool,
                        charter: Charter | None = None) -> dict[str, str]:
-        """Use function IDs in decision rights, with kernel defaults for earlier charters."""
+        """Map function IDs and charter wording onto the kernel's default rights."""
         root = parent_id is None
         rights = {"budget_allocation": "decide", "interface_changes": "decide" if root else "propose",
                   "quality_bar": "decide" if root else "never", "creating_children": "decide",
@@ -57,8 +83,7 @@ class FunctionsTable:
             decision = charter.decision_rights
             for right, entries in zip(RIGHTS, (decision.may_decide, decision.must_ask, decision.never)):
                 for entry in entries:
-                    function = "_".join(entry.lower().split())
-                    if function in FUNCTIONS:
+                    for function in _functions(entry):
                         rights[function] = right
         if not may_unfold or (self.max_depth is not None and depth >= self.max_depth):
             rights["creating_children"] = "never"
@@ -68,9 +93,16 @@ class FunctionsTable:
 
     def add_unit(self, unit_id: str, parent_id: str | None, charter=None, depth: int = 0,
                  may_unfold: bool = True) -> None:
+        from kernel.charter import NEVER
         with self._lock:
             rights = self.default_rights(parent_id, depth, may_unfold, charter)
-            row = {"parent": parent_id, "depth": depth, "rights": rights}
+            unmapped = []
+            if charter is not None:
+                decision = charter.decision_rights
+                for right, entries in zip(RIGHTS, (decision.may_decide, decision.must_ask, decision.never)):
+                    unmapped.extend({"right": right, "text": entry} for entry in entries
+                                    if entry not in NEVER and not _functions(entry))
+            row = {"parent": parent_id, "depth": depth, "rights": rights, "unmapped": unmapped}
             if row == self.rows.get(unit_id):
                 return
             rows = {**self.rows, unit_id: row}
@@ -108,7 +140,8 @@ class FunctionsTable:
 
     @staticmethod
     def _flatten(rows: dict) -> list[dict]:
-        return [{"unit_id": u, "parent": r["parent"], "depth": r["depth"], **r["rights"]}
+        return [{"unit_id": u, "parent": r["parent"], "depth": r["depth"], **r["rights"],
+                 **({"unmapped": r["unmapped"]} if r["unmapped"] else {})}
                 for u, r in rows.items()]
 
     @staticmethod
@@ -136,6 +169,18 @@ def table_of(ctx: "Ctx") -> FunctionsTable:
                 charter = Charter.model_validate_json(path.read_text(encoding="utf-8"))
                 table.add_unit(tree.root_id, None, charter, root.depth, root.may_unfold)
         return table
+
+
+def allocation_allowed(ctx: "Ctx", function: str, subject: str) -> bool:
+    """Use the delegated unit's ledger or charter limits under the recorded owner's authority."""
+    table = table_of(ctx)
+    right = table.right(ctx.unit_id, function)
+    owner = table.owner_for(ctx.unit_id, function)
+    allowed = owner != HUMAN and (right != "never" or function == "quality_bar")
+    if owner != ctx.unit_id:
+        ctx.log.ours("function_routed", f"{function}: {owner}"[:120], function=function, to_unit=owner,
+                     unit_id=subject, allowed=allowed)
+    return allowed
 
 
 def guarded_interface_proposal(ctx: "Ctx", propose: Callable) -> Callable:

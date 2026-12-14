@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from kernel import activities as act_mod, alarms, drivers as drv_mod, mode as mode_mod, report as report_mod, s4, s5
+from kernel.functions import allocation_allowed
 
 if TYPE_CHECKING:
     from kernel.charter import Charter
@@ -84,6 +85,9 @@ class Unfolding:
         self.live: dict = {}  # cid -> the child's Ctx while it runs
         self.specs: dict = {}  # cid -> its latest ChildSpec
         self.results: dict = {}  # cid -> its latest ChildResult
+        self.blocked: dict[str, list[alarms.Alarm]] = {}
+        self.refused: dict[str, str] = {}
+        self.resplits: dict[str, str] = {}
         self.merged: dict[str, set] = {}  # cid -> every path merged for it (all attempts)
         self.completed: set[str] = set()  # latest child result successfully merged
         self.renegotiated: set[str] = set()
@@ -245,6 +249,8 @@ class Unfolding:
     def _carve_shares(self, specs: list) -> None:
         from kernel.unit import UnitStatus
         from kernel.unit_runner import UnitStop
+        if not allocation_allowed(self.ctx, "budget_allocation", self.ctx.unit_id):
+            raise UnitStop(UnitStatus.guard_blocked, "unfold: no authority to allocate child budgets")
         led = self.ctx.ledger
         k = max(1, len(specs))
         usd, turns = led.left_usd(), led.left_turns()
@@ -288,9 +294,11 @@ class Unfolding:
         failed = []
         try:
             while futures:
+                alarms.poll(self.ctx, self._handle_alarm)
                 alarms.check_pause(self.ctx)
                 s4.requirements(self.ctx, self.charter)
                 done, _ = wait(futures, timeout=self.cfg["poll_s"], return_when=FIRST_COMPLETED)
+                alarms.poll(self.ctx, self._handle_alarm)
                 for f in sorted(done, key=lambda f: futures[f]):
                     retry = self._collect(futures.pop(f), f.result(), failed)
                     if retry is not None:
@@ -300,21 +308,50 @@ class Unfolding:
             for f in sorted(futures, key=lambda f: futures[f]):
                 self._collect(futures[f], f.result(), failed)
             raise
+        alarms.poll(self.ctx, self._handle_alarm)
         return failed
 
     def _collect(self, cid, result, failed):
-        self.live.pop(cid, None)
+        with self.merge_lock:
+            self.live.pop(cid, None)
         self._sample(cid, result)
         retry = self._handle(result)
         if retry is None and result.status.value != "done" and cid not in self.absorbed:
             failed.append(cid)
+        for alarm in self.blocked.pop(cid, []):
+            action = ("retry started" if retry is not None else
+                      "parent repaired the failed work" if cid in self.absorbed else
+                      "audited result merged" if result.status.value == "done" else "failed result refused")
+            alarms.resolve(self.ctx, alarm, action)
         return retry
+
+    def _handle_alarm(self, alarm: alarms.Alarm) -> bool:
+        parent = self.ctx.unit_id
+        prefix = parent + "."
+        cid = alarm.unit_id[len(prefix):].split(".", 1)[0] if alarm.unit_id.startswith(prefix) else None
+        if alarm.kind == "unsafe_action" and cid in self.specs and not alarm.refusal:
+            self.refused[cid] = alarm.text
+            alarms.resolve(self.ctx, alarm, "child changes refused")
+            return True
+        if alarm.kind == "blocked" and cid in self.specs and (cid in self.live or cid not in self.results):
+            self.blocked.setdefault(cid, []).append(alarm)
+            return True
+        if alarm.kind == "budget_exhausted" and cid in self.live:
+            moved, source = self._move_budget(cid, self.cfg["min_child_usd"])
+            if moved:
+                alarms.resolve(self.ctx, alarm, f"moved ${moved} to {self.uid(cid)} from {source}")
+                return True
+        return False
 
     def _handle(self, r):
         """Merge a done child. A failed one: the rule in _failure_rule. Returns a retry spec or None."""
         from kernel.unit import UnitStatus
         ctx = self.ctx
         uid = r.unit_id
+        if why := self.refused.get(r.cid):
+            r.status, r.detail = UnitStatus.guard_blocked, why
+            r.changes.clear()
+            r.partial.clear()
         self.results[r.cid] = r
         ctx.log.ours("child_report", f"{uid}: {r.status.value} · ${r.spent_usd:.4f}" +
                      (f" · {r.detail}" if r.detail else "")[:100], unit_id=uid, status=r.status.value,
@@ -322,6 +359,16 @@ class Unfolding:
                      report=report_mod.compact(r.report))
         self.og.update(uid, status=r.status.value, budget={"spent_usd": round(
             self.og.units[uid]["budget"]["spent_usd"] + r.spent_usd, 6)})
+        note = self.resplits.pop(r.cid, None)
+        if note is not None and r.status in (UnitStatus.done, UnitStatus.failed):
+            sp = self.specs[r.cid]
+            retry = self._respec(sp, note, mode="auto", seed=r.changes or r.partial, cap=sp.share_usd)
+            if retry.usd is None or retry.usd >= self.cfg["min_child_usd"]:
+                ctx.log.ours("child_decision", f"{uid}: resplit", unit_id=uid, action="resplit", reason=note,
+                             done_checks=[d.id for d in retry.charter.done_checks], attempt=sp.attempt)
+                return retry
+            ctx.log.ours("s4_action_failed", f"{uid}: resplit cannot fund a new attempt", unit_id=uid,
+                         action="resplit")
         if r.status == UnitStatus.done:
             self._merge(r)
             return None
@@ -337,14 +384,14 @@ class Unfolding:
             if advice := s4.retry_note(ctx, uid):
                 note += f"\n\n{advice}"
             return self._respec(sp, note, mode="execute", done_checks=dcs, seed=r.partial, cap=sp.share_usd)
-        alarms.signal(ctx, "blocked", r.detail or why, unit_id=uid,
-                      action="parent attempting repair" if action == "absorb" else "child stopped")
         if action == "absorb":
             ok = self._parent_fix([f"done check {d}: sub-unit {uid} failed it twice" for d in dcs],
                                   list(self.specs[r.cid].owns), seed=r.partial, why=f"absorb {uid}")
             if ok:
                 self.absorbed.add(r.cid)
                 self.og.update(uid, status="absorbed")
+        alarms.signal(ctx, "blocked", r.detail or why, unit_id=uid,
+                      action="parent repaired the failed work" if r.cid in self.absorbed else "failed result refused")
         return None
 
     def _failure_rule(self, r) -> tuple[str, str, list[str]]:
@@ -505,20 +552,9 @@ class Unfolding:
             if moved <= 0:
                 action = "none"
         elif action == "trim":
-            dropped = [x for x in (d.get("drop_done_checks") or []) if x in mine]
-            candidate = sp.charter.model_copy(update={"done_checks": [d for d in sp.charter.done_checks
-                                                                    if d.id not in dropped]})
-            if (not dropped or not candidate.done_checks or
-                    not s5.check_charter(ctx, self.uid(cid), candidate, sp.sources)):
+            dropped = self._trim(cid, [x for x in (d.get("drop_done_checks") or []) if x in mine])
+            if not dropped:
                 action, dropped = "none", []
-            else:  # the child's live audit reads this charter: it stops checking them
-                sp.charter.done_checks = candidate.done_checks
-                for x in dropped:
-                    self.trimmed[x] = cid
-                self.og.update(self.uid(cid), done_checks=[x.id for x in sp.charter.done_checks])
-                with c._lock:
-                    c.notes.append(f"The parent took over done check(s) {', '.join(dropped)}: you no longer "
-                                   "deliver them. Finish the rest.")
         elif action == "extend":
             action = "none"
         ctx.log.ours("renegotiation", f"{data['unit_id']}: {action}" + (f" +${moved} from {source}" if moved else "")
@@ -527,27 +563,90 @@ class Unfolding:
                      usd=moved or None, reason=d.get("reason"), source=source, trigger=trigger, sample=data,
                      dropped=dropped)
 
+    def _trim(self, cid: str, checks: list[str]) -> list[str]:
+        """Transfer a subset of the assigned checks to the parent while retaining the whole bar."""
+        with self.merge_lock:
+            child = self.live.get(cid)
+            if child is None or not checks or not allocation_allowed(self.ctx, "quality_bar", self.uid(cid)):
+                return []
+            sp = self.specs[cid]
+            mine = {d.id for d in sp.charter.done_checks}
+            parent_checks = {d.id for d in self.charter.done_checks}
+            dropped = set(checks)
+            if not dropped < mine or not dropped <= parent_checks:
+                return []
+            candidate = sp.charter.model_copy(update={"done_checks": [d for d in sp.charter.done_checks
+                                                                    if d.id not in dropped]})
+            if not s5.check_charter(self.ctx, self.uid(cid), candidate, sp.sources):
+                return []
+            sp.charter.done_checks = candidate.done_checks
+            self.trimmed.update(dict.fromkeys(dropped, cid))
+            self.og.update(self.uid(cid), done_checks=[d.id for d in candidate.done_checks])
+            with child._lock:
+                child.notes.append(f"The parent took over done checks {', '.join(sorted(dropped))}. Finish the rest.")
+            return sorted(dropped)
+
+    def apply_s4(self, cid: str, proposal: s5.Proposal) -> tuple[bool, str]:
+        with self.merge_lock:
+            if cid not in self.specs or cid not in self.live or cid in self.refused:
+                return False, "The proposed change needs an active child assignment."
+            details = proposal.details
+            if proposal.action == "rescope":
+                dropped = self._trim(cid, details.drop_done_checks)
+                if dropped:
+                    return True, f"The parent took over done checks {', '.join(dropped)}."
+                return False, "The parent cannot take over the proposed checks."
+            if proposal.action == "budget":
+                wanted = details.budget_usd or 0
+                moved, source = self._move_budget(cid, wanted)
+                if moved:
+                    return True, f"Transferred ${moved} to {self.uid(cid)} from {source}."
+                return False, "The requested transfer is unauthorized or exceeds available money."
+            spec = self.specs[cid]
+            if cid in self.resplits or spec.attempt > self.cfg["child_retries"]:
+                return False, "The child has no remaining resplit attempt."
+            self.resplits[cid] = details.note.strip() or proposal.why
+            return True, "The parent scheduled a new assignment for the child to evaluate for unfolding."
+
     def _move_budget(self, cid: str, usd: float) -> tuple[float, str | None]:
         """From the parent's free money, else from the sibling with the most unspent. The parent's
         reservations and the children's ledgers move together, under the parent ledger's lock."""
         led = self.ctx.ledger
-        child = self.live.get(cid)
-        if child is None:
+        usd = round(usd, 6)
+        if usd <= 0 or self.ctx.cancel.is_set() or not allocation_allowed(self.ctx, "budget_allocation", self.uid(cid)):
             return 0.0, None
-        key = f"carve:{cid}#{self.specs[cid].attempt}"
-        with led._lock:
-            if (led.left_usd() or 0) >= usd and led.grow(key, usd):
+        with self.merge_lock, led._lock:
+            child = self.live.get(cid)
+            if child is None or child.ledger.budget_usd is None:
+                return 0.0, None
+            sp = self.specs[cid]
+            key = f"carve:{cid}#{sp.attempt}"
+            if (led.reserved.get(key) or {}).get("usd") is None:
+                return 0.0, None
+            source = None
+            if led.grow(key, usd):
+                source = "parent"
+            else:
+                donors = sorted(((s, c) for s, c in self.live.copy().items() if s != cid),
+                                key=lambda sc: -(sc[1].ledger.left_usd() or 0))
+                for sid, sc in donors:
+                    donor = self.specs[sid]
+                    donor_key = f"carve:{sid}#{donor.attempt}"
+                    with sc.ledger._lock:
+                        spare = (sc.ledger.left_usd() or 0) - self.cfg["min_child_usd"]
+                        # A transfer cannot cover an existing deficit in the parent's ledger.
+                        if spare >= usd and (led.left_usd() or 0) >= 0 and led.grow(donor_key, -usd):
+                            sc.ledger.grow_budget(-usd)
+                            led.grow(key, usd)
+                            donor.usd = donor.charter.budget.usd = sc.ledger.budget_usd
+                            source = self.uid(sid)
+                            break
+            if source is not None:
                 child.ledger.grow_budget(usd)
-                return round(usd, 6), "parent"
-            donors = sorted(((s, c) for s, c in self.live.items() if s != cid),
-                            key=lambda sc: -(sc[1].ledger.left_usd() or 0))
-            for sid, sc in donors:
-                spare = (sc.ledger.left_usd() or 0) - self.cfg["min_child_usd"]
-                if spare >= usd and sc.ledger.grow_budget(-usd):
-                    led.grow(f"carve:{sid}#{self.specs[sid].attempt}", -usd)
-                    led.grow(key, usd)
-                    child.ledger.grow_budget(usd)
-                    return round(usd, 6), self.uid(sid)
+                sp.usd = sp.charter.budget.usd = child.ledger.budget_usd
+                self.ctx.log.ours("budget_moved", f"{self.uid(cid)} received ${usd}", unit_id=self.uid(cid),
+                                  usd=usd, source=source, carved_usd=sp.usd)
+                return usd, source
         return 0.0, None
 
     # -- step 7: integration ---------------------------------------------------------------
@@ -724,6 +823,7 @@ class Unfolding:
         if ctx.parent_unit_id is None:
             from kernel.functions import table_of
             kernel_files["functions.json"] = table_of(ctx).matches_file
+            kernel_files[s4.REQUIREMENTS_FILE] = lambda f: not f.is_symlink()
         if self.og.path is not None and self.og.path.parent == ctx.run_dir:
             kernel_files["orggraph.json"] = self.og.matches_file
         self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id, kernel_files,
