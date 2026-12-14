@@ -17,37 +17,13 @@ from kernel.unit import UnitStatus
 from kernel.unit_runner import Ctx, UnitStop
 from log.events import EventLog, read_events
 from sandbox.manager import LocalSandbox
-from tests.delegate_fakes import CHARTER, FILES, GOAL, FakeEngine, default_handlers, write_files
+from tests.delegate_fakes import CHARTER, FILES, GOAL, default_handlers, write_files
+from tests.stage3_fakes import root  # noqa: F401  (fixture)
 
 
 @pytest.fixture
-def parent(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "LOGS", tmp_path / "logs")
-    monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
-    made = []
-
-    def make(handlers=None, budget=2.0, cost=None, depth=0):
-        run_id = str(uuid.uuid4())
-        run_dir = config.RUNS / run_id
-        run_dir.mkdir(parents=True)
-        log = EventLog(config.LOGS / f"{run_id}.events.jsonl", run_id, "claude")
-        log.unit_id = f"u-{run_id[:8]}"
-        box = LocalSandbox(run_id)
-        box.create()
-        box.setup(tmp_path / "no-starter")
-        eng = FakeEngine(config.LOGS, handlers or default_handlers(), cost)
-        watched = tmp_path / "watched"
-        watched.mkdir(exist_ok=True)
-        ctx = Ctx(task=goal_task(GOAL, run_dir / "task"), run_id=run_id, unit_id=log.unit_id, log=log, sandbox=box,
-                  ledger=Ledger(budget_usd=budget, budget_turns=80, budget_s=2700.0), guard=Guard([watched]),
-                  run_dir=run_dir, options={"goal": GOAL, "mode": "auto", "check": False}, depth=depth)
-        ctx.engines["claude"] = eng
-        log.ours("unit_started", "root", unit_id=log.unit_id, parent_unit_id=None, goal=GOAL, budget={})
-        made.append(box)
-        return ctx, eng
-    yield make
-    for box in made:
-        box.delete()
+def parent(root):
+    return root
 
 
 def text_charter() -> Charter:

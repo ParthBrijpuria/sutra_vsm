@@ -29,8 +29,17 @@ Rules (same as Stage 2):
   - Tests: `tests/test_child.py` (8).
   - Fixed a timing-dependent usage-limit test. Full suite: 235 passed in 86 s.
 
+- **Step 2:** `kernel/activities.py`.
+  - The model: id, name, outputs, done_checks, depends_on, skills, touches, services, uncertainty, source_trace.
+  - Code validation: ids, deps, acyclic, every done check covered, traced to the goal (the charter's grounding), path sanity.
+  - One repair that resumes the session, then a clear failure.
+  - Writes `activities.json`; events `activities_proposed` / `activities_accepted`.
+  - New roles: activity_modeller and contract_writer (Sonnet), driver_labeller (Haiku), parent (Sonnet); role files are in `roles/`.
+  - Tests: `tests/test_activities.py` (9). Root-context fixture in `tests/stage3_fakes.py`.
+  - Full suite: 245 passed in 58 s.
+
 ## Next
-- Step 2: activity modeller.
+- Step 3: complexity drivers.
 
 ## Open issues
 - (none yet)

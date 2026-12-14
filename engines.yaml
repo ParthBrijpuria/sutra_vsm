@@ -90,6 +90,35 @@ roles:
     max_turns: 3
     tools: [Read]
 
+  # --- Stage 3: one level of unfolding (docs/stage3_plan.md) ---------------------------------
+  # S4 activity modeller: the charter as a graph of activities (coarser than tasks). Read-only.
+  activity_modeller:
+    engine: claude
+    model: sonnet
+    max_turns: 10
+    tools: [Read, Glob, Grep]
+
+  # S4 driver labeller: technology / customer / time / decision load per activity. Read-only.
+  driver_labeller:
+    engine: claude
+    model: haiku
+    max_turns: 3
+    tools: [Read]
+
+  # S5 contract writer: the wording of each child's charter (code fills the structure). Read-only.
+  contract_writer:
+    engine: claude
+    model: sonnet
+    max_turns: 3
+    tools: [Read]
+
+  # The parent's own judgement calls: the interface registry, child proposals, renegotiation.
+  parent:
+    engine: claude
+    model: sonnet
+    max_turns: 4
+    tools: [Read]
+
 # Stage 2 scheduler: how many task workers may run at once (a task's max_parallel may lower it).
 scheduler:
   concurrency: 3
