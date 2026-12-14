@@ -2,6 +2,8 @@
 import type { VsmEvent } from "../api";
 
 export const regulationTypes = new Set([
+  "health_signal", "diagnosis", "restructure_proposed", "restructure_checked",
+  "restructure_applied", "restructure_rolled_back", "unit_paused", "unit_resumed",
   "cancel_propagated", "parent_context", "alarm_raised", "alarm_routed", "alarm_resolved",
   "s4_triggered", "s4_proposal", "s5_decision", "functions_table",
 ]);

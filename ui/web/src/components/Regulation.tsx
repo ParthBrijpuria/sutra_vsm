@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Organization, Unit, VsmEvent } from "../api";
 import { StatusBadge } from "./common";
 import { regulationTypes } from "../lib/timeline";
+import { Restructuring } from "./Restructuring";
 
 type Data = VsmEvent["data"];
 type Candidate = NonNullable<Organization["decision"]>["candidates"][number];
@@ -167,11 +168,13 @@ function Context({ samples }: { samples: VsmEvent[] }) {
 
 export function Regulation({ unit, events }: { unit: Unit; events: VsmEvent[] }) {
   const signals = events.filter(e => regulationTypes.has(e.type));
-  if (!signals.length && !events.some(e => e.type === "unit_created" && e.data.path)) return null;
+  if (!signals.length && !events.some(e => (e.type === "unit_created" && e.data.path) ||
+    (e.type === "orggraph_version" && e.data.op))) return null;
   const tables = signals.filter(e => e.type === "functions_table").map(e => e.data);
   const context = signals.filter(e => e.type === "parent_context");
   return <div className="org-view">
     <OrgTree unit={unit} events={events} />
+    <Restructuring events={events} />
     <Alarms events={signals} />
     <Decisions events={signals} />
     {!!tables.length && <Functions tables={tables} />}

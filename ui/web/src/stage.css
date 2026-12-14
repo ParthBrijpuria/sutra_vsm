@@ -149,6 +149,21 @@
 }
 .reg-node, .reg-row { padding: 10px 0; }
 .reg-row + .reg-row { border-top: 1px solid var(--line); }
+.unit-card .reg-health details { margin: 0; border: 0; }
+.unit-card .reg-health summary { padding: 0; }
+.reg-chain { list-style: none; padding: 0; margin: 6px 0 0; }
+.reg-chain li {
+  display: grid;
+  grid-template-columns: 5em 8em minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 0 4px 12px;
+  border-left: 2px solid var(--line-2);
+  align-items: baseline;
+}
+@media (max-width: 720px) {
+  .reg-chain li { grid-template-columns: 5em 1fr; }
+  .reg-chain span { grid-column: 1 / -1; }
+}
 .reg-node header, .reg-row header { justify-content: flex-start; flex-wrap: wrap; }
 .reg-cost { margin-left: auto; font-variant-numeric: tabular-nums; }
 .org-scroll .reg-rights td:last-child { min-width: 0; }
