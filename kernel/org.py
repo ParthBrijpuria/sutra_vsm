@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kernel import activities as act_mod, alarms, drivers as drv_mod, mode as mode_mod, report as report_mod, s4, s5
+from kernel import activities as act_mod, alarms, diagnosis, drivers as drv_mod, mode as mode_mod, report as report_mod, s4, s5
 from kernel.functions import allocation_allowed
 
 if TYPE_CHECKING:
@@ -231,7 +231,8 @@ class Unfolding:
             ctx.log.ours("interface_notified", f"{name} v{reg.version}: notified "
                                                f"{', '.join(self.uid(u) for u in others) or 'nobody'}"
                                                f"{' (pushed into ' + ', '.join(pushed) + ')' if pushed else ''}"[:120],
-                         interface=name, version=reg.version, units=[self.uid(u) for u in others], pushed=pushed)
+                         interface=name, version=reg.version, from_unit=from_unit,
+                         units=[self.uid(u) for u in others], pushed=pushed)
         ctx.log.ours("interface_decided", f"parent: {name} {'ACCEPTED' if accept else 'REJECTED'} · "
                                           f"{d.get('reason') or ''}"[:120], interface=name, accept=accept,
                      decision="accepted" if accept else "rejected", reason=d.get("reason"), from_unit=from_unit,
@@ -306,6 +307,7 @@ class Unfolding:
                     if retry is not None:
                         futures[self._submit(pool, retry)] = retry.cid
                 self._commitments()
+                diagnosis.poll(self.ctx)
         except NeedsHuman:
             for f in sorted(futures, key=lambda f: futures[f]):
                 self._collect(futures[f], f.result(), failed)
@@ -862,6 +864,7 @@ class Unfolding:
                     passed, checks, findings = self.audit_fn(ctx, self.charter, round_)
                     self._verify(f"after audit {round_}")
                     advice = s4.audit_feedback(ctx, self.charter, passed, checks, findings)
+                    diagnosis.poll(ctx)
                     if passed or round_ == lim.integration_rounds:
                         if advice and ctx.parent_unit_id:
                             s4.retry_note(ctx, ctx.unit_id, advice)
