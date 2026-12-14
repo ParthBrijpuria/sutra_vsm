@@ -98,8 +98,13 @@ def deny_rules(deny_read: list[str]) -> list[str]:
 
 
 def tool_names(allowed: list[str]) -> list[str]:
-    """'Bash(git *)' -> 'Bash'; keeps order, drops duplicates."""
-    return list(dict.fromkeys(t.split("(", 1)[0] for t in allowed))
+    """'Bash(git *)' -> 'Bash'; keeps order, drops duplicates. Path-scoped Edit rules
+    (Stage 2 task workers: 'Edit(./pkg/a.py)') also need the Write tool to exist, to create
+    those files; the Edit rule is what permits it."""
+    names = list(dict.fromkeys(t.split("(", 1)[0] for t in allowed))
+    if any(t.startswith("Edit(") for t in allowed) and "Write" not in names:
+        names.append("Write")
+    return names
 
 
 class ClaudeEngine:

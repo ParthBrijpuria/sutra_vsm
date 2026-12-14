@@ -90,6 +90,7 @@ class Ctx:
     engines: dict = field(default_factory=dict)
     clarifications: list[str] = field(default_factory=list)
     paused: dict | None = None  # {"round", "call_id"} while a worker waits for a human answer
+    delegation: object = None  # Stage 2: the Delegation of a delegate-mode run
 
     gate: UsageGate = field(default_factory=UsageGate)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -104,10 +105,12 @@ class Ctx:
     def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
              round_: int = 0, resume: Call | None = None, tools: list[str] | None = None,
              reserve_usd: float | None = None, reserve_turns: int | None = None,
-             task_id: str | None = None, worker: str | None = None) -> tuple[Call, RunResult]:
+             task_id: str | None = None, worker: str | None = None,
+             capture: list | None = None) -> tuple[Call, RunResult]:
         """Safe to call from several threads at once (Stage 2 workers). `reserve_*` is this call's
         share of the unit budget (None = all that's left, as for a lone Stage 1 call); `tools`
-        replaces the role's allow-list (a task worker's per-file Edit rules)."""
+        replaces the role's allow-list (a task worker's per-file Edit rules); `capture` receives
+        the call's own events."""
         tag = {"_task_id": task_id, "_worker": worker}
         if not self.gate.is_open():
             self.log.ours("guard_blocked", f"usage: refused the {purpose} call · usage limit hit earlier",
@@ -122,7 +125,7 @@ class Ctx:
             raise UnitStop(UnitStatus.timed_out if kind == "time" else UnitStatus.over_budget, reason)
 
         try:
-            over = self.options if purpose == "work" else {}
+            over = self.options if purpose in ("work", "task") else {}
             rc = config.role_config(role, engine=over.get("engine"), model=over.get("model"))
             eng = self._engine(rc.engine)
             limits = self.task.limits
@@ -170,6 +173,8 @@ class Ctx:
                   structured=result.structured, result_text=result.result_text, ledger=entry)
         with self._lock:
             self.calls.append(call)
+        if capture is not None:
+            capture.extend(clog.events)
 
         problems = self.guard.after_call(clog.events, workdir, call.call_id)
         if problems:
@@ -243,18 +248,15 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
     return charter
 
 
-def _choose_mode(ctx: Ctx, charter: charter_mod.Charter) -> mode_mod.Choice:
+def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
     """Step 1 of Stage 2: execute or delegate, by a rule in code (kernel/mode.py)."""
     choice = mode_mod.choose(ctx.options.get("mode") or "auto", ctx.task.size, charter.model_dump(),
                              ctx.task.limits.delegate_min_checks)
     tg = None
     if choice.candidate:  # the planner decides the rest (a valid plan with parallel parts)
         choice, tg = delegate.decide(ctx, charter, choice)
-        if choice.mode == "delegate":  # until the workers exist (step 4+), one worker still does it
-            choice = mode_mod.Choice("execute", f"{choice.reason}, but delegate runs aren't built yet",
-                                     choice.requested, choice.inputs)
     ctx.log.ours("work_mode_chosen", f"{choice.mode}: {choice.reason}"[:120], **choice.as_event())
-    return choice
+    return choice, tg
 
 
 def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call, dict | None]:
@@ -488,11 +490,18 @@ def _drive(ctx: Ctx) -> Outcome:
             work_call, worker = _work(ctx, _answer_prompt(ctx.clarifications[-1]), first, prev)
         else:
             charter = _charter(ctx)
-            _choose_mode(ctx, charter)
-            work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
-            if opts.get("plant_gap"):
-                _plant_gap(ctx, charter)
-        for round_ in range(first, task.limits.max_rework + 1):
+            choice, tg = _choose_mode(ctx, charter)
+            if choice.mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
+                ctx.delegation = delegate.Delegation(ctx, charter, tg, _audit)
+                passed, checks, findings, rounds = ctx.delegation.run()
+                status = UnitStatus.done if passed else UnitStatus.failed
+                detail = None if passed else f"the whole-result audit still fails after {rounds} fix round(s)"
+                first = None  # the execute loop below doesn't run
+            else:
+                work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
+                if opts.get("plant_gap"):
+                    _plant_gap(ctx, charter)
+        for round_ in (range(first, task.limits.max_rework + 1) if first is not None else ()):
             rounds = round_
             _ask_if_stuck(worker, round_, work_call)
             passed, checks, findings = _audit(ctx, charter, round_)
@@ -537,7 +546,8 @@ def _drive(ctx: Ctx) -> Outcome:
         rep = report_mod.build(unit_id=ctx.unit_id, run_id=ctx.run_id, status=status,
                                charter=charter.model_dump() if charter else None, checks=checks, findings=findings,
                                verdict_passed=passed, rounds=rounds, ledger=ctx.ledger.summary(), worker=worker,
-                               questions=questions, evidence=evidence, notes=notes)
+                               questions=questions, evidence=evidence, notes=notes,
+                               delegation=ctx.delegation.summary() if ctx.delegation else None)
         if rep["summary_mismatch"]:
             log.ours("report_mismatch", f"summary vs checks: {rep['summary_mismatch']}", kind="summary",
                      claimed=rep["claimed_status"], actual=status.value)

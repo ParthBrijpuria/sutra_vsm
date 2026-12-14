@@ -23,7 +23,7 @@ def summary_mismatch(claimed: str | None, status: UnitStatus) -> str | None:
 
 def build(*, unit_id: str, run_id: str, status: UnitStatus, charter: dict | None, checks: list[dict],
           findings: list[dict], verdict_passed: bool | None, rounds: int, ledger: dict, worker: dict | None,
-          questions: list[dict], evidence: dict, notes: list[str]) -> dict:
+          questions: list[dict], evidence: dict, notes: list[str], delegation: dict | None = None) -> dict:
     claimed = (worker or {}).get("status")
     mismatch = summary_mismatch(claimed, status)
     open_issues = [f"[{f.get('severity')}] {f.get('what')}" for f in findings] if status != UnitStatus.done else \
@@ -46,4 +46,6 @@ def build(*, unit_id: str, run_id: str, status: UnitStatus, charter: dict | None
         "open_issues": open_issues,
         "open_questions": questions,
         "evidence": evidence,
+        "work_mode": "delegate" if delegation else "execute",
+        "delegation": delegation,  # Stage 2: tasks and outcomes, workers, time, proposals, load meter
     }

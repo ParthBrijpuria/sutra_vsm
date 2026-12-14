@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
@@ -312,6 +313,7 @@ class TaskGraph:
         self.tasks = {t.id: t for t in plan.tasks}
         self.status: dict[str, str] = {t.id: "pending" for t in plan.tasks}
         self.info: dict[str, dict] = {t.id: {} for t in plan.tasks}  # worker, cost, check, rework, cause
+        self._lock = threading.Lock()  # worker threads set "checking"; the file is rewritten whole
 
     @property
     def width(self) -> int:
@@ -324,9 +326,10 @@ class TaskGraph:
 
     def set(self, task_id: str, status: str, **info) -> None:
         assert status in STATUSES, status
-        self.status[task_id] = status
-        self.info[task_id].update(info)
-        self.save()
+        with self._lock:
+            self.status[task_id] = status
+            self.info[task_id].update(info)
+            self._save()
 
     def to_json(self) -> dict:
         data = _nx().node_link_data(self.g, edges="edges")
@@ -338,5 +341,9 @@ class TaskGraph:
                 "interfaces": [i.model_dump() for i in self.plan.interfaces], "layout": self.plan.layout}
 
     def save(self) -> None:
+        with self._lock:
+            self._save()
+
+    def _save(self) -> None:
         if self.path is not None:
             self.path.write_text(json.dumps(self.to_json(), indent=2, default=str), encoding="utf-8")

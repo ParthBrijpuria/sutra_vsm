@@ -92,6 +92,7 @@ def test_taskgraph_json_is_networkx_node_link_with_statuses(tmp_path):
     assert data["width"] == 2
 
 
+@pytest.mark.slow  # a full delegate run: over 5 s
 def test_planner_gets_one_repair_call(denv):
     bad = good_plan()
     bad["tasks"][1]["owns"].append("kit/money.py")
@@ -131,3 +132,257 @@ def test_auto_executes_when_the_planner_finds_one_task(denv, monkeypatch):
     chosen = of(events, "work_mode_chosen")[0].data
     assert chosen["mode"] == "execute" and "no parallel parts" in chosen["reason"]
     assert chosen["inputs"]["graph_width"] == 1
+
+
+# --- steps 3-6: a delegate run -----------------------------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from adapters.base import AgentEvent, Status  # noqa: E402
+from kernel.plan import Plan, TaskGraph  # noqa: E402
+from kernel.scheduler import Scheduler  # noqa: E402
+from tests.delegate_fakes import FILES, honest_task_worker, task_of, write_files  # noqa: E402
+
+
+def by_task(handler_for: dict, default=None):
+    """A task_result handler that dispatches on the task id in the packet."""
+    default = default or honest_task_worker()
+
+    def h(spec, n, emit):
+        tid = task_of(spec.prompt)
+        fn = handler_for.get(tid)
+        return fn(spec, n, emit) if fn else default(spec, n, emit)
+    return h
+
+
+def done(tid, summary="done"):
+    return {"status": "done", "summary": summary, "extra_reads": [], "failure_cause": "none"}
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_delegate_happy_path_runs_tasks_in_parallel_and_merges(denv):
+    out, events, eng = denv()
+    assert out.status == UnitStatus.done, out.detail
+    assert eng.max_running >= 2  # T1 and T2 really ran at the same time
+    started = [(e.task_id, e.worker) for e in of(events, "task_started")]
+    assert started == [("T1", "W1"), ("T2", "W2"), ("T3", "W1")]
+    t1_done = next(e.seq for e in of(events, "task_check") if e.task_id == "T1")
+    assert next(e.seq for e in of(events, "task_started") if e.task_id == "T3") > t1_done  # deps first
+    # the fence: only the owned files are editable, never a bare Edit/Write
+    t1 = next(s for s in eng.specs if s.json_schema["title"] == "task_result" and "YOUR TASK: T1" in s.prompt)
+    assert "Edit(./kit/money.py)" in t1.tools and "Edit(./tests/test_money.py)" in t1.tools
+    assert "Edit" not in t1.tools and "Write" not in t1.tools
+    # a narrow packet: its task, interfaces, files, a charter excerpt; not the other tasks' goals
+    assert "to_money(value) -> Decimal" in t1.prompt and "FILES YOU OWN" in t1.prompt
+    assert "make text" not in t1.prompt and t1.resume_session is None
+    unit = fold_unit(events)
+    assert unit["work_mode"]["mode"] == "delegate"
+    tg = json.loads((config.RUNS / out.run_id / "taskgraph.json").read_text())
+    assert {n["id"]: n["status"] for n in tg["graph"]["nodes"]} == {"T1": "done", "T2": "done", "T3": "done"}
+    rep = unit["report"]
+    assert rep["work_mode"] == "delegate" and [t["status"] for t in rep["delegation"]["tasks"]] == ["done"] * 3
+    final = config.RUNS / out.run_id / "final"
+    assert (final / "kit" / "report.py").read_text() == FILES["T3"]["kit/report.py"]
+    assert not (final / "interfaces.json").exists()  # the notes never leak into the deliverable
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_worker_changing_a_file_it_does_not_own_is_blocked(denv):
+    def greedy(spec, n, emit):
+        write_files(Path(spec.workdir), {**FILES["T2"], "kit/money.py": "BROKEN = True\n"})
+        return done("T2")
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": greedy})))
+    block = next(e for e in of(events, "guard_blocked") if e.data["kind"] == "ownership")
+    assert block.task_id == "T2" and block.worker == "W2" and "kit/money.py" in " ".join(block.data["problems"])
+    assert "T2" in block.summary and "W2" in block.summary
+    assert out.status == UnitStatus.failed  # T2 failed; the replan (same plan again) is invalid
+    rp = of(events, "replan")[0].data
+    assert rp["ok"] is False
+    # T1's real file was never overwritten by T2
+    assert "BROKEN" not in (config.RUNS / out.run_id / "final" / "kit" / "money.py").read_text()
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_reads_outside_the_packet_are_logged(denv):
+    def nosy(spec, n, emit):
+        emit(AgentEvent(type="tool_call", summary="Read", data={"tool": "Read", "call_id": "r1",
+                                                                  "input": {"file_path": str(Path(spec.workdir) / "kit" / "report.py")}}))
+        emit(AgentEvent(type="tool_call", summary="Read", data={"tool": "Read", "call_id": "r2",
+                                                                  "input": {"file_path": "interfaces.json"}}))
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": nosy})))
+    hits = of(events, "read_outside_packet")
+    assert [(e.task_id, e.data["path"]) for e in hits] == [("T2", "kit/report.py")]  # interfaces.json is in the packet
+    assert out.status == UnitStatus.done
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_need_change_accepted_updates_the_notes_and_requeues(denv):
+    def proposer(spec, n, emit):
+        if n == 0:
+            return {"status": "need_change", "summary": "to_money must take a list",
+                    "proposal": {"interface": "to_money", "change": "to_money(value, places=2)", "why": "rounding"}}
+        return honest_task_worker()(spec, n, emit)
+    calls = {"T3": 0}
+
+    def t3(spec, n, emit):
+        calls["T3"] += 1
+        if calls["T3"] == 1:
+            return proposer(spec, 0, emit)
+        assert "Interface to_money changed" in spec.prompt
+        return honest_task_worker()(spec, n, emit)
+    decide = lambda spec, n, emit: {"accept": True, "reason": "needed", "signature": "to_money(value, places=2) -> Decimal",
+                                    "notes": "places defaults to 2"}
+    out, events, eng = denv(default_handlers(task_result=by_task({"T3": t3}), interface_decision=decide))
+    assert out.status == UnitStatus.done, out.detail
+    prop, dec = of(events, "interface_proposed")[0], of(events, "interface_decided")[0]
+    assert prop.task_id == "T3" and prop.data["interface"] == "to_money"
+    assert dec.data["accept"] is True and set(dec.data["requeued"]) == {"T1", "T3"}  # the provider redoes it too
+    notes = json.loads((config.RUNS / out.run_id / "interfaces.json").read_text())
+    assert notes["version"] == 2 and notes["interfaces"][0]["signature"] == "to_money(value, places=2) -> Decimal"
+    assert [e.data["attempt"] for e in of(events, "task_started") if e.task_id == "T1"] == [1, 2]
+    decider = next(s for s in eng.specs if s.json_schema["title"] == "interface_decision")
+    assert "to_money(value, places=2)" in decider.prompt
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_need_change_rejected_keeps_the_original(denv):
+    seen = []
+
+    def t3(spec, n, emit):
+        seen.append(spec.prompt)
+        if len(seen) == 1:
+            return {"status": "need_change", "summary": "x", "proposal": {"interface": "to_money", "change": "y", "why": "z"}}
+        return honest_task_worker()(spec, n, emit)
+    decide = lambda spec, n, emit: {"accept": False, "reason": "the original works"}
+    out, events, _ = denv(default_handlers(task_result=by_task({"T3": t3}), interface_decision=decide))
+    assert out.status == UnitStatus.done
+    assert of(events, "interface_decided")[0].data["requeued"] == ["T3"]
+    assert "was rejected: the original works" in seen[1]
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_failing_task_check_gets_one_rework_then_passes(denv):
+    def flaky(spec, n, emit):
+        ws = Path(spec.workdir)
+        if spec.resume_session is None:  # first try: a test that fails
+            write_files(ws, {**FILES["T2"], "kit/text.py": "def slug(s):\n    return s\n"})
+        else:
+            assert "failed" in spec.prompt
+            write_files(ws, FILES["T2"])
+        return done("T2")
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": flaky})))
+    assert out.status == UnitStatus.done
+    checks = [e.data["passed"] for e in of(events, "task_check") if e.task_id == "T2"]
+    assert checks == [False, True] and len([e for e in of(events, "task_rework") if e.task_id == "T2"]) == 1
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_failed_task_blocks_its_dependents_then_a_replan_finishes_the_job(denv):
+    def t1(spec, n, emit):
+        return {"status": "failed", "summary": "too much", "failure_cause": "too_big"}
+    replan = {"tasks": [task("T4", "money again", ["kit/money.py", "tests/test_money.py"], "tests/test_money.py",
+                             ["dc1"], provides=["to_money"]),
+                        task("T5", "report again", ["kit/__init__.py", "kit/report.py", "tests/test_report.py"],
+                             "tests/test_report.py", ["dc3"], deps=["T4"], uses=["to_money"])],
+              "interfaces": [{"name": "to_money", "kind": "function", "signature": "to_money(value) -> Decimal",
+                              "owner": "T4", "notes": ""}], "layout": ""}
+    plans = [good_plan(), replan]
+
+    def worker(spec, n, emit):
+        tid = task_of(spec.prompt)
+        files = {"T4": FILES["T1"], "T5": FILES["T3"]}.get(tid) or FILES[tid]
+        write_files(Path(spec.workdir), files)
+        return done(tid)
+    out, events, _ = denv(default_handlers(plan=lambda spec, n, emit: plans[min(n, 1)],
+                                           task_result=by_task({"T1": t1}, default=worker)))
+    assert out.status == UnitStatus.done, out.detail
+    assert [(e.task_id, e.data["by"]) for e in of(events, "task_blocked")] == [("T3", "T1")]
+    assert of(events, "task_finished")[0].data["failure_cause"] in ("too_big",) or any(
+        e.data["failure_cause"] == "too_big" for e in of(events, "task_finished"))
+    assert of(events, "replan")[0].data["ok"] is True
+    assert {e.task_id for e in of(events, "task_started")} == {"T1", "T2", "T4", "T5"}
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_integration_failures_become_fix_tasks_for_the_owner(denv):
+    review = lambda spec, n, emit: {"findings": [{"what": "slug keeps punctuation", "evidence": "kit/text.py line 2",
+                                                  "severity": "high", "done_check": "dc2"}] if n == 0 else [],
+                                    "summary": "x"}
+    out, events, _ = denv(default_handlers(review=review))
+    assert out.status == UnitStatus.done
+    ir = of(events, "integration_round")[0].data
+    assert [f["task_id"] for f in ir["fix_tasks"]] == ["T2"] and "punctuation" in ir["fix_tasks"][0]["problems"][0]
+    fix = [e for e in of(events, "task_started") if e.data["kind"] == "fix"]
+    assert [e.task_id for e in fix] == ["T2"] and "slug keeps punctuation" in fix[0].data["packet"]
+    assert [v["passed"] for v in fold_unit(events)["verdicts"]] == [False, True]
+
+
+def test_the_same_plan_and_finishes_give_the_same_starts():
+    def drive():
+        tg = TaskGraph(Plan.model_validate(good_plan()))
+        s = Scheduler(tg, 2)
+        for tid in s.ready()[:s.free()]:
+            tg.status[tid] = "running"
+            s.start(tid)
+        for tid in ["T2", "T1"]:  # finishes in this order
+            s.finish(tid, True)
+            tg.status[tid] = "done"
+            for nxt in s.ready()[:s.free()]:
+                tg.status[nxt] = "running"
+                s.start(nxt)
+        return s.starts
+    assert drive() == drive() == [("T1", "W1"), ("T2", "W2"), ("T3", "W1")]  # lowest free lane
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_no_budget_for_a_share_means_waiting_then_over_budget(denv):
+    out, events, _ = denv(cost={"plan": 1.9})  # the goal's budget is $2: almost nothing left after planning
+    assert out.status == UnitStatus.over_budget
+    assert of(events, "task_waiting") and not of(events, "task_started")
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_usage_limit_lets_running_tasks_finish_and_starts_nothing_new(denv):
+    import time
+
+    def t1(spec, n, emit):
+        return {"status": "done", "summary": "x"}, Status.usage_limited
+
+    def t2(spec, n, emit):
+        time.sleep(0.5)  # still running when T1 hits the limit
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1, "T2": t2})))
+    assert out.status == UnitStatus.usage_limited
+    assert {e.task_id for e in of(events, "task_started")} == {"T1", "T2"}  # T3 never started
+    assert any(e.task_id == "T2" and e.data["status"] == "done" for e in of(events, "task_finished"))
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_merge_conflict_is_loud(denv):
+    import time
+
+    def t1(spec, n, emit):
+        time.sleep(0.6)
+        return honest_task_worker()(spec, n, emit)
+
+    def t2(spec, n, emit):  # a bug elsewhere writes T1's file straight into the merged folder
+        work = Path(spec.workdir).parent.parent / "work"
+        write_files(work, {"kit/money.py": "x = 1\n"})
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1, "T2": t2})))
+    mc = of(events, "merge_conflict")
+    assert mc and mc[0].task_id == "T1" and mc[0].data["files"] == ["kit/money.py"]
+    assert out.status == UnitStatus.failed
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_need_help_in_delegate_mode_is_a_failure_with_its_cause(denv):
+    def t2(spec, n, emit):
+        return {"status": "need_help", "summary": "which separator?", "question": "dash or underscore?"}
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": t2})))
+    fin = next(e for e in of(events, "task_finished") if e.task_id == "T2")
+    assert fin.data["status"] == "need_help" and fin.data["question"] == "dash or underscore?"
+    tg = json.loads((config.RUNS / out.run_id / "taskgraph.json").read_text())
+    node = next(n for n in tg["graph"]["nodes"] if n["id"] == "T2")
+    assert node["status"] == "failed" and node["cause"] == "missing_context"
