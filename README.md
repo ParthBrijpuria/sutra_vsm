@@ -9,7 +9,10 @@ covers the sandbox, engine adapters, event log, run viewer and demo tasks ([plan
 [report](docs/stage0_report.md)). **Stage 1 ("one trustworthy unit")** turns "one agent does a task" into a unit
 that understands what it was asked, works within hard limits, gets checked independently and reports back honestly
 ([plan](docs/stage1_plan.md), [report](docs/stage1_report.md), [architecture](docs/architecture.md)).
+**Stage 2 ("delegation without autonomy")** lets the unit hand tasks to several parallel workers while it keeps
+every decision ([plan](docs/stage2_plan.md), [progress](docs/stage2_progress.md)).
 Only the latest stage runs: type a goal (CLI or the UI's New run) and a unit starts from an empty folder.
+A rule in code picks the work mode (`--mode auto`, the default; or `execute` / `delegate`) and says why.
 
 ### How Stage 1 maps to the VSM
 
@@ -20,7 +23,9 @@ Only the latest stage runs: type a goal (CLI or the UI's New run) and a unit sta
 | Budget and limits | S3, control | Plain code in the kernel: ledger + guard |
 | Auditor | S3\*, audit: checking what really happened | Code tests + a fresh Claude reviewer (Haiku) |
 | Rework after a failed check | S4, adaptation (small form) | Code loop, at most 2 rounds |
-| Coordination | S2 | Not needed: one unit has nothing to coordinate |
+| Coordination | S2 | Stage 2: file ownership (permission rules + guard), shared interface notes, a Sonnet decider for interface changes |
+| Planner, scheduler, load meter | S3 (Stage 2) | One Sonnet planner call checked by code (DAG, disjoint ownership, coverage); a plain-code scheduler (3 workers); a load meter computed from the events |
+| Task workers | S1 (Stage 2) | Fresh Sonnet calls with narrow packets, each in its own copy; only owned files are copied back |
 
 > **Standing rule: from now on, a stage is not done until its features are visible in the UI.**
 > See [`ui/ROADMAP.md`](ui/ROADMAP.md) for which views each stage adds.
