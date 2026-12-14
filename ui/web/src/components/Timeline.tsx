@@ -61,7 +61,17 @@ function action(ev: VsmEvent): string {
 function eventSummary({ unit_id, type, data: d, summary }: VsmEvent) {
   const id = d.unit_id;
   switch (type) {
-    case "unit_created": return id + " · " + d.title + " · attempt " + d.attempt;
+    case "unit_created": return id + " · " + d.title + " · attempt " + d.attempt + (d.path ? " · depth " + d.depth : "");
+    case "cancel_propagated": return [d.by, d.reason, d.units.join(", "), d.killed + " processes killed"].join(" · ");
+    case "parent_context": return [id, d.purpose, d.children + " children", d.prompt_tokens + " estimated tokens",
+      d.tokens_in == null ? "usage unavailable" : d.tokens_in + " input tokens"].join(" · ");
+    case "alarm_raised": return [d.alarm_id, id, d.type, d.source, d.text, d.suppressed && "suppressed"].filter(Boolean).join(" · ");
+    case "alarm_routed": return d.alarm_id + " · " + d.to_unit + " · level " + (d.level ?? "human");
+    case "alarm_resolved": return [d.alarm_id, d.by, d.action].join(" · ");
+    case "s4_triggered": return id + " · " + d.trigger;
+    case "s4_proposal": return [id, "#" + d.n, d.action, d.why].join(" · ");
+    case "s5_decision": return [id, d.subject, d.decision, d.rule, d.detail].join(" · ");
+    case "functions_table": return "v" + d.version + " · " + d.rows.length + " units";
     case "unit_status": return id + " · " + d.status;
     case "budget_carved": return id + " · $" + d.usd + " · attempt " + d.attempt;
     case "budget_returned": return id + " · spent $" + d.spent + " · " + (d.returned < 0 ? "overspent" : "returned") + " $" + Math.abs(d.returned)

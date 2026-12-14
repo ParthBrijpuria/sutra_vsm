@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Delegation } from "./Delegation";
 import { Unfold } from "./Unfold";
+import { Regulation } from "./Regulation";
 import { api, type Charter, type Check, type Finding, type SourceItem, type Unit, type VsmEvent } from "../api";
 import { fmtCost, fmtDur, StatusBadge } from "./common";
 import { Timeline } from "./Timeline";
@@ -169,6 +170,7 @@ export function Questions({ unit: u, id, resume }: { unit: Unit; id: string; res
 }
 
 function Budget({ unit: u }: { unit: Unit }) {
+  const spend = u.report?.spend ?? u;
   const b = u.budget,
     elapsed = (u.status === "running" ? undefined : u.report?.spend.elapsed_s) ?? u.ledger.at(-1)?.elapsed_s;
   const pct = (n: number) => Math.min(100, (100 * n) / (b.budget_usd || 1)) + "%";
@@ -179,17 +181,17 @@ function Budget({ unit: u }: { unit: Unit }) {
       </h2>
       <div className="budget-values">
         <span>
-          <b>{fmtCost(u.spent_usd)}</b> / {fmtCost(b.budget_usd)}
+          <b>{fmtCost(spend.spent_usd)}</b> / {fmtCost(b.budget_usd)}
         </span>
         <span>
-          <b>{u.spent_turns}</b> / {b.budget_turns} turns
+          <b>{spend.spent_turns}</b> / {b.budget_turns} turns
         </span>
         <span>
           <b>{fmtDur(elapsed)}</b> / {fmtDur(b.budget_s)}
         </span>
       </div>
       <div className="ledger">
-        <div style={{ width: pct(u.spent_usd) }} />
+        <div style={{ width: pct(spend.spent_usd) }} />
         {u.ledger.map((l, i) => (
           <i
             key={l.call_id}
@@ -333,6 +335,7 @@ export function UnitView({
           <span className="muted">{u.work_mode.reason}</span>
         </div>
       )}
+      <Regulation key={id} unit={u} events={events} />
       {u.work_mode?.mode === "delegate" && <Delegation unit={u} time={events.at(-1)?.time} />}
       {u.work_mode?.mode === "unfold" && u.org && (
         <Unfold unit={u} org={u.org} events={events} inspect={(child) => (
