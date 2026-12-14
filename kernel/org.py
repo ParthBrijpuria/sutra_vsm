@@ -31,6 +31,10 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice) ->
                               {**choice.inputs, "activity_model": False}, requested)
         _log(ctx, d)
         return d
+    budget = ctx.ledger.left_usd()  # before the speculative plan holds a share: the decision doesn't move
+    if requested == "auto":  # speed (Stage 5): the planner runs while the activity model and labels run
+        from kernel import delegate as delegate_mod
+        delegate_mod.start_prefetch(ctx, charter)
     ag, why = act_mod.model(ctx, charter)
     if ag is None:
         kind = "delegate"  # a candidate without a usable activity model: Stage 2 decides (planner)
@@ -41,7 +45,7 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice) ->
     rows, coupling = drv_mod.assess(ctx, ag)
     from kernel.tree import tree_of
     tree = tree_of(ctx)
-    d = mode_mod.evaluate(ag, rows, coupling, charter.model_dump(), ctx.ledger.left_usd(), mode_mod.unfold_config(),
+    d = mode_mod.evaluate(ag, rows, coupling, charter.model_dump(), budget, mode_mod.unfold_config(),
                           requested, ctx.task.limits.max_parallel, depth_left=tree.max_depth - ctx.depth,
                           units_left=tree.units_left(), owns=ctx.owns)
     d.inputs = {**choice.inputs, **d.inputs, "activity_model": True}
@@ -181,6 +185,9 @@ class Unfolding:
         for sp, c in zip(specs, children):
             self.og.add(self.uid(sp.cid), parent=ctx.unit_id, depth=ctx.depth + 1, title=sp.title, owns=sp.owns,
                         done_checks=[d.id for d in sp.charter.done_checks], activities=c["activities"])
+        # TASCOI (M3): an unfolding unit's actors are its child units, not one worker.
+        self.charter = self.charter.model_copy(update={"actors": [self.uid(sp.cid) for sp in specs]})
+        self.og.update(ctx.unit_id, actors=list(self.charter.actors))
         for i in self.registry.items.values():
             for u in i["users"]:
                 self.og.link(self.uid(i["owner"]), self.uid(u), f"interface:{i['name']}")

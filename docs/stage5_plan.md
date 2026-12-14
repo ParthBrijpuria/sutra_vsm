@@ -30,3 +30,6 @@ Builds on Stage 4 as closed (9577756). The full suite on main before step 2: 350
 - steps 4-5: `tests/test_protocol.py`;
 - steps 6-7: `tests/test_restructure_policy.py`;
 - step 9: `tests/test_stage5_scenarios.py`.
+
+Contract addition (from the UI subagent): every `Plan` has an `id`. All `restructure_*` events and `diagnosis` (when
+it proposes) carry `plan_id`, so the UI links one decision chain without guessing by unit and op.

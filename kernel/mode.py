@@ -155,6 +155,7 @@ def candidate_groupings(ag, rows: list[dict], coupling: dict, max_children: int)
     file) stay together. G2: G1's groups merged further where they share a technology label.
     Groupings with one group are no split; more than max_children are merged down by links.
     Returns (groups, held) pairs: `held` are activities the parent keeps (see attach_arealess)."""
+    from kernel.drivers import _test_dir
     from kernel.plan import overlap
     by = {r["id"]: r for r in rows}
     acts = ag.activities
@@ -165,7 +166,7 @@ def candidate_groupings(ag, rows: list[dict], coupling: dict, max_children: int)
         if a.id in arealess or b.id in arealess:  # tests and docs are no part of the world: they don't
             return False                          # glue groups (live demo-10: `tests/` glued every test file)
         return bool(set(by[a.id]["environment"]["areas"]) & set(by[b.id]["environment"]["areas"])) or \
-            any(overlap(p, q) for p in a.touches for q in b.touches)
+            any(overlap(p, q) for p in a.touches for q in b.touches if not (_test_dir(p) or _test_dir(q)))
     g1 = _groups_by(acts, by, same_place)
 
     def same_tech(a, b):
@@ -240,6 +241,7 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
     """Score execute, delegate and each unfold grouping; choose the best that passes its rules
     (ties go to the simpler structure). Pure: everything it uses is in its arguments."""
     from kernel import activities as act_mod
+    from kernel.drivers import area as drv_area
     w = cfg["weights"]
     unit_owns = owns  # a child's own slice (Stage 4); `owns` below is each candidate child's
     acts = {a.id: a for a in ag.activities}
@@ -283,7 +285,10 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
         inner = [l for l in links if l["a"] in where and l["b"] in where]  # links to held work are the parent's
         crossing = [l for l in inner if where[l["a"]] != where[l["b"]]]
         ratio = round(len(crossing) / len(inner), 3) if inner else 0.0
-        g_owns = [sorted({t for a in g for t in acts[a].touches}) for g in groups]
+        # The unit's own test folder isn't a child's: each child gets tests/<unit>/<cid>/ (contracts.child_owns).
+        # Found live (7ae1c320): every activity in c2's slice touched tests/c2/, so both candidates clashed on it.
+        own_tests = {o for o in unit_owns or [] if o.endswith("/") and drv_area(o) is None}
+        g_owns = [sorted({t for a in g for t in acts[a].touches if t not in own_tests}) for g in groups]
         # Cross-cutting done checks stay with the parent: those of held activities, and any that
         # names another child's files or top folder (live demo-10: "each package has its own test
         # file" and "no package imports another" went to the ledger child, which couldn't pass them).

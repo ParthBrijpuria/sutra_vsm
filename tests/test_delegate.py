@@ -140,6 +140,28 @@ def test_auto_executes_when_the_planner_finds_one_task(denv, monkeypatch):
     assert org["decision"]["chosen"] == "delegate" and len(org["activities"]) == 3 and org["drivers"]["drivers"]
 
 
+@pytest.mark.slow  # a full delegate run
+def test_the_planner_runs_while_the_activity_model_runs_and_is_used_once(denv, monkeypatch):
+    """Stage 5 speed item: the plan needs only the charter, so it isn't waiting on the activity model."""
+    import time
+    monkeypatch.setattr(unit_runner.mode_mod, "BIG_SIZES", {"unknown"})
+    handlers = default_handlers()
+    seen = {"plan": 0}
+
+    def plan(spec, n, emit):
+        seen["plan"] += 1
+        return handlers["plan"](spec, n, emit)
+
+    def activities(spec, n, emit):
+        time.sleep(0.5)
+        seen["plan_calls_meanwhile"] = seen["plan"]
+        return handlers["activities"](spec, n, emit)
+    out, events, eng = denv({**handlers, "plan": plan, "activities": activities}, mode="auto")
+    assert of(events, "work_mode_chosen")[0].data["mode"] == "delegate" and out.status == UnitStatus.done
+    assert seen["plan_calls_meanwhile"] == 1 and eng.counts["plan"] == 1  # started before, used once
+    assert len(of(events, "plan_accepted")) == 1
+
+
 def test_a_small_goal_logs_its_no_split_decision_without_model_calls(denv):
     out, events, eng = denv(mode="auto")
     dec = of(events, "unfold_decision")[0].data

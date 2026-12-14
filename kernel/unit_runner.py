@@ -118,6 +118,7 @@ class Ctx:
     checkpoint: dict = field(default_factory=dict)  # root work saved for a run-wide human pause
 
     gate: UsageGate = field(default_factory=UsageGate)
+    plan_prefetch: object = None  # Stage 5 speed: the planner's call, started while the activity model runs
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # -- Stage 3: a child's boxed work folder ----------------------------------------------
@@ -384,6 +385,8 @@ def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
     if ctx.may_unfold:  # Stage 3: the root decides between execute, delegate and unfold
         from kernel import org
         decision = org.decide_structure(ctx, charter, choice)
+        if decision.chosen != "delegate":  # the speculative plan isn't used: let it finish, release its money
+            delegate.drop_prefetch(ctx)
         if decision.chosen == "unfold":
             choice = mode_mod.Choice("unfold", decision.reason, requested, {**choice.inputs, **decision.inputs})
             ctx.log.ours("work_mode_chosen", f"unfold: {decision.reason}"[:120], **choice.as_event())

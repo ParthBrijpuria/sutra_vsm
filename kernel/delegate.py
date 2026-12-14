@@ -33,12 +33,15 @@ def folder_files(root) -> list[str]:
     return out[:200]
 
 
-def make_plan(ctx: "Ctx", charter: charter_mod.Charter) -> tuple[plan_mod.TaskGraph | None, str | None]:
-    """One planner call, code validation, at most one repair call. (graph, None) or (None, why)."""
+def make_plan(ctx: "Ctx", charter: charter_mod.Charter, accept: bool = True, reserve_usd: float | None = None,
+              reserve_turns: int | None = None) -> tuple[plan_mod.TaskGraph | None, str | None]:
+    """One planner call, code validation, at most one repair call. (graph, None) or (None, why).
+    `accept=False` (a speculative plan): nothing is saved or accepted until `decide` uses it."""
     limits = ctx.task.limits
     work = ctx.sandbox.work
     call, res = ctx.call("plan", "planner", plan_mod.prompt(charter, folder_files(work), limits.max_tasks),
-                         schema=plan_mod.plan_schema(), workdir=work)
+                         schema=plan_mod.plan_schema(), workdir=work, reserve_usd=reserve_usd,
+                         reserve_turns=reserve_turns)
     plan, errors = plan_mod.parse(res.structured)
     if plan is not None:
         errors = plan_mod.validate(plan, charter, limits.max_tasks)
@@ -47,7 +50,7 @@ def make_plan(ctx: "Ctx", charter: charter_mod.Charter) -> tuple[plan_mod.TaskGr
                  width=plan_mod.width(plan_mod.graph(plan)) if plan else 0)
     if errors:
         call, res = ctx.call("plan", "planner", plan_mod.repair_prompt(errors), schema=plan_mod.plan_schema(),
-                             workdir=work, round_=1, resume=call)
+                             workdir=work, round_=1, resume=call, reserve_usd=reserve_usd, reserve_turns=reserve_turns)
         plan, errors = plan_mod.parse(res.structured)
         if plan is not None:
             errors = plan_mod.validate(plan, charter, limits.max_tasks)
@@ -57,10 +60,47 @@ def make_plan(ctx: "Ctx", charter: charter_mod.Charter) -> tuple[plan_mod.TaskGr
     if errors or plan is None:
         return None, f"{len(errors)} problem(s) left after one repair: {errors[0] if errors else 'no plan'}"
     tg = plan_mod.TaskGraph(plan, ctx.run_dir / "taskgraph.json")
-    tg.save()
-    ctx.log.ours("plan_accepted", f"{len(plan.tasks)} tasks · width {tg.width} · "
-                                  f"{len(plan.interfaces)} interfaces", taskgraph=tg.to_json())
+    if accept:
+        _accept(ctx, tg)
     return tg, None
+
+
+def _accept(ctx: "Ctx", tg: plan_mod.TaskGraph) -> None:
+    tg.save()
+    ctx.log.ours("plan_accepted", f"{len(tg.plan.tasks)} tasks · width {tg.width} · "
+                                  f"{len(tg.plan.interfaces)} interfaces", taskgraph=tg.to_json())
+
+
+PREFETCH_MAX_USD = 1.0  # the planner call's held share while the activity model runs (live planner calls: $0.07-0.11)
+
+
+def start_prefetch(ctx: "Ctx", charter: charter_mod.Charter) -> None:
+    """Start the planner call now (it needs only the charter); wait until it holds its share, so the
+    activity model's call (which holds all that's left) can't starve it."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    left = ctx.ledger.left_usd()
+    share = PREFETCH_MAX_USD if left is None else round(min(PREFETCH_MAX_USD, left * 0.25), 6)
+    from kernel import config
+    turns_left = ctx.ledger.left_turns()  # found in the fake 3-level run: holding all turns starved the activity call
+    role_turns = config.role_config("planner").max_turns
+    turns = None if turns_left is None else max(1, min(role_turns or turns_left, turns_left // 4))
+    before = len(ctx.ledger.reserved)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plan-prefetch")
+    ctx.plan_prefetch = pool.submit(make_plan, ctx, charter, False, share, turns)
+    pool.shutdown(wait=False)
+    deadline = time.monotonic() + 10
+    while len(ctx.ledger.reserved) <= before and not ctx.plan_prefetch.done() and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+
+def drop_prefetch(ctx: "Ctx") -> None:
+    fut, ctx.plan_prefetch = ctx.plan_prefetch, None
+    if fut is not None:
+        try:
+            fut.result()
+        except Exception:  # noqa: BLE001  unused anyway; its spend is in the ledger
+            pass
 
 
 def _plan_line(plan, errors: list[str], round_: int) -> str:
@@ -75,7 +115,16 @@ def _plan_line(plan, errors: list[str], round_: int) -> str:
 def decide(ctx: "Ctx", charter: charter_mod.Charter, choice: mode_mod.Choice
            ) -> tuple[mode_mod.Choice, plan_mod.TaskGraph | None]:
     """For a delegate candidate: plan, then settle the mode by the plan's validity and width."""
-    tg, problem = make_plan(ctx, charter)
+    fut, ctx.plan_prefetch = ctx.plan_prefetch, None
+    try:
+        tg, problem = fut.result() if fut is not None else make_plan(ctx, charter)
+        if fut is not None and tg is not None:
+            _accept(ctx, tg)
+    except Exception as e:  # noqa: BLE001  a speculative plan that failed: plan now, as before
+        from kernel.unit_runner import UnitStop
+        if fut is None or (isinstance(e, UnitStop) and ctx.cancel.is_set()):
+            raise
+        tg, problem = make_plan(ctx, charter)
     final = mode_mod.after_plan(choice, tg is not None, tg.width if tg else 0, problem)
     return final, (tg if final.mode == "delegate" else None)
 

@@ -87,6 +87,10 @@ def slice_base(owns: list[str] | None) -> list[str] | None:
     return ["/".join(common) + "/"] if common else None
 
 
+def _test_dir(p: str) -> bool:
+    return p.endswith("/") and area(p) is None and PurePosixPath(norm_path(p).rstrip("/")).parts[0] in TEST_DIRS
+
+
 def links(ag: ActivityGraph) -> list[dict]:
     """Every link between two activities: {a, b, kind} with kind dependency | shared_file | shared_service."""
     out = []
@@ -96,7 +100,10 @@ def links(ag: ActivityGraph) -> list[dict]:
             out.append({"a": d, "b": x.id, "kind": "dependency"})
     for i, x in enumerate(acts):
         for y in acts[i + 1:]:
-            shared = sorted({norm_path(p) for p in x.touches for q in y.touches if overlap(p, q)})
+            # A shared test FOLDER isn't a shared file: each part puts its own tests there (Stage 5: a nested
+            # unit's activities all touch its tests/<cid>/ folder). The same test file still links them.
+            shared = sorted({norm_path(p) for p in x.touches for q in y.touches if overlap(p, q)
+                             and not (_test_dir(p) or _test_dir(q))})
             if shared:
                 out.append({"a": x.id, "b": y.id, "kind": "shared_file", "paths": shared})
             svc = sorted(set(map(str.lower, x.services)) & set(map(str.lower, y.services)))

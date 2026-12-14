@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import asdict, dataclass, field
+from uuid import uuid4
 
 OPS = ("split", "merge", "recharter", "reassign", "adjust_rights")
 LEVELS = ("decide", "propose", "never")
@@ -29,6 +30,7 @@ class Plan:
     charter: dict | None = None                       # recharter: the new charter
     rights: dict | None = None                        # adjust_rights: {function, from, to}
     affected: list[str] = field(default_factory=list)  # units to pause while it is applied
+    id: str = field(default_factory=lambda: uuid4().hex[:10])  # ties signal → diagnosis → checks → applied/rolled back
 
     def as_dict(self) -> dict:
         return asdict(self)

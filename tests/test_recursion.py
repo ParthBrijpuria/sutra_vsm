@@ -141,6 +141,7 @@ def test_a_child_that_finds_a_decoupled_slice_unfolds_a_second_level(root, monke
     # one run-wide org graph holds all three levels
     og = ctx.org.og
     assert og.units[f"{u}.c1.c1"]["parent"] == f"{u}.c1" and og.units[f"{u}.c1.c1"]["depth"] == 2
+    assert og.units[f"{u}.c1"]["actors"] == [f"{u}.c1.c1", f"{u}.c1.c2"]  # TASCOI (M3): its children
     # conservation across 3 levels: every carve settles; each parent books what its children spent
     ret = [e.data for e in ev if e.type == "budget_returned"]
     assert all(abs(r["carved"] - r["spent"] - r["returned"]) < 1e-6 or r["over_usd"] for r in ret)
@@ -198,6 +199,27 @@ def test_grandchild_failure_allows_sibling_to_finish_and_root_to_retry(root, mon
     stops = [e.data for e in of(ctx, "cancel_propagated")]
     assert [stop["scope"] for stop in stops] == [calc]
     assert words not in stops[0]["units"]
+
+
+def test_a_units_own_test_folder_is_not_a_clash_between_its_candidate_children():
+    """Live 7ae1c320: c2's bank and receipts activities both touched tests/c2/; the candidate was refused."""
+    from kernel import drivers as drv, mode
+    from kernel.activities import ActivityGraph
+    from tests.delegate_fakes import act
+    from tests.test_evaluator import rows_for
+    owns = ["importers/", "tests/c2/"]
+    ag = ActivityGraph.model_validate({"activities": [
+        act("A1", "bank", ["dc1"], ["importers/bank/", "tests/c2/"], skills=("csv",), uncertainty="high"),
+        act("A2", "receipts", ["dc2"], ["importers/receipts/", "tests/c2/"], skills=("regex",), uncertainty="high")]})
+    rows, coupling = drv.compute(ag, drv.slice_base(owns))
+    rows, _ = rows, coupling
+    for r in rows:
+        r["labels"] = {**drv.default_labels(ag)[r["id"]], "decision_load": "high"}
+    d = mode.evaluate(ag, rows, coupling, {"goal": "g", "done_checks": [{"id": "dc1"}, {"id": "dc2"}]}, 8.0,
+                      mode.unfold_config(), "unfold", depth_left=1, owns=owns)
+    unfold = [c for c in d.candidates if c["kind"] == "unfold"]
+    assert unfold and all(r["passed"] for c in unfold for r in c["rules"] if "own environment slice" in r["rule"])
+    assert all("tests/c2/" not in ch["owns"] for c in unfold for ch in c["children"])
 
 
 @pytest.mark.slow
