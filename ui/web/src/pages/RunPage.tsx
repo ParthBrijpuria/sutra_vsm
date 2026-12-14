@@ -232,7 +232,7 @@ export function RunPage({ id, tab }: { id: string; tab?: string }) {
           {current === "unit" && detail.unit && (
             <UnitView unit={detail.unit} events={events} id={id} resume={resume} />
           )}
-          {current === "canvas" && <Canvas events={events} />}
+          {current === "canvas" && <Canvas events={events} unit={detail.unit} />}
           {current === "timeline" && <Timeline events={events} />}
         </div>
       </section>

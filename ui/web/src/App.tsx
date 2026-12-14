@@ -97,7 +97,7 @@ export function App() {
             <path d="M2 7q2-2 4 0t4 0t4 0t4 0M2 12q2-2 4 0t4 0t4 0t4 0" />
           </svg>
           <span title="vsm workbench">Sutra</span>
-          <span className="stage">Stage 1</span>
+          <span className="stage">Stage 2</span>
         </div>
         <a className="new-run" href="#/new"><span>＋</span> New run</a>
         <History current={section === "runs" ? route[1] : undefined} />

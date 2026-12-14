@@ -1,9 +1,9 @@
 import dagre from "@dagrejs/dagre";
 import { MarkerType, type Node, type Edge } from "@xyflow/react";
-import type { VsmEvent } from "../api";
+import type { TaskState, Unit, VsmEvent } from "../api";
 import { isKnown } from "./timeline";
 
-type Kind = "unit" | "work" | "charter" | "audit" | "guard" | "report" | "generic";
+type Kind = "unit" | "work" | "charter" | "audit" | "guard" | "report" | "generic" | "task";
 type Data = {
   kind: Kind;
   title: string;
@@ -14,11 +14,17 @@ type Data = {
   budget?: number;
   calls?: number;
   round?: number;
+  taskId?: string;
+  task?: TaskState;
+  worker?: string;
+  files?: string[];
+  systems?: string[];
 };
 export type FlowNode = Node<Data, "stage">;
 const systems: Record<Kind, string> = {
   unit: "",
   work: "S1",
+  task: "S1",
   charter: "S5",
   audit: "S3*",
   guard: "S3",
@@ -26,7 +32,15 @@ const systems: Record<Kind, string> = {
   generic: "",
 };
 
-export function eventsToGraph(events: VsmEvent[]) {
+function delegateSystem(e: VsmEvent) {
+  if (/^(interface_|merge_|plan_accepted)/.test(e.type) || e.data.kind === "ownership") return "S2";
+  if (/^(task_check|check_result|audit_verdict|review_findings)/.test(e.type)) return "S3*";
+  if (["replan", "task_rework", "integration_round"].includes(e.type)) return "S4";
+  if (["charter_set", "unit_report", "human_answer"].includes(e.type)) return "S5";
+  return e.task_id ? "S1" : "S3";
+}
+
+export function eventsToGraph(events: VsmEvent[], unit?: Unit | null) {
   const nodes: FlowNode[] = [],
     edges: Edge[] = [];
   const calls = events.filter((e) => e.type === "call_started");
@@ -83,6 +97,30 @@ export function eventsToGraph(events: VsmEvent[]) {
       cost: 0,
     });
     const children: FlowNode[] = [];
+    if (unit?.work_mode?.mode === "delegate" && unit.taskgraph && id === unit.unit_id) {
+      Object.assign(box.data, { status: unit.status, cost: unit.spent_usd, calls: unit.calls.length });
+      const graph = unit.taskgraph.graph;
+      const tasks = new Map<string, FlowNode>();
+      for (const plan of graph.nodes) {
+        const task = unit.tasks?.[plan.id];
+        const n = make("task", id + "-" + plan.id, plan.title, id);
+        const history = local.filter(e => e.task_id === plan.id);
+        n.width = 232;
+        n.height = 132;
+        n.data = {
+          ...n.data, taskId: plan.id, task, events: history,
+          status: task?.status ?? plan.status,
+          worker: task?.worker ?? task?.runs.at(-1)?.worker ?? plan.worker,
+          cost: task?.runs.reduce((sum, run) => sum + run.cost_usd, 0),
+          files: unit.s2?.merges.filter(m => m.task_id === plan.id).flatMap(m => m.files),
+          systems: ["S1", "S3", ...history.map(delegateSystem)],
+        };
+        tasks.set(plan.id, n);
+        children.push(n);
+      }
+      for (const edge of graph.edges) connect(tasks.get(edge.source)!, tasks.get(edge.target)!);
+      return layout(box, children);
+    }
     const byCall = new Map<string, FlowNode>();
     let retry: VsmEvent | undefined;
     let audit: FlowNode | undefined;
@@ -168,6 +206,9 @@ export function eventsToGraph(events: VsmEvent[]) {
     }
     for (const child of starts.filter((s) => (s.parent_unit_id ?? s.data.parent_unit_id) === id))
       children.push(build(child, id));
+    return layout(box, children);
+  }
+  function layout(box: FlowNode, children: FlowNode[]) {
     const g = new dagre.graphlib.Graph().setGraph({ rankdir: "LR", ranksep: 60, nodesep: 62 });
     g.setDefaultEdgeLabel(() => ({}));
     for (const n of children) g.setNode(n.id, { width: n.width!, height: n.height! });
@@ -196,6 +237,14 @@ export function eventsToGraph(events: VsmEvent[]) {
     const root = build(start);
     root.position.y = top;
     top += root.height! + 32;
+  }
+  if (unit?.work_mode?.mode === "delegate") {
+    counts.S4 = 0;
+    for (const e of events.filter(e => e.src === "ours")) {
+      const s = delegateSystem(e);
+      counts[s] = (counts[s] ?? 0) + 1;
+    }
+    return { nodes, edges, calls, reworks, counts };
   }
   for (const n of nodes)
     if (n.data.system)

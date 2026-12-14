@@ -1,13 +1,33 @@
 import { useMemo, useState } from "react";
 import { ReactFlow, Background, Controls, MiniMap, Handle, Position, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { VsmEvent } from "../api";
+import type { Unit, VsmEvent } from "../api";
 import { eventsToGraph, type FlowNode } from "../lib/canvas";
 import { fmtCost, StatusBadge, Empty } from "./common";
 import { CharterCard, Checks, Findings } from "./UnitView";
 import { Timeline } from "./Timeline";
 
 function StageNode({ data: d }: NodeProps<FlowNode>) {
+  if (d.kind === "task") {
+    const check = d.task?.runs.at(-1)?.check_passed;
+    const rework = d.events.filter(e => e.type === "task_rework").length;
+    const kinds = new Set(d.task?.runs.map(r => r.kind));
+    return (
+      <div className={"flow-card task-card outcome-" + d.status}>
+        <Handle type="target" position={Position.Left} />
+        <div><small>{d.taskId}</small> <b title={d.title}>{d.title}</b></div>
+        <div><strong>{d.status?.replaceAll("_", " ")}</strong> {d.worker && <code>{d.worker}</code>}</div>
+        <div>{fmtCost(d.cost)} · {check == null ? "Unchecked" :
+          <span className={check ? "pass" : "fail"}>Check {check ? "passed" : "failed"}</span>}</div>
+        <div className="task-tags">
+          {!!rework && <span>Rework ×{rework}</span>}
+          {kinds.has("requeue") && <span>Requeued</span>}
+          {kinds.has("fix") && <span>Fix</span>}
+        </div>
+        <Handle type="source" position={Position.Right} />
+      </div>
+    );
+  }
   const start = d.events.find((e) => e.type === "call_started")?.data;
   const finish = d.events.find((e) => e.type === "call_finished")?.data;
   const checks = d.events.filter((e) => e.type === "check_result");
@@ -78,9 +98,28 @@ function Inspector({ data: d, close }: { data: FlowNode["data"]; close: () => vo
   return (
     <section className="inspector">
       <header>
-        <h2>{d.title}</h2>
+        <h2>{d.taskId && d.taskId + " · "}{d.title}</h2>
         <button onClick={close}>Close</button>
       </header>
+      {d.kind === "task" && <div className="task-detail">
+        <h2>Runs and packets</h2>
+        {!d.task?.runs.length && <p>No attempts yet.</p>}
+        {d.task?.runs.map((r, i) => <details key={i} open={i === d.task!.runs.length - 1}>
+          <summary>#{r.attempt} · {r.worker} · {r.kind} · {r.status} · {fmtCost(r.cost_usd)}</summary>
+          <p>{r.summary || r.cause}</p>
+          <pre>{r.packet || "No packet recorded"}</pre>
+        </details>)}
+        <h2>Merged files</h2>
+        <code>{[...new Set(d.files)].join(", ") || "None"}</code>
+        <h2>Reads outside packet</h2>
+        <code>{d.task?.reads_outside.join(", ") || "None"}</code>
+        <h2>Checks</h2>
+        {d.task?.checks.map((c, i) => <div key={i}>
+          Round {c.round} · <b className={c.passed ? "pass" : "fail"}>{c.passed ? "Passed" : "Failed"}</b>
+          <Checks checks={c.checks} />
+        </div>)}
+        <h2>Task timeline</h2>
+      </div>}
       {d.kind === "charter" && charter && (
         <CharterCard charter={charter} removed={d.events.flatMap((e) => e.data.removed ?? [])} />
       )}
@@ -95,14 +134,14 @@ function Inspector({ data: d, close }: { data: FlowNode["data"]; close: () => vo
   );
 }
 
-export function Canvas({ events }: { events: VsmEvent[] }) {
-  const graph = useMemo(() => eventsToGraph(events), [events]);
+export function Canvas({ events, unit }: { events: VsmEvent[]; unit?: Unit | null }) {
+  const graph = useMemo(() => eventsToGraph(events, unit), [events, unit]);
   const [mode, setMode] = useState("Work");
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState(false);
   const [selected, select] = useState("");
   const current = graph.nodes.find((n) => n.id === selected);
-  const workers = graph.calls.filter((e) => e.data.purpose === "work");
+  const workers = graph.calls.filter((e) => ["work", "task"].includes(e.data.purpose));
   if (!graph.nodes.length)
     return <Empty>Plain runs have no unit graph. Open Timeline to inspect this run.</Empty>;
   const nodes = graph.nodes
@@ -114,6 +153,7 @@ export function Canvas({ events }: { events: VsmEvent[] }) {
         filter &&
         n.data.kind !== "unit" &&
         n.data.system !== filter &&
+        !n.data.systems?.includes(filter) &&
         !(filter === "S4" && graph.edges.some((e) => e.data?.event && [e.source, e.target].includes(n.id))) &&
         !(filter === "S3" && n.data.events.some((e) => e.data.ledger))
           ? "dim"
@@ -166,7 +206,7 @@ export function Canvas({ events }: { events: VsmEvent[] }) {
       </div>
       <div className="flow-area">
         <ReactFlow
-          key={String(collapsed) + nodes.length}
+          key={String(collapsed) + nodes.length + (unit?.taskgraph ? "dag" : "")}
           nodes={nodes}
           edges={collapsed ? [] : graph.edges}
           nodeTypes={nodeTypes}
@@ -192,7 +232,7 @@ export function Canvas({ events }: { events: VsmEvent[] }) {
             nodeColor={(n) => (n.data.kind === "unit" ? "var(--line)" : "var(--muted)")}
           />
         </ReactFlow>
-        {current && <Inspector data={current.data} close={() => select("")} />}
+        {current && <Inspector key={current.id} data={current.data} close={() => select("")} />}
       </div>
       <div className="systems">
         <button

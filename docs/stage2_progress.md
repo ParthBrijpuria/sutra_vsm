@@ -28,8 +28,12 @@ live runs before step 9 (fake engine: `tests/delegate_fakes.py`); step 9 = one s
   UI fixture `ui/web/src/fixtures/stage2_delegate_run.json`; demo home `var/stage2-demo-home`
   (made by `var/make_fixture.py`).
 
+- Step 8 (Astra): canvas work-mode DAG (status, worker, cost, check, rework/fix badges,
+  click → packet/runs/timeline/checks/merged files/outside reads), worker lanes, S2 panel,
+  load meter panel with series chart, S2 lit in the S1–S5 strip, New-run mode select,
+  `ui/ROADMAP.md`. vitest 28/28; screenshots in `docs/screenshots/stage2/`.
+
 ## Next
-- Step 8: UI, delegated to the design subagent (Astra), running in parallel.
 - Step 9: one small live demo, `docs/stage2_report.md`.
 
 ## Open issues

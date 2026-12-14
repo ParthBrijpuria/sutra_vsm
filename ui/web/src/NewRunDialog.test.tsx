@@ -50,9 +50,9 @@ function selectDemo() {
   });
 }
 
-test.each(["ctrlKey", "metaKey"])("%s + Enter sends only the goal and engine", async key => {
+test.each(["ctrlKey", "metaKey"])("%s + Enter sends the goal, engine and default mode", async key => {
   expect(host.textContent).not.toMatch(/plain|\brole\b/i);
-  expect(host.querySelectorAll("select")).toHaveLength(1);
+  expect(host.querySelectorAll("select")).toHaveLength(2);
   typeGoal("   ");
   expect(start().disabled).toBe(true);
   typeGoal("Build a CSV reader\nInclude tests");
@@ -61,7 +61,7 @@ test.each(["ctrlKey", "metaKey"])("%s + Enter sends only the goal and engine", a
   });
   expect(post).toHaveBeenCalledTimes(1);
   expect(post.mock.calls[0][0]).toBe("/api/runs");
-  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "claude", goal: "Build a CSV reader\nInclude tests" });
+  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "claude", mode: "auto", goal: "Build a CSV reader\nInclude tests" });
   expect(location.hash).toBe("#/runs/abc");
 });
 
@@ -73,7 +73,18 @@ test("demo replaces the draft and enables the gap option", async () => {
   act(() => host.querySelector<HTMLInputElement>("[type=checkbox]")!.click());
   act(() => host.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
   await act(async () => start().click());
-  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "codex", task: "demo-01", plant_gap: true });
+  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "codex", mode: "auto", task: "demo-01", plant_gap: true });
+});
+
+test.each(["execute", "delegate"])("posts selected mode %s", async mode => {
+  typeGoal("Build a reader");
+  const select = host.querySelector<HTMLSelectElement>("label select")!;
+  act(() => {
+    select.value = mode;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => start().click());
+  expect(JSON.parse(post.mock.calls[0][1].body).mode).toBe(mode);
 });
 
 test.each([400, 404, 409])("shows backend detail for %i and preserves the draft", async status => {

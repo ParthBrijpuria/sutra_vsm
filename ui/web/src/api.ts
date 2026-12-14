@@ -12,6 +12,8 @@ export interface VsmEvent {
   unit_id: string | null;
   parent_unit_id: string | null;
   call_id?: string | null;
+  task_id?: string | null;
+  worker?: string | null;
   turn: number;
   summary: string;
   data: Record<string, Json>;
@@ -84,6 +86,7 @@ export interface TaskInfo {
 }
 
 export type Engine = "claude" | "codex";
+export type WorkMode = "auto" | "execute" | "delegate";
 
 export interface Meta {
   unit_roles: Record<string, { engine: string; model: string }>;
@@ -126,7 +129,7 @@ export const api = {
     });
     if (!r.ok) throw new Error((await r.json()).detail ?? r.statusText);
   },
-  startRun: async (body: { engine: Engine; model?: string } & (
+  startRun: async (body: { engine: Engine; model?: string; mode: WorkMode } & (
     | { goal: string; task?: never; plant_gap?: never }
     | { task: string; goal?: never; plant_gap?: boolean }
   )) => {
@@ -162,6 +165,8 @@ export interface Finding {
   severity: string;
 }
 export interface Call {
+  task_id?: string | null;
+  worker?: string | null;
   call_id: string;
   purpose: string;
   vsm: string;
@@ -183,7 +188,55 @@ export interface Charter {
   decision_rights: Record<string, string[]>;
   budget: { usd: number; turns: number; time_s: number; max_rework: number };
 }
+export interface Attempt {
+  worker: string;
+  attempt: number;
+  kind: "task" | "requeue" | "fix";
+  start: string;
+  end: string | null;
+  status: string;
+  cost_usd: number;
+}
+export interface TaskState {
+  status: string;
+  worker: string | null;
+  runs: (Attempt & { packet: string | null; summary?: string; cause?: string; check_passed?: boolean })[];
+  reads_outside: string[];
+  checks: { round: number; passed: boolean; checks: Check[] }[];
+}
+interface Merge { task_id: string; files: string[] }
+export interface Coordination {
+  interfaces_version: number;
+  interfaces: { name: string; kind: string; signature: string; owner: string; notes: string }[];
+  proposals: { task_id: string; interface: string; proposal: { change: string; why: string };
+    accept: boolean | null; reason: string | null; requeued: string[] }[];
+  ownership_blocks: { task_id: string; worker: string; problems: string[] }[];
+  merges: Merge[];
+  conflicts: Merge[];
+}
+interface Usage { calls: number; tokens: number; cost_usd: number }
+export interface Load {
+  manager: Usage & { context_tokens: number };
+  workers: Usage & { time_s: number };
+  decisions: { tasks_planned: number; proposals_decided: number; replans: number; reworks: number;
+    fix_tasks: number; total: number; per_min: number | null };
+  interface: { accepted: number; proposals: number; bad_interface_failures: number };
+  packet: { reads_outside: number; missing_context_failures: number; extra_reads_reported: number };
+  wall_s: number;
+  run_s: number;
+  parallel_gain: number | null;
+  manager_ratio: number | null;
+  series: { t_s: number; decisions: number; manager_tokens: number; trigger: string }[];
+}
 export interface Unit {
+  taskgraph?: { graph: {
+    nodes: { id: string; title: string; status: string; worker?: string }[];
+    edges: { source: string; target: string }[];
+  } } | null;
+  tasks?: Record<string, TaskState>;
+  lanes?: (Attempt & { task_id: string })[];
+  s2?: Coordination;
+  load?: Load | null;
   unit_id: string;
   status: string;
   goal: string;

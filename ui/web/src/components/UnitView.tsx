@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Delegation } from "./Delegation";
 import { api, type Charter, type Check, type Finding, type SourceItem, type Unit, type VsmEvent } from "../api";
 import { fmtCost, fmtDur, StatusBadge } from "./common";
 import { Timeline } from "./Timeline";
@@ -331,6 +332,7 @@ export function UnitView({
           <span className="muted">{u.work_mode.reason}</span>
         </div>
       )}
+      {u.work_mode?.mode === "delegate" && <Delegation unit={u} time={events.at(-1)?.time} />}
       {u.charter ? (
         <CharterCard charter={u.charter} removed={u.invented_scope} />
       ) : (

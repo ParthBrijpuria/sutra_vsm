@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Engine, type Meta, type TaskInfo } from "../api";
+import { api, type Engine, type Meta, type TaskInfo, type WorkMode } from "../api";
 import { go } from "../lib/router";
 import { runLabel } from "./common";
 
@@ -8,6 +8,7 @@ export function NewRunDialog({ initialTask }: { initialTask?: string }) {
   const [task, setTask] = useState(initialTask ?? "");
   const [engine, setEngine] = useState<Engine>("claude");
   const [model, setModel] = useState("");
+  const [mode, setMode] = useState<WorkMode>("auto");
   const [goal, setGoal] = useState("");
   const [gap, setGap] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export function NewRunDialog({ initialTask }: { initialTask?: string }) {
     try {
       const { run_id } = await api.startRun({
         engine,
+        mode,
         model: model.trim() || undefined,
         ...(task ? { task, plant_gap: gap } : { goal: goal.trim() }),
       });
@@ -68,6 +70,13 @@ export function NewRunDialog({ initialTask }: { initialTask?: string }) {
               {meta?.tasks.map(t => <option key={t}>{t}</option>)}
             </select>
             {task && <button onClick={() => chooseTask("")}>Use my own prompt</button>}
+            <label className="mode-select">Mode
+              <select value={mode} onChange={e => setMode(e.target.value as WorkMode)}>
+                <option value="auto">Auto</option>
+                <option value="execute">Execute</option>
+                <option value="delegate">Delegate</option>
+              </select>
+            </label>
             {options && <div className="options">
               {task && <label className="gap-option">
                 <input type="checkbox" checked={gap} onChange={e => setGap(e.target.checked)} />
