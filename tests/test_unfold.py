@@ -312,8 +312,8 @@ def test_fix_targets_route_by_file_then_done_check():
     from kernel.child import ChildSpec
     from kernel.org import Unfolding
     u = Unfolding.__new__(Unfolding)
-    u.trimmed = {}
     ch = duo_charter()
+    u.trimmed, u.held, u.held_paths, u.charter = {}, set(), set(), ch
     c1 = ch.model_copy(update={"done_checks": [ch.done_checks[0]]})
     c2 = ch.model_copy(update={"done_checks": [ch.done_checks[1]]})
     u.specs = {"c1": ChildSpec("c1", c1, ["calc/", "tests/test_ops.py"], 1, None),

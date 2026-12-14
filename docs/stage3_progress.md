@@ -149,8 +149,24 @@ Rules (same as Stage 2):
   - Fix: `Delegation.promised` holds the shares handed out to running tasks; `_share` subtracts those not yet held. The test fails without the fix.
 - **demo-10** (new): the re-check's suggested goal. It has three areas, each bigger than demo-09's: `ledger` (accounts, splits, recurring with month-end clamping, envelopes with carry-over, JSON v1→v2 migration), `csvio` (amount/date parsing with ambiguity, a mapped bank CSV import with line errors, dedupe, round-trip export, a CLI) and `reports` (monthly summary, largest-remainder percentages, month over month, top payees, text/markdown/html rendering, a CLI). They share no code. Hidden tests were checked against a scratch reference (10/10).
 
+- **demo-10 auto, live, first run (650ff002, Haiku workers): unfold accepted, run failed.**
+  - The decision: "unfold 3 (by area)" won with net +1.55 (delegate would need 16 decisions and 19.8k context, past the breaking point of 14; coupling 0.0; every child had med decision load). It was the first accepted unfold in auto mode.
+  - Three genuine driver bugs showed up:
+    1. One activity touched `tests/`, which overlaps every `tests/test_*.py`. Test-only activities glued into one group, which joined the ledger child: c1 had to write the csvio and reports tests, and c2/c3 owned no test file. c2's worker then wrote `tests/test_c2_amounts.py` outside its slice (`guard_blocked`, correctly not retried).
+    2. Cross-cutting done checks went to one child: dc47 "each package has its own test file" and dc48 "no package imports another". c1's retry stopped with need_help on dc47, and the failure rule failed it.
+    3. c1's first attempt ran out of turns, not money. 97 carved turns for an 8-task plan, and the 8-turn share floor stopped T3. That is the demo's limit (task.yaml `max_turns` 200), not a rule.
+  - c3 (reports) finished, passed its audit and was merged. The run ended failed at $0.74.
+  - Fixes:
+    - (1) Test/doc-only activities never glue to each other. Each attaches singly to the group of its dependencies.
+    - (2) An activity whose dependencies span several children, and any done check whose text names another child's files or top folder, stays with the parent. The candidate shows it as `parent_keeps` plus a rule row "parent keeps the cross-cutting part". Integration routes those checks to the parent's own worker (with the check's text and `tests/parent/` plus the held paths). The structure section lists `held`.
+    - (3) demo-10's `max_turns` is now 400. No evaluator rule or threshold changed.
+  - Tests:
+    - demo-10's live activity model gives each package its tests, and dc46/dc47/dc48 stay with the parent;
+    - a kept check routes to the parent;
+    - demo-05's expectation is updated: its API+UI tests span both children, so the parent keeps them.
+
 ## Next
-- demo-10 auto, live, once; then `docs/stage3_report.md`.
+- demo-10 auto, live, once more; then `docs/stage3_report.md`.
 
 ## Open issues
 - Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.

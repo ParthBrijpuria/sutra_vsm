@@ -4,7 +4,7 @@ language: python
 role: worker
 limits:
   timeout_s: 3000
-  max_turns: 200
+  max_turns: 400
   max_budget_usd: 8.0
   memory_mb: 4096
   max_processes: 64

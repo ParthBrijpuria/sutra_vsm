@@ -150,52 +150,88 @@ def _groups_by(acts: list, rows: dict, key) -> list[list[str]]:
     return sorted(comps.values(), key=lambda g: [x for x in (a.id for a in acts)].index(g[0]))
 
 
-def candidate_groupings(ag, rows: list[dict], coupling: dict, max_children: int) -> list[list[list[str]]]:
+def candidate_groupings(ag, rows: list[dict], coupling: dict, max_children: int) -> list[tuple[list[list[str]], list[str]]]:
     """Code clustering. G1: activities that share a part of the world (an area or a touched
     file) stay together. G2: G1's groups merged further where they share a technology label.
-    Groupings with one group are no split; more than max_children are merged down by links."""
+    Groupings with one group are no split; more than max_children are merged down by links.
+    Returns (groups, held) pairs: `held` are activities the parent keeps (see attach_arealess)."""
     from kernel.plan import overlap
     by = {r["id"]: r for r in rows}
     acts = ag.activities
     links = coupling.get("links") or []
+    arealess = {a.id for a in acts if not by[a.id]["environment"]["areas"]}
 
     def same_place(a, b):
+        if a.id in arealess or b.id in arealess:  # tests and docs are no part of the world: they don't
+            return False                          # glue groups (live demo-10: `tests/` glued every test file)
         return bool(set(by[a.id]["environment"]["areas"]) & set(by[b.id]["environment"]["areas"])) or \
             any(overlap(p, q) for p in a.touches for q in b.touches)
     g1 = _groups_by(acts, by, same_place)
 
     def same_tech(a, b):
+        if a.id in arealess or b.id in arealess:
+            return False
         return same_place(a, b) or by[a.id]["labels"]["technology"] == by[b.id]["labels"]["technology"]
     g2 = _groups_by(acts, by, same_tech)
     deps = {a.id: list(a.depends_on) for a in acts}
 
     def attach_arealess(groups):
-        """An activity with no area of its own (only tests) isn't a part of the world: it joins
-        the group of what it tests (its dependency, else its most linked activity). Found live:
-        demo-06's tests-only activity became a child of its own, which could never pass S1."""
-        groups = [list(x) for x in groups]
-        for g in [g for g in groups if all(not by[a]["environment"]["areas"] for a in g)]:
-            if len(groups) < 2 or g not in groups:
-                continue
-            others = [h for h in groups if h is not g]
-            target = next((h for d in (x for a in g for x in deps[a]) for h in others if d in h), None)
-            if target is None:
-                target = max(others, key=lambda h: sum(1 for l in links if {l["a"], l["b"]} & set(g)
-                                                        and {l["a"], l["b"]} & set(h)))
-            target += g
-            groups.remove(g)
-        return groups
+        """An activity with no area of its own (only tests or docs) isn't a part of the world: it
+        joins the group of what it tests (its dependencies, else its most linked activity). Found
+        live: demo-06's tests-only activity became a child of its own, which could never pass S1.
+        One whose dependencies sit in several groups is cross-cutting: the parent keeps it and
+        checks it at integration (live demo-10: tests of all three packages landed in one child)."""
+        placed = [list(g) for g in groups if any(a not in arealess for a in g)]
+        if not placed:
+            return [list(g) for g in groups], []
+        held: list[str] = []
+        todo = [a.id for a in acts if a.id in arealess]
+        for _ in range(len(todo) + 1):  # an arealess activity may depend on another one: repeat
+            left = []
+            for a in todo:
+                where = {i for d in deps[a] for i, g in enumerate(placed) if d in g}
+                if any(d in held for d in deps[a]) or len(where) > 1:
+                    held.append(a)
+                elif where:
+                    placed[where.pop()].append(a)
+                elif any(d in todo for d in deps[a]) and _ < len(todo):
+                    left.append(a)  # wait for its arealess dependency to be placed
+                else:
+                    score = [sum(1 for l in links if a in (l["a"], l["b"]) and {l["a"], l["b"]} & set(g))
+                             for g in placed]
+                    if max(score) > 0:
+                        placed[score.index(max(score))].append(a)
+                    else:
+                        held.append(a)
+            todo = left
+            if not todo:
+                break
+        return placed, held + todo
     out = []
-    for g in (attach_arealess(g1), attach_arealess(g2)):
+    for g, held in (attach_arealess(g1), attach_arealess(g2)):
         g = [list(x) for x in g]
         while len(g) > max_children:  # merge the two most linked groups
             best = max(((i, j) for i in range(len(g)) for j in range(i + 1, len(g))),
                        key=lambda ij: sum(1 for l in links if {l["a"], l["b"]} & set(g[ij[0]])
                                           and {l["a"], l["b"]} & set(g[ij[1]])))
             g[best[0]] += g.pop(best[1])
-        if len(g) >= 2 and g not in out:
-            out.append(g)
+        if len(g) >= 2 and (g, held) not in out:
+            out.append((g, held))
     return out
+
+
+def _mentions(text: str, owns: list[str]) -> bool:
+    """Does a done check's text name a path (or a top folder, as a word) that `owns` holds?"""
+    import re
+    for o in owns:
+        n = o.rstrip("/")
+        if n and n in text:
+            return True
+        if o.endswith("/"):
+            word = n.split("/")[-1]
+            if len(word) >= 3 and re.search(rf"(?<![\w/.]){re.escape(word)}(?![\w])", text):
+                return True
+    return False
 
 
 def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: float | None, cfg: dict,
@@ -237,18 +273,34 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
         "parent_overload": -penalty}))
 
     # unfold: each code grouping
-    for gi, groups in enumerate(candidate_groupings(ag, rows, coupling, cfg["max_children"])):
+    dc_text = {d.get("id"): f"{d.get('test_idea', '')} {d.get('source_trace', '')}"
+               for d in charter.get("done_checks") or []}
+    for gi, (groups, held) in enumerate(candidate_groupings(ag, rows, coupling, cfg["max_children"])):
         k = len(groups)
         where = {a: i for i, g in enumerate(groups) for a in g}
-        crossing = [l for l in links if where[l["a"]] != where[l["b"]]]
-        ratio = round(len(crossing) / len(links), 3) if links else 0.0
+        inner = [l for l in links if l["a"] in where and l["b"] in where]  # links to held work are the parent's
+        crossing = [l for l in inner if where[l["a"]] != where[l["b"]]]
+        ratio = round(len(crossing) / len(inner), 3) if inner else 0.0
+        g_owns = [sorted({t for a in g for t in acts[a].touches}) for g in groups]
+        # Cross-cutting done checks stay with the parent: those of held activities, and any that
+        # names another child's files or top folder (live demo-10: "each package has its own test
+        # file" and "no package imports another" went to the ledger child, which couldn't pass them).
+        held_dcs = {d for a in held for d in acts[a].done_checks}
+        for i, g in enumerate(groups):
+            for d in {d for a in g for d in acts[a].done_checks}:
+                if any(_mentions(dc_text.get(d, ""), g_owns[j]) for j in range(k) if j != i):
+                    held_dcs.add(d)
+        held_dcs_sorted = sorted(held_dcs, key=lambda d: parent_dcs.index(d) if d in parent_dcs else 99)
+        from kernel.plan import overlap as _ov
+        held_paths = sorted({t for a in held for t in acts[a].touches
+                             if not any(_ov(t, o) for ow in g_owns for o in ow)})
         children, rules = [], []
         per_child_usd = round(budget_usd * (1 - cfg["parent_reserve"]) / k, 4) if budget_usd is not None else None
         for i, g in enumerate(groups):
             cid = f"c{i + 1}"
-            owns = sorted({t for a in g for t in acts[a].touches})
-            dcs = sorted({d for a in g for d in acts[a].done_checks}, key=lambda d: parent_dcs.index(d)
-                         if d in parent_dcs else 99)
+            owns = g_owns[i]
+            dcs = sorted({d for a in g for d in acts[a].done_checks} - held_dcs,
+                         key=lambda d: parent_dcs.index(d) if d in parent_dcs else 99)
             others = [t for j, h in enumerate(groups) if j != i for a in h for t in acts[a].touches]
             from kernel.plan import overlap
             clash = sorted({o for o in owns for t in others if overlap(o, t)})
@@ -270,9 +322,14 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
                  "passed": bool(dcs) and set(dcs) < set(parent_dcs) and sources.strip() != goal,
                  "detail": f"{len(dcs)} of {len(parent_dcs)} done checks"},
             ]
+        if held or held_dcs:
+            rules.append({"rule": "parent keeps the cross-cutting part", "passed": True,
+                          "detail": (f"activities {', '.join(held) or 'none'}; done checks "
+                                     f"{', '.join(held_dcs_sorted) or 'none'}: checked and fixed by the parent "
+                                     f"at integration")})
         rules += [
             {"rule": "coupling ratio", "passed": ratio <= cfg["max_coupling"],
-             "detail": f"{len(crossing)}/{len(links)} links cross children = {ratio} (max {cfg['max_coupling']})"},
+             "detail": f"{len(crossing)}/{len(inner)} links cross children = {ratio} (max {cfg['max_coupling']})"},
             {"rule": "parent load above the breaking point", "passed": overloaded or requested == "unfold",
              "detail": (f"delegate would need ~{proj_ctx} context tokens, {proj_dec:g} decisions "
                         f"(breaks at {cfg['breaking_context']} / {cfg['breaking_decisions']})") +
@@ -291,7 +348,8 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
                  "child_cost": -k * w["child_cost"], "registry_cost": -w["registry_cost"]}
         c = _cand("unfold", children, rules, terms)
         c.update(name=f"unfold {k} ({'by area' if gi == 0 else 'by area + technology'})", coupling_ratio=ratio,
-                 parent_context=unfold_ctx, parent_decisions=unfold_dec)
+                 parent_context=unfold_ctx, parent_decisions=unfold_dec,
+                 parent_keeps={"activities": held, "done_checks": held_dcs_sorted, "paths": held_paths})
         cands.append(c)
 
     best = pick(cands, requested)

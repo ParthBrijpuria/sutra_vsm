@@ -87,6 +87,9 @@ class Unfolding:
         self.trimmed: dict[str, str] = {}  # done check id -> the child it was trimmed from
         self.absorbed: set[str] = set()  # failed children whose part the parent finished
         self.parent_paths: set[str] = set()
+        keeps = (decision.best or {}).get("parent_keeps") or {}
+        self.held: set[str] = set(keeps.get("done_checks") or [])  # cross-cutting done checks the parent keeps
+        self.held_paths: set[str] = set(keeps.get("paths") or []) | {"tests/parent/"}
         self.last_sample: dict = {}
         self.last_progress: dict = {}  # cid -> (done count, monotonic time it last changed): spend doesn't count
         self.registry = None
@@ -535,7 +538,13 @@ class Unfolding:
                           and ("/" in p or (self.ctx.sandbox.work / p).exists())
                           and not any(covers(o, p) for sp in specs.values() for o in sp.owns))
 
+        dc_idea = {d.id: d.test_idea for d in self.charter.done_checks}
+
         def route(text: str, dcid: str | None, line: str) -> None:
+            if dcid in self.held:  # cross-cutting: kept by the parent from the start
+                out.setdefault(PARENT, []).append(f"{line} ({dc_idea.get(dcid, '')})")
+                self.parent_paths |= self.held_paths
+                return
             if dcid in self.trimmed:
                 out.setdefault(PARENT, []).append(line)
                 self.parent_paths |= set(specs[self.trimmed[dcid]].owns)
@@ -690,5 +699,5 @@ class Unfolding:
                 "registry": {"version": self.registry.version if self.registry else 0,
                              "interfaces": self.registry.as_list() if self.registry else []},
                 "renegotiated": sorted(self.renegotiated), "absorbed": sorted(self.absorbed),
-                "trimmed": dict(self.trimmed),
+                "trimmed": dict(self.trimmed), "held": sorted(self.held),
                 "load": loadmeter.org_load(events, self.ctx.unit_id, self.decision.inputs)}

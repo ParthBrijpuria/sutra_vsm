@@ -209,13 +209,28 @@ def test_a_failure_in_a_file_no_child_owns_goes_to_the_parent(root):
     from kernel.org import PARENT, Unfolding
     ctx, _ = root()
     u = Unfolding.__new__(Unfolding)
-    u.ctx, u.trimmed = ctx, {}
     ch = duo_charter()
+    u.ctx, u.trimmed, u.held, u.held_paths, u.charter = ctx, {}, set(), set(), ch
     u.specs = {"c1": ChildSpec("c1", ch.model_copy(update={"done_checks": [ch.done_checks[0]]}), ["calc/"], 1, None),
                "c2": ChildSpec("c2", ch.model_copy(update={"done_checks": [ch.done_checks[1]]}), ["words/"], 1, None)}
     checks = [{"name": "imports", "passed": False, "detail": "duo/__init__.py: SyntaxError", "output_tail": ""}]
     out = u.fix_targets(checks, [])
     assert set(out) == {PARENT} and u.parent_paths == {"duo/__init__.py"}
+
+
+def test_a_cross_cutting_done_check_the_parent_kept_goes_to_the_parent():
+    """Live demo-10: checks spanning every package are the parent's from the start."""
+    from kernel.org import PARENT, Unfolding
+    u = Unfolding.__new__(Unfolding)
+    ch = duo_charter()
+    u.trimmed, u.charter = {}, ch
+    u.held, u.held_paths = {ch.done_checks[1].id}, {"tests/parent/"}
+    u.specs = {"c1": ChildSpec("c1", ch.model_copy(update={"done_checks": [ch.done_checks[0]]}), ["calc/"], 1, None),
+               "c2": ChildSpec("c2", ch.model_copy(update={"done_checks": []}), ["words/"], 1, None)}
+    dc = ch.done_checks[1].id
+    out = u.fix_targets([{"name": "done_checks", "passed": False, "detail": "x", "missing": [dc]}], [])
+    assert set(out) == {PARENT} and u.parent_paths == {"tests/parent/"}
+    assert ch.done_checks[1].test_idea in out[PARENT][0]  # the parent's worker is told what the check is
 
 
 def NO_DEAL(spec, n, emit):
