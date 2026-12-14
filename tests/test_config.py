@@ -18,7 +18,16 @@ def test_unit_roles_are_sonnet_worker_and_haiku_management():
     assert config.role_config("worker").model == "sonnet"
     assert config.role_config("charter").model == "haiku" and config.role_config("reviewer").model == "haiku"
     # only the latest stage's roles exist: the Stage 0 single-agent "quick" role is gone
-    assert set(config.load_engines()["roles"]) == {"charter", "worker", "reviewer"}
+    assert set(config.load_engines()["roles"]) == {"charter", "worker", "reviewer", "planner", "task_worker",
+                                                   "decider"}
+
+
+def test_stage2_roles():
+    assert config.role_config("planner").model == "sonnet" and config.role_config("task_worker").model == "sonnet"
+    assert set(config.role_config("planner").tools) <= {"Read", "Glob", "Grep"}
+    # a task worker has no bare Edit/Write: the kernel adds Edit rules for its owned files only
+    assert not {"Edit", "Write"} & set(config.role_config("task_worker").tools)
+    assert config.load_engines()["scheduler"]["concurrency"] == 3
 
 
 def test_codex_stays_configured_but_unused_by_default():

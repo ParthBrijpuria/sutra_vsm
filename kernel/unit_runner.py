@@ -22,7 +22,7 @@ from typing import Callable
 from pydantic import ValidationError
 
 from adapters.base import AgentEvent, RunResult, RunSpec, Status
-from kernel import audit, charter as charter_mod, config, mode as mode_mod, report as report_mod, versions
+from kernel import audit, charter as charter_mod, config, delegate, mode as mode_mod, report as report_mod, versions
 from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
@@ -247,9 +247,12 @@ def _choose_mode(ctx: Ctx, charter: charter_mod.Charter) -> mode_mod.Choice:
     """Step 1 of Stage 2: execute or delegate, by a rule in code (kernel/mode.py)."""
     choice = mode_mod.choose(ctx.options.get("mode") or "auto", ctx.task.size, charter.model_dump(),
                              ctx.task.limits.delegate_min_checks)
-    if choice.candidate:  # the planner (step 2) decides the rest; until it exists, one worker does it
-        choice = mode_mod.Choice("execute", f"{choice.reason}, but delegate mode isn't built yet", choice.requested,
-                                 choice.inputs)
+    tg = None
+    if choice.candidate:  # the planner decides the rest (a valid plan with parallel parts)
+        choice, tg = delegate.decide(ctx, charter, choice)
+        if choice.mode == "delegate":  # until the workers exist (step 4+), one worker still does it
+            choice = mode_mod.Choice("execute", f"{choice.reason}, but delegate runs aren't built yet",
+                                     choice.requested, choice.inputs)
     ctx.log.ours("work_mode_chosen", f"{choice.mode}: {choice.reason}"[:120], **choice.as_event())
     return choice
 

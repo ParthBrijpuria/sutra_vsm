@@ -28,7 +28,7 @@ class UnitStatus(str, Enum):
     infra_error = "infra_error"
 
 
-Purpose = Literal["charter", "work", "review"]
+Purpose = Literal["charter", "work", "review", "plan", "task", "decide"]  # Stage 2 adds plan, task, decide
 
 
 class Call(BaseModel):

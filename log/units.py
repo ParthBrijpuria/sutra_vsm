@@ -49,6 +49,8 @@ def fold_unit(events: list[Event]) -> dict | None:
         "calls": [], "checks": [], "findings": [], "verdicts": [], "guard_blocks": [], "mismatches": [],
         "worker_results": [], "rework_rounds": 0, "report": None, "ledger": [], "gap_planted": None,
         "work_mode": None,  # Stage 2: {mode, reason, requested, inputs}; None on older runs (= execute)
+        "plan_proposals": [],  # Stage 2: each planner answer {round, errors, width, tasks}
+        "taskgraph": None,  # Stage 2: the accepted plan (node-link graph + live statuses)
     }
     calls: dict[str, dict] = {}
     for e in events:
@@ -67,6 +69,11 @@ def fold_unit(events: list[Event]) -> dict | None:
                      last_seq=e.seq, model=d.get("model") or c["model"])
             if d.get("ledger"):
                 unit["ledger"].append(d["ledger"])
+        elif e.type == "plan_proposed":
+            unit["plan_proposals"].append({"round": d.get("round"), "errors": d.get("errors") or [],
+                                           "width": d.get("width"), "tasks": len((d.get("plan") or {}).get("tasks") or [])})
+        elif e.type == "plan_accepted":
+            unit["taskgraph"] = d.get("taskgraph")
         elif e.type == "work_mode_chosen":
             unit["work_mode"] = {k: d.get(k) for k in ("mode", "reason", "requested", "inputs")}
         elif e.type == "charter_set":

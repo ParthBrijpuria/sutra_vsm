@@ -49,3 +49,36 @@ roles:
     model: haiku
     max_turns: 12
     tools: [Read, Glob, Grep]
+
+  # --- Stage 2: delegation without autonomy (docs/stage2_plan.md) -------------------------
+  # S3 planner: splits a big charter into tasks with owned files and shared interfaces. Read-only.
+  planner:
+    engine: claude
+    model: sonnet
+    max_turns: 12
+    tools: [Read, Glob, Grep]
+
+  # S1 task worker: one task, a narrow packet. Its Edit rules are written per task by the kernel
+  # (only its owned files); these are the shared, read/test-only parts.
+  task_worker:
+    engine: claude
+    model: sonnet
+    tools:
+      - Read
+      - Glob
+      - Grep
+      - "Bash(python -m pytest*)"
+      - "Bash(pytest*)"
+      - "Bash(node *)"
+      - "Bash(cd *)"
+
+  # S2 decider: accepts or rejects a worker's interface-change proposal. No tools: it judges text.
+  decider:
+    engine: claude
+    model: sonnet
+    max_turns: 3
+    tools: [Read]
+
+# Stage 2 scheduler: how many task workers may run at once (a task's max_parallel may lower it).
+scheduler:
+  concurrency: 3
