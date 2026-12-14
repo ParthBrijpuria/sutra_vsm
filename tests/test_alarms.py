@@ -1,27 +1,26 @@
 import json
+from dataclasses import replace
 
 import pytest
 
-from kernel import alarms, config, unit_runner
+from kernel import alarms, config, mode, unit_runner
 from kernel.functions import HUMAN, table_of
+from kernel.ledger import Ledger
+from kernel.org import Unfolding
 from kernel.tree import tree_of
 from kernel.unit import UnitStatus
 from log.events import read_events
 from tests.delegate_fakes import CHARTER, GOAL, FakeEngine, default_handlers
-from tests.stage3_fakes import root  # noqa: F401
+from tests.stage3_fakes import duo_handlers, duo_part, duo_worker, kit_charter, root  # noqa: F401
+from tests.test_unfold import _run
 
 
 def events(ctx, kind):
     return [event.data for event in read_events(ctx.log.path) if event.type == kind]
 
 
-@pytest.mark.parametrize(("kind", "target", "level", "rule"), [
-    ("blocked", "parent", 1, "alarm_handling"),
-    ("unsafe_action", "parent", 1, "alarm_handling"),
-    ("budget_exhausted", "parent", 1, "alarm_handling"),
-    ("goal_looks_wrong", HUMAN, HUMAN, "goal_change"),
-])
-def test_alarm_reaches_lowest_authority(root, monkeypatch, kind, target, level, rule):
+@pytest.mark.parametrize("kind", alarms.TYPES)
+def test_alarm_reaches_lowest_authority(root, monkeypatch, kind):
     ctx, _ = root()
     tree = tree_of(ctx)
     parent, child = f"{ctx.unit_id}.c1", f"{ctx.unit_id}.c1.c1"
@@ -32,7 +31,8 @@ def test_alarm_reaches_lowest_authority(root, monkeypatch, kind, target, level, 
 
     def rights(parent_id, depth, may_unfold, charter=None):
         row = default_rights(parent_id, depth, may_unfold, charter)
-        return {**row, "alarm_handling": "propose" if depth == 2 else "decide"}
+        proposes = depth == 2 or (depth == 1 and kind == "goal_looks_wrong")
+        return {**row, "alarm_handling": "propose" if proposes else "decide"}
 
     monkeypatch.setattr(table, "default_rights", rights)
     table.add_unit(parent, ctx.unit_id, depth=1)
@@ -42,20 +42,61 @@ def test_alarm_reaches_lowest_authority(root, monkeypatch, kind, target, level, 
     raised, = events(ctx, "alarm_raised")
     routed, = events(ctx, "alarm_routed")
     assert raised["unit_id"] == child
-    assert routed == {"alarm_id": raised["alarm_id"], "to_unit": parent if target == "parent" else HUMAN,
-                      "level": level, "rule": rule}
-    if target == HUMAN:
-        assert ctx.cancel.is_set()
-        assert not events(ctx, "alarm_resolved")
-    else:
-        resolved, = events(ctx, "alarm_resolved")
-        assert resolved["by"] == parent
+    assert routed == {"alarm_id": raised["alarm_id"], "to_unit": parent, "level": 1, "rule": "alarm_handling"}
+    assert not events(ctx, "alarm_resolved") and not ctx.cancel.is_set()
+    owner = replace(ctx, unit_id=parent, parent_unit_id=ctx.unit_id, log=tree.log.for_unit(parent, ctx.unit_id))
+    if kind == "goal_looks_wrong":
+        alarms.poll(owner)
+        assert events(ctx, "alarm_routed")[-1]["to_unit"] == HUMAN
+        assert ctx.cancel.is_set() and not events(ctx, "alarm_resolved")
+
+
+def test_nested_budget_alarm_is_escalated_when_the_owner_has_no_money(root):
+    ctx, _ = root()
+    tree = tree_of(ctx)
+    parent, child = f"{ctx.unit_id}.c1", f"{ctx.unit_id}.c1.c1"
+    table = table_of(ctx)
+    for uid, above, depth in [(parent, ctx.unit_id, 1), (child, parent, 2)]:
+        assert tree.admit(above, uid, depth) is None
+        table.add_unit(uid, above, depth=depth)
+    owner = replace(ctx, unit_id=parent, parent_unit_id=ctx.unit_id, depth=1, ledger=Ledger(0.5, 20, 100),
+                    log=tree.log.for_unit(parent, ctx.unit_id))
+    owner.ledger.add("spent", "work", 0.5, {}, 1)
+    owner.org = Unfolding(owner, kit_charter(), mode.Decision("unfold", "test", [], {}), None)
+    alarms.signal(owner, "budget_exhausted", "The child cannot start another call", unit_id=child)
+    alarms.poll(owner, owner.org._handle_alarm)
+    assert [(e["to_unit"], e["level"]) for e in events(ctx, "alarm_routed")] == [(parent, 1), (ctx.unit_id, 0)]
+    assert not events(ctx, "alarm_resolved")
+    alarms.poll(ctx)
+    resolved, = events(ctx, "alarm_resolved")
+    assert resolved["by"] == ctx.unit_id and resolved["action"] == "additional spending refused"
+
+
+def test_parent_loop_resolves_child_alarm_after_acting(root):
+    build = duo_worker()
+
+    def worker(spec, n, emit):
+        result = build(spec, n, emit)
+        if duo_part(spec.prompt) == "calc":
+            result["alarm"] = {"type": "blocked", "why": "The calculation needed recovery"}
+        return result
+
+    ctx, _ = root(duo_handlers(worker_result=worker), budget=3.0)
+    assert _run(ctx)[0] == UnitStatus.done
+    trace = read_events(ctx.log.path)
+    alarm, = [e for e in trace if e.type == "alarm_raised"]
+    merged, = [e for e in trace if e.type == "merge_done" and e.data["unit_id"] == alarm.unit_id]
+    resolved, = [e for e in trace if e.type == "alarm_resolved"]
+    assert alarm.seq < merged.seq < resolved.seq
+    assert resolved.data == {"alarm_id": alarm.data["alarm_id"], "by": ctx.unit_id,
+                             "action": "audited result merged"}
 
 
 def test_alarm_flood_is_counted_but_only_initial_alarms_are_routed(root):
     ctx, _ = root()
     for _ in range(10):
         alarms.signal(ctx, "blocked", "Repeated failure")
+    alarms.poll(ctx)
     assert len(events(ctx, "alarm_routed")) == alarms.MAX_PER_UNIT
     assert len(events(ctx, "alarm_resolved")) == alarms.MAX_PER_UNIT
     assert sum(e["suppressed"] for e in events(ctx, "alarm_raised")) == 10 - alarms.MAX_PER_UNIT
@@ -66,6 +107,15 @@ def test_alarm_flood_is_counted_but_only_initial_alarms_are_routed(root):
     alarms.signal(ctx, "blocked", "Still blocked")
     assert alarms.summary(ctx)["total"] == 11
     assert len(events(ctx, "alarm_routed")) == alarms.MAX_PER_UNIT
+
+
+@pytest.mark.parametrize("kind", ["unsafe_action", "goal_looks_wrong"])
+def test_safety_and_goal_alarms_are_never_suppressed(root, kind):
+    ctx, _ = root()
+    for _ in range(alarms.MAX_PER_UNIT + 2):
+        alarms.signal(ctx, kind, "Needs attention")
+    assert len(events(ctx, "alarm_routed")) == alarms.MAX_PER_UNIT + 2
+    assert not any(e["suppressed"] for e in events(ctx, "alarm_raised"))
 
 
 @pytest.mark.slow

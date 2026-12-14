@@ -61,3 +61,11 @@ Rules (same as Stage 3):
   - a grandchild over the depth or unit cap → kernel block, no money moves;
   - a flood of 50 alarms → 3 routed, none to the root.
   - Fix found here: alarms raised about a unit were routed to that same unit (every unit has decide on alarm_handling). Routing now starts at the raiser's parent; a unit's alarm_handling right means authority over alarms from below it.
+
+## Audit fixes (regulation)
+
+- Owners consume routed alarms in their decision loops. Budget alarms can move reserves or escalate, and unsafe-action and goal alarms always route.
+- Parents arbitrate child S4 proposals and can transfer done checks, schedule a new child assignment, or change the live carve.
+- `vsm require` and the run requirements API append to the inbox polled by S4.
+- Charter wording maps to function rights. Carves, budget moves, and trims check authority, and a refused carve releases its admission slot.
+- TASCOI records grounded constraints alongside assigned roles and upstream inputs.

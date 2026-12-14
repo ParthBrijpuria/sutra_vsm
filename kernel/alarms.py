@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 
 TYPES = ("blocked", "unsafe_action", "goal_looks_wrong", "budget_exhausted")
 MAX_PER_UNIT = 3
+UNSUPPRESSED = {"unsafe_action", "goal_looks_wrong"}
 SCHEMA = {
     "type": "object",
     "properties": {"type": {"type": "string", "enum": list(TYPES)}, "why": {"type": "string"}},
@@ -22,23 +24,34 @@ SCHEMA = {
 }
 
 
+@dataclass(frozen=True)
+class Alarm:
+    id: str
+    unit_id: str
+    kind: str
+    text: str
+    action: str
+    refusal: bool = False
+
+
 def _state(tree):
     state = tree.extra.get("alarms")
     if state is None:
         state = tree.extra["alarms"] = {
             "units": Counter(), "types": Counter(), "suppressed": 0, "questions": [],
+            "queues": defaultdict(deque),
         }
         # A human answer resumes the same run with a new tree and the same log.
         for event in read_events(tree.log.path):
             if event.type == "alarm_raised":
-                state["units"][event.data["unit_id"]] += 1
+                state["units"][event.data["unit_id"], event.data["type"]] += 1
                 state["types"][event.data["type"]] += 1
                 state["suppressed"] += int(event.data["suppressed"])
     return state
 
 
 def signal(ctx: Ctx, kind: str, why: str, *, source: str = "code",
-           unit_id: str | None = None, action: str = "acknowledged") -> None:
+           unit_id: str | None = None, action: str = "", refusal: bool = False) -> None:
     if kind not in TYPES:
         raise ValueError(f"unknown alarm type {kind!r}")
     tree = tree_of(ctx)
@@ -46,30 +59,83 @@ def signal(ctx: Ctx, kind: str, why: str, *, source: str = "code",
     log = ctx.log if uid == ctx.unit_id else tree.log.for_unit(uid, ctx.unit_id)
     with tree._lock:
         state = _state(tree)
-        state["units"][uid] += 1
+        state["units"][uid, kind] += 1
         state["types"][kind] += 1
-        suppressed = state["units"][uid] > MAX_PER_UNIT
+        suppressed = kind not in UNSUPPRESSED and state["units"][uid, kind] > MAX_PER_UNIT
         state["suppressed"] += int(suppressed)
     log.ours("alarm_raised", f"{kind}: {why}"[:120], alarm_id=alarm_id, type=kind,
              unit_id=uid, source=source, text=why, suppressed=suppressed)
     if suppressed:
         return
 
-    rule = "goal_change" if kind == "goal_looks_wrong" else "alarm_handling"
-    # A unit's alarm_handling right is authority over alarms from the units below it: the unit
-    # that hit the problem (a breached slice, a refused carve) can't act on it, so routing starts
-    # at its parent; the root handles its own. A child refused before admission has no row yet.
+    alarm = Alarm(alarm_id, uid, kind, why, action, refusal)
     table = table_of(ctx)
-    subject = uid if uid in tree.units and uid in table.rows else ctx.unit_id
-    start = table.rows[subject]["parent"] if subject in table.rows else None
-    owner = table.owner_for(start or subject, rule)
-    path = tree.path(owner)
-    level = HUMAN if owner == HUMAN else len(path) - 1
-    log.ours("alarm_routed", f"{kind} routed to {owner}", alarm_id=alarm_id, to_unit=owner, level=level, rule=rule)
-    if owner == HUMAN:
-        ask_human(ctx, why, source="alarm", alarm_id=alarm_id)
+    parent = (table.rows.get(uid) or tree.units.get(uid) or {}).get("parent")
+    # An admission refusal is already the refuser's decision. A breach starts at its parent.
+    start = ctx.unit_id if refusal else parent or ctx.unit_id
+    if kind == "goal_looks_wrong" and uid == tree.root_id:
+        _route(ctx, alarm, HUMAN, "goal_change", log=log)
     else:
-        log.ours("alarm_resolved", f"{owner}: {action}", alarm_id=alarm_id, by=owner, action=action)
+        owner = start if refusal or kind == "goal_looks_wrong" else _owner(ctx, start)
+        _route(ctx, alarm, owner, "alarm_handling", log=log)
+
+
+def _owner(ctx: Ctx, start: str) -> str:
+    tree = tree_of(ctx)
+    owner = table_of(ctx).owner_for(start, "alarm_handling")
+    return tree.root_id if owner == HUMAN else owner
+
+
+def _route(ctx: Ctx, alarm: Alarm, owner: str, rule: str, *, log=None) -> None:
+    tree = tree_of(ctx)
+    log = log or ctx.log
+    level = HUMAN if owner == HUMAN else len(tree.path(owner)) - 1
+    if owner != HUMAN:
+        level = table_of(ctx).rows.get(owner, {}).get("depth", level)
+    with tree._lock:
+        log.ours("alarm_routed", f"{alarm.kind} routed to {owner}", alarm_id=alarm.id,
+                 to_unit=owner, level=level, rule=rule)
+        if owner != HUMAN:
+            _state(tree)["queues"][owner].append(alarm)
+    if owner == HUMAN:
+        ask_human(ctx, alarm.text, source="alarm", alarm_id=alarm.id)
+
+
+def escalate_budget(ctx: Ctx, alarm: Alarm) -> bool:
+    if ctx.parent_unit_id is None:
+        return False
+    _route(ctx, replace(alarm, unit_id=ctx.unit_id, refusal=False),
+           _owner(ctx, ctx.parent_unit_id), "alarm_handling")
+    return True
+
+
+def resolve(ctx: Ctx, alarm: Alarm, action: str) -> None:
+    ctx.log.ours("alarm_resolved", f"{ctx.unit_id}: {action}", alarm_id=alarm.id,
+                 by=ctx.unit_id, action=action)
+
+
+def poll(ctx: Ctx, handle=None) -> None:
+    tree = tree_of(ctx)
+    with tree._lock:
+        queue = _state(tree)["queues"].pop(ctx.unit_id, ())
+    for alarm in queue:
+        if alarm.kind == "goal_looks_wrong":
+            # A parent can reassign work within the existing goal. A goal alarm asks to
+            # reconsider that goal itself, so the parent escalates it for a human decision.
+            _route(ctx, alarm, HUMAN, "goal_change")
+            continue
+        if handle is not None and handle(alarm):
+            continue
+        if alarm.kind == "budget_exhausted" and escalate_budget(ctx, alarm):
+            continue
+        if alarm.kind == "blocked" and not alarm.action:
+            with ctx._lock:
+                ctx.notes.append(f"Blocked work: {alarm.text}. Address it on the next attempt.")
+            resolve(ctx, alarm, "recovery instructions recorded")
+        else:
+            action = alarm.action or {"unsafe_action": "changes refused",
+                                      "budget_exhausted": "additional spending refused"}[alarm.kind]
+            resolve(ctx, alarm, action)
 
 
 def from_worker(ctx: Ctx, result: object) -> None:
@@ -78,6 +144,10 @@ def from_worker(ctx: Ctx, result: object) -> None:
         why = alarm["why"].strip()
         if why:
             signal(ctx, alarm["type"], why, source="worker")
+            if alarm["type"] == "unsafe_action":
+                from kernel.unit import UnitStatus
+                from kernel.unit_runner import UnitStop
+                raise UnitStop(UnitStatus.guard_blocked, why)
 
 
 def ask_human(ctx: Ctx, question: str, *, source: str, alarm_id: str | None = None) -> None:

@@ -3,7 +3,7 @@
 import json
 
 from kernel import activities, unit_runner
-from kernel.charter import Charter, DecisionRights, ground_tascoi
+from kernel.charter import Charter, DecisionRights, Sourced, ground_tascoi, with_tascoi
 from kernel.child import run_child
 from kernel.contracts import Registry, build_charters
 from kernel.functions import FUNCTIONS, HUMAN, table_of
@@ -21,8 +21,8 @@ def test_the_functions_table_matches_charters_and_versions_each_change(root):
     table = table_of(ctx)
     uid = f"{ctx.unit_id}.c1"
     charter = charter.model_copy(update={"decision_rights": DecisionRights(
-        may_decide=["creating_children", "goal_change"], must_ask=["budget_allocation", "interface_changes"],
-        never=["quality_bar", "interface_changes"],
+        may_decide=["delegate children", "goal_change", "internal design"], must_ask=["move money", "interface_changes"],
+        never=["change done checks", "edit shared contracts"],
     )})
     table.add_unit(uid, ctx.unit_id, charter, depth=1, may_unfold=True)
     table.add_unit(uid, ctx.unit_id, charter, depth=1, may_unfold=True)
@@ -41,6 +41,7 @@ def test_the_functions_table_matches_charters_and_versions_each_change(root):
     events = [e.data for e in read_events(ctx.log.path) if e.type == "functions_table"]
     assert [e["version"] for e in events] == [1, 2, 3]
     assert len(events[0]["rows"]) == 1
+    assert events[-1]["rows"][1]["unmapped"] == [{"right": "decide", "text": "internal design"}]
     assert json.loads((ctx.run_dir / "functions.json").read_text(encoding="utf-8")) == events[-1]
     ctx.tree = RunTree(ctx, {"max_depth": 1})
     assert table_of(ctx).version == 3 and table_of(ctx).as_rows() == events[-1]["rows"]
@@ -76,13 +77,25 @@ def test_a_child_acting_outside_its_row_is_blocked(root, monkeypatch):
     assert [e.data["kind"] for e in events if e.type == "guard_blocked"] == ["scope", "scope"]
 
 
+def test_budget_right_never_blocks_a_carve_before_reserving_money(root):
+    ctx, engine = root()
+    charter = duo_charter()
+    charter.decision_rights.never.append("allocate money")
+    table = table_of(ctx)
+    table.add_unit(ctx.unit_id, None, charter)
+    result = run_child(ctx, spec())
+    assert result.status == UnitStatus.guard_blocked and "authority" in result.detail
+    assert result.unit_id not in ctx.tree.units and result.unit_id not in table.rows
+    assert not ctx.ledger.reserved and not engine.specs
+
+
 def test_tascoi_fields_trace_to_the_goal_and_real_assignments(root):
     ctx, _ = root(duo_handlers())
     root_charter = unit_runner._charter(ctx)
     assert root_charter.owners == [HUMAN]
     assert root_charter.actors == [f"{ctx.unit_id}:worker"]
     assert root_charter.suppliers and all(s in root_charter.goal for s in root_charter.suppliers)
-    assert root_charter.interveners == ["local sandbox"]
+    assert root_charter.interveners == ["local sandbox", "Build a Python package `kit` with three parts"]
 
     parent = duo_charter()
     graph, errors = activities.parse(duo_activities())
@@ -107,3 +120,10 @@ def test_tascoi_fields_trace_to_the_goal_and_real_assignments(root):
     assert len(ground_tascoi(invented, **facts)) == 4
     old = Charter.model_validate(charter.model_dump(exclude={"owners", "actors", "suppliers", "interveners"}))
     assert old.owners == old.actors == old.suppliers == old.interveners == []
+
+    source = "lowercases and joins words with dashes"
+    constrained = charter.model_copy(update={"constraints": [Sourced(text="Join with dashes", source_trace=source)]})
+    grounded = with_tascoi(constrained, unit_id=f"{ctx.unit_id}.c2", owner=ctx.unit_id,
+                           sources=[DUO_SRC["words"]], suppliers=facts["suppliers"], source_texts=[parent.goal])
+    assert grounded.interveners == ["local sandbox", source]
+    assert not ground_tascoi(grounded, **facts)

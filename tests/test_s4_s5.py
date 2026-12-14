@@ -2,10 +2,16 @@ import json
 
 import pytest
 
-from kernel import config, s4, s5, unit_runner
+from kernel import config, mode, s4, s5, unit_runner
+from kernel.child import run_child
+from kernel.functions import HUMAN, table_of
+from kernel.org import Unfolding
+from kernel.unit import UnitStatus
 from log.events import read_events
-from tests.delegate_fakes import default_handlers
-from tests.stage3_fakes import kit_charter, root  # noqa: F401
+from tests.delegate_fakes import GOAL, FakeEngine, default_handlers, honest_task_worker
+from tests.stage3_fakes import duo_handlers, kit_charter, root  # noqa: F401
+from tests.test_child import spec
+from tests.test_unfold import _run
 
 
 PROPOSAL = {"action": "change_approach", "why": "The current approach is stuck.",
@@ -118,3 +124,104 @@ def test_accepted_s4_advice_reaches_the_next_work_call(root, monkeypatch):
     work = [spec for spec in engine.specs if spec.json_schema["title"] == "worker_result"]
     assert "Check the boundary input first." not in work[1].prompt
     assert "Check the boundary input first." in work[2].prompt
+
+
+@pytest.mark.parametrize(("action", "details", "can_trim"), [
+    ("rescope", {"drop_done_checks": ["dc1"]}, True),
+    ("rescope", {"drop_done_checks": ["dc1"]}, False),
+    ("budget", {"budget_usd": 0.15}, True),
+])
+def test_parent_applies_the_childs_proposal_only_with_authority(root, monkeypatch, action, details, can_trim):
+    ctx, _ = make(root, {"action": action, "why": "Adapt the assignment", "details": details})
+    parent_charter = kit_charter()
+    if not can_trim:
+        parent_charter.decision_rights.never.append("change done checks")
+        table_of(ctx).add_unit(ctx.unit_id, None, parent_charter)
+    ctx.org = org = Unfolding(ctx, parent_charter, mode.Decision("unfold", "test", [], {}), None)
+    child = spec()
+    child.charter.done_checks = parent_charter.done_checks[:2]
+    child.charter.budget.usd = child.usd
+    org.specs[child.cid] = child
+    uid = org.uid(child.cid)
+    org.og.add(uid, parent=ctx.unit_id, depth=1, title=child.title, done_checks=["dc1", "dc2"])
+
+    def propose(kid, charter):
+        s4.missing_dependency(kid, charter, "input", "The upstream input is missing")
+        return UnitStatus.done, None, True, [], [], 0, None
+
+    monkeypatch.setattr(unit_runner, "after_charter", propose)
+    result = run_child(ctx, child, live=org.live)
+    assert result.status == UnitStatus.done, result.detail
+    events = read_events(ctx.log.path)
+    decisions = [e.data for e in events if e.type == "s5_decision" and e.data["subject"] == "proposal"]
+    assert len(decisions) == 1 and decisions[0]["decision"] == ("accept" if can_trim else "refuse")
+    assert decisions[0]["by"] == ctx.unit_id and decisions[0]["unit_id"] == uid
+    if not can_trim:
+        route, = [e.data for e in events if e.type == "function_routed"]
+        assert route["function"] == "quality_bar" and route["to_unit"] == HUMAN and not route["allowed"]
+        assert [d.id for d in child.charter.done_checks] == ["dc1", "dc2"] and not org.trimmed
+    elif action == "rescope":
+        assert [d.id for d in child.charter.done_checks] == ["dc2"]
+        assert [d.id for d in parent_charter.done_checks] == ["dc1", "dc2", "dc3"]
+        assert org.trimmed == {"dc1": child.cid}
+    else:
+        returned, = [e.data for e in events if e.type == "budget_returned"]
+        assert returned["carved"] == child.charter.budget.usd == pytest.approx(0.95)
+        assert returned["ledger"]["reserved_usd"] == pytest.approx(0.95)
+        assert not ctx.ledger.reserved
+
+
+def test_resplit_runs_a_new_child_assignment(root, monkeypatch):
+    ctx, _ = root(duo_handlers(s4_proposal=lambda *args: {
+        "action": "resplit", "why": "Re-evaluate the calculation work", "details": {"note": "Reassess the split."},
+    }), budget=4.0)
+    run = unit_runner.after_charter
+
+    def propose(kid, charter):
+        if kid.unit_id == f"{ctx.unit_id}.c1" and ctx.org.specs["c1"].attempt == 1:
+            s4.missing_dependency(kid, charter, "input", "The upstream input is missing")
+        return run(kid, charter)
+
+    monkeypatch.setattr(unit_runner, "after_charter", propose)
+    assert _run(ctx)[0] == UnitStatus.done
+    trace = read_events(ctx.log.path)
+    uid = f"{ctx.unit_id}.c1"
+    first, second = [e for e in trace if e.type == "unit_created" and e.data["unit_id"] == uid]
+    decision, = [e for e in trace if e.type == "s5_decision" and e.data["subject"] == "proposal"]
+    assert first.seq < decision.seq < second.seq and decision.data["decision"] == "accept"
+    assert second.data["mode"] == "auto" and "Reassess the split." in second.data["charter"]["goal"]
+
+
+@pytest.mark.parametrize("entry", ["cli", "api"])
+def test_requirement_received_during_run_triggers_s4_and_s5(tmp_path, monkeypatch, entry):
+    monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(config, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(config, "DB", tmp_path / "index.sqlite")
+    monkeypatch.setattr(config, "guard_roots", lambda: [])
+    monkeypatch.setattr(unit_runner.versions, "path_commit", lambda path: None)
+    requirement = "Check the empty input too."
+    build = honest_task_worker()
+
+    def worker(spec, n, emit):
+        if n == 0 and entry == "cli":
+            from typer.testing import CliRunner
+            from cli import app
+            response = CliRunner().invoke(app, ["require", spec.run_id, requirement])
+            assert response.exit_code == 0, response.output
+        elif n == 0:
+            from fastapi.testclient import TestClient
+            from ui.server.app import create_app
+            with TestClient(create_app()) as client:
+                response = client.post(f"/api/runs/{spec.run_id}/requirements", json={"text": requirement})
+                assert response.status_code == 202, response.text
+        return build(spec, n, emit)
+
+    engine = FakeEngine(config.LOGS, default_handlers(task_result=worker, s4_proposal=lambda *a: PROPOSAL))
+    monkeypatch.setattr(unit_runner, "make_engine", lambda name: engine)
+    result = unit_runner.run_unit(goal=GOAL, mode="delegate", check=False)
+    assert result.status == UnitStatus.done, result.detail
+    trace = read_events(config.LOGS / f"{result.run_id}.events.jsonl")
+    trigger, = [e for e in trace if e.type == "s4_triggered"]
+    decision, = [e for e in trace if e.type == "s5_decision"]
+    assert trigger.data["trigger"] == "requirement_change" and trigger.data["events"] == [{"text": requirement}]
+    assert trigger.seq < decision.seq and decision.data["decision"] == "accept"

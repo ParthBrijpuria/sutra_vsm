@@ -3,6 +3,7 @@
   vsm run "your goal in plain words" [--engine claude] [--model sonnet] [--keep]
   vsm run --task demo-01 [--plant-gap] [--mode execute|delegate|unfold|auto]
   vsm answer <run_id|prefix|last> "your answer"     (a unit waiting with needs_human)
+  vsm require <run_id|prefix|last> "new requirement"
   vsm show <run_id|prefix|last> [--follow] [--full] [--diff] [--raw] [--call <call_id prefix>]
   vsm reindex
   vsm list
@@ -105,6 +106,21 @@ def answer(run_id: str = typer.Argument(..., help="run id, unique prefix, or 'la
         typer.echo(str(e), err=True)
         raise typer.Exit(2)
     _finish(out)
+
+
+@app.command()
+def require(run_id: str, text: str):
+    """Queue a new requirement for a running unit."""
+    from kernel.runner import resolve_run_id
+    from kernel.s4 import submit_requirement
+
+    try:
+        rid = resolve_run_id(run_id)
+        submit_requirement(rid, text)
+    except (KeyError, ValueError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+    typer.echo(f"Queued requirement for {rid}.")
 
 
 @app.command()

@@ -638,9 +638,11 @@ def _execute_rounds(ctx: Ctx, charter: charter_mod.Charter, first: int, work_cal
     status, detail, passed, checks, findings, rounds = UnitStatus.failed, None, None, [], [], first
     for round_ in range(first, ctx.task.limits.max_rework + 1):
         rounds = round_
+        alarms.poll(ctx)
         _ask_if_stuck(worker, round_, work_call)
         passed, checks, findings = _audit(ctx, charter, round_)
         advice = s4.audit_feedback(ctx, charter, passed, checks, findings)
+        alarms.poll(ctx)
         if passed:
             status = UnitStatus.done
             break
@@ -710,6 +712,7 @@ def _drive(ctx: Ctx) -> Outcome:
         status, detail = UnitStatus.infra_error, f"kernel error: {e!r}"
         log.ours("infra_error", detail, detail=detail, trace=traceback.format_exc()[-2000:])
 
+    alarms.poll(ctx, ctx.org._handle_alarm if ctx.org is not None else None)
     # A background unit can request a pause while the root is unwinding a cancelled call.
     if alarm_questions := alarms.pending(ctx):
         status, questions = UnitStatus.needs_human, alarm_questions

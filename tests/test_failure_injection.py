@@ -3,11 +3,14 @@ contained at the right level (the unit itself, its parent, the kernel or the hum
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from kernel import alarms, plan as plan_mod, s4
 from kernel.child import run_child
 from kernel.functions import HUMAN, table_of
+from kernel.ledger import Ledger
 from kernel.tree import RunTree, tree_of
 from kernel.unit import UnitStatus
 from kernel.unit_runner import NeedsHuman, UnitStop
@@ -53,6 +56,21 @@ def test_a_child_out_of_budget_gets_no_carve_and_raises_budget_exhausted_to_its_
     assert r.status in (UnitStatus.over_budget, UnitStatus.guard_blocked) and not eng.specs
     assert routed(ctx) == [("budget_exhausted", r.unit_id, ctx.unit_id)]  # the parent that carves handles it
     assert not ctx.ledger.reserved
+    assert r.unit_id not in tree_of(ctx).units and r.unit_id not in table_of(ctx).rows
+
+
+def test_a_nested_carve_refusal_starts_at_the_refusing_parent(root):
+    ctx, _ = root()
+    tree = tree_of(ctx)
+    parent_id = f"{ctx.unit_id}.c1"
+    assert tree.admit(ctx.unit_id, parent_id, 1) is None
+    table_of(ctx).add_unit(parent_id, ctx.unit_id, kit_charter(), depth=1)
+    parent = replace(ctx, unit_id=parent_id, parent_unit_id=ctx.unit_id, depth=1, ledger=Ledger(0.5, 20, 100),
+                     log=tree.log.for_unit(parent_id, ctx.unit_id))
+    result = run_child(parent, spec(usd=0.8))
+    assert result.status == UnitStatus.over_budget
+    assert routed(ctx) == [("budget_exhausted", result.unit_id, parent_id)]
+    assert result.unit_id not in tree.units and result.unit_id not in table_of(ctx).rows
 
 
 def test_a_missing_dependency_escalates_once_to_s4_and_s5_rules_on_it(root):
@@ -111,7 +129,9 @@ def test_an_alarm_flood_from_a_grandchild_is_rate_limited_and_never_reaches_the_
     table.add_unit(g1, c1, depth=2)
     for i in range(50):
         alarms.signal(ctx, "blocked", f"retry {i} failed", unit_id=g1)
-    assert len(of(ctx, "alarm_raised")) == 50  # every alarm is still logged
+    alarms.signal(ctx, "unsafe_action", "write outside the slice", unit_id=g1)
+    alarms.signal(ctx, "goal_looks_wrong", "goal conflicts with constraints", unit_id=g1)
+    assert len(of(ctx, "alarm_raised")) == 52  # every alarm is still logged
     to = [r["to_unit"] for r in of(ctx, "alarm_routed")]
-    assert len(to) == alarms.MAX_PER_UNIT and ctx.unit_id not in to and HUMAN not in to
+    assert to == [c1] * (alarms.MAX_PER_UNIT + 2) and HUMAN not in to
     assert alarms.summary(ctx)["suppressed"] == 50 - alarms.MAX_PER_UNIT and not ctx.cancel.is_set()

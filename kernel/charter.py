@@ -169,7 +169,9 @@ def ground_tascoi(charter: Charter, *, owner: str, actors: list[str], suppliers:
     problems.extend(f"unknown actor {a!r}" for a in charter.actors if a not in actors)
     problems.extend(f"unknown supplier {s!r}" for s in charter.suppliers
                     if s not in suppliers and not is_grounded(s, source_texts))
-    problems.extend(f"unknown intervener {i!r}" for i in charter.interveners if i != LOCAL_SANDBOX)
+    constraint_sources = {c.source_trace for c in charter.constraints}
+    problems.extend(f"unknown intervener {i!r}" for i in charter.interveners
+                    if i != LOCAL_SANDBOX and (i not in constraint_sources or not is_grounded(i, source_texts)))
     return problems
 
 
@@ -177,8 +179,10 @@ def with_tascoi(charter: Charter, *, unit_id: str, owner: str, sources: list[str
                 suppliers: list[str], source_texts: list[str]) -> Charter:
     """Record the unit's assigned worker role, upstream inputs, owner and environment."""
     actors = [f"{unit_id}:worker"]
+    interveners = [LOCAL_SANDBOX, *(c.source_trace for c in charter.constraints
+                                    if is_grounded(c.source_trace, source_texts))]
     result = charter.model_copy(update={"actors": actors, "suppliers": list(dict.fromkeys([*sources, *suppliers])),
-                                        "owners": [owner], "interveners": [LOCAL_SANDBOX]})
+                                        "owners": [owner], "interveners": list(dict.fromkeys(interveners))})
     problems = ground_tascoi(result, owner=owner, actors=actors, suppliers=suppliers, source_texts=source_texts)
     if problems:
         raise ValueError(f"{unit_id}'s charter doesn't trace to its source: {problems[0]}")
