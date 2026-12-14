@@ -88,7 +88,7 @@ class Unfolding:
         self.absorbed: set[str] = set()  # failed children whose part the parent finished
         self.parent_paths: set[str] = set()
         self.last_sample: dict = {}
-        self.last_change: dict = {}  # cid -> monotonic time its progress or spend last moved
+        self.last_progress: dict = {}  # cid -> (done count, monotonic time it last changed): spend doesn't count
         self.registry = None
         self.escaped: str | None = None
         self.n = 0  # numbering for scratch copies
@@ -203,7 +203,7 @@ class Unfolding:
         import time
         from kernel.child import run_child
         self.specs[sp.cid] = sp
-        self.last_change[sp.cid] = time.monotonic()
+        self.last_progress[sp.cid] = (-1, time.monotonic())
         carved = self.og.units[self.uid(sp.cid)]["budget"]["carved_usd"] or 0
         self.og.update(self.uid(sp.cid), status="running", attempts=sp.attempt, mode=sp.mode,
                        done_checks=[d.id for d in sp.charter.done_checks],
@@ -362,11 +362,12 @@ class Unfolding:
             return None
         prog = round(done / total, 3) if total else 0.0
         spend = round(spent / carved, 3) if carved else 0.0
+        if self.last_progress.get(cid, (None,))[0] != done:  # the stall clock only resets on progress
+            self.last_progress[cid] = (done, time.monotonic())
         key = (done, total, round(spent, 4))
         if self.last_sample.get(cid) == key:
             return None
         self.last_sample[cid] = key
-        self.last_change[cid] = time.monotonic()
         data = {"unit_id": self.uid(cid), "done": done, "total": total, "progress": prog,
                 "spent_usd": round(spent, 6), "carved_usd": carved, "spend": spend, "drift": round(spend - prog, 3),
                 "t_s": round(self.ctx.ledger.elapsed_s(), 1)}
@@ -375,8 +376,8 @@ class Unfolding:
         return data
 
     def _commitments(self) -> None:
-        """Drift (spending ahead of progress) or a stall (nothing moved for stall_s) triggers one
-        renegotiation per child."""
+        """Drift (spending ahead of progress) or a stall (no progress for stall_s, whatever it
+        spends) triggers one renegotiation per child."""
         import time
         from kernel.child import progress
         for cid in sorted(self.live):
@@ -388,9 +389,9 @@ class Unfolding:
                 self.renegotiated.add(cid)  # at most once per child per run
                 self._renegotiate(cid, data, "drift")
                 continue
-            quiet = time.monotonic() - self.last_change.get(cid, time.monotonic())
+            quiet = time.monotonic() - self.last_progress.get(cid, (None, time.monotonic()))[1]
             c = self.live.get(cid)
-            if data is None and c is not None and quiet >= self.cfg["stall_s"]:
+            if c is not None and quiet >= self.cfg["stall_s"]:
                 done, total = progress(c)
                 carved = c.ledger.budget_usd or 0
                 stall = {"unit_id": self.uid(cid), "done": done, "total": total,
@@ -410,7 +411,7 @@ class Unfolding:
         mine = [d.id for d in sp.charter.done_checks]
         what = (f"has spent {int(data['spend'] * 100)}% of its ${data['carved_usd']} but finished "
                 f"{data['done']}/{data['total']} of its tasks" if trigger == "drift" else
-                f"has made no progress and spent nothing for {data.get('stalled_s')} s "
+                f"has made no progress for {data.get('stalled_s')} s "
                 f"({data['done']}/{data['total']} tasks, ${data['spent_usd']} of ${data['carved_usd']})")
         prompt = (f"Sub-unit {data['unit_id']} ({sp.title}) {what}. Its done checks: {', '.join(mine)}. The parent "
                   f"has ${ctx.ledger.left_usd()} unreserved. Choose: extend (give it more money: say how much), "

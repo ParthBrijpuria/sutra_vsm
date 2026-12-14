@@ -167,7 +167,9 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         rep = {"unit_id": uid, "status": UnitStatus.over_budget.value, "open_issues": [why]}
         return ChildResult(spec.cid, uid, UnitStatus.over_budget, why, rep)
     ledger = Ledger(budget_usd=held["usd"], budget_turns=held["turns"], budget_s=parent.ledger.left_s())
-    box = LocalSandbox(f"{parent.run_id}/children/{spec.cid}-{spec.attempt}", limits=parent.sandbox.limits)
+    import secrets  # not guessable from a sibling's own path (the real fix is per-child OS isolation)
+    box = LocalSandbox(f"{parent.run_id}/children/{spec.cid}-{spec.attempt}-{secrets.token_hex(6)}",
+                       limits=parent.sandbox.limits)
     run_dir = parent.run_dir / "children" / f"{spec.cid}" / f"attempt-{spec.attempt}"
     run_dir.mkdir(parents=True, exist_ok=True)
     log = (getattr(parent.log, "root", None) or parent.log).for_unit(uid, parent.unit_id)

@@ -138,6 +138,8 @@ def test_a_spot_check_catches_a_hollow_test_on_the_merged_result(root):
     ev = read_events(ctx.log.path)
     last = [e.data for e in ev if e.type == "spot_check" and e.data["unit_id"].endswith(".c2")][-1]
     assert last["passed"] is False and last["hollow"] == ["dc2"]
+    mm = [e.data for e in ev if e.type == "report_mismatch" and e.data.get("kind") == "spot_check"]
+    assert [m["unit_id"] for m in mm] == [f"{ctx.unit_id}.c2"]
     assert ctx.org.og.units[f"{ctx.unit_id}.c2"]["trust"] == "low"
 
 
@@ -264,7 +266,7 @@ def test_a_stall_triggers_one_renegotiation_and_trim_drops_named_done_checks(roo
         delegation, notes, _lock = None, [], threading.Lock()
     u.live = {"c1": Kid}
     u._sample("c1")  # the first sample; nothing moves after it
-    u.last_change["c1"] -= 5
+    u.last_progress["c1"] = (0, u.last_progress["c1"][1] - 5)
     u._commitments()
     u._commitments()
     rn = [e.data for e in read_events(ctx.log.path) if e.type == "renegotiation"]
@@ -273,6 +275,31 @@ def test_a_stall_triggers_one_renegotiation_and_trim_drops_named_done_checks(roo
     assert Kid.notes and "dc2" in Kid.notes[0]
     out = u.fix_targets([{"name": "done_checks", "passed": False, "detail": "x", "failing": ["dc2"]}], [])
     assert set(out) == {PARENT} and u.parent_paths == {"calc/", "words/"}
+
+
+def test_a_child_spending_without_progress_is_flagged_as_stalled(root):
+    """Re-check (a): spend moving must not reset the stall clock; only progress does."""
+    from kernel.ledger import Ledger
+    from kernel.org import Unfolding
+    ctx, eng = root(duo_handlers(renegotiation=lambda s, n, e: {"action": "none", "reason": "watch it"}), budget=3.0)
+    u = Unfolding(ctx, duo_charter(), mode_mod.Decision("unfold", "t", [], {}), lambda *a: (True, [], []))
+    u.cfg["stall_s"] = 0.5
+    u.specs = {"c1": ChildSpec("c1", duo_charter(), ["calc/"], 1.0, None, title="calc")}
+    u.og.add(u.uid("c1"), parent=ctx.unit_id, depth=1, title="calc")
+
+    class Kid:
+        ledger = Ledger(budget_usd=1.0, budget_turns=None, budget_s=None)
+        delegation, notes, _lock = None, [], threading.Lock()
+    u.live = {"c1": Kid}
+    u.last_progress["c1"] = (-1, time.monotonic())
+    for i in range(4):  # spend rises a little every poll (below the drift trigger); progress stays 0/1
+        Kid.ledger.spent_usd = 0.05 * (i + 1)
+        u._commitments()
+        time.sleep(0.2)
+    ev = read_events(ctx.log.path)
+    rn = [e.data for e in ev if e.type == "renegotiation"]
+    assert len(rn) == 1 and rn[0]["trigger"] == "stall" and rn[0]["sample"]["spent_usd"] > 0
+    assert len([e for e in ev if e.type == "commitment_sample"]) >= 3  # spend was moving the whole time
 
 
 # --- minor: cancel kills a child's running processes -----------------------------------------

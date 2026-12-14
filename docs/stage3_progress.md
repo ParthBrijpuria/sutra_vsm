@@ -133,8 +133,18 @@ Rules (same as Stage 2):
   - Tests: `tests/test_unfold_audit.py` (17) and the updated `test_unfold.py` and `test_child.py`.
   - Suite, from the main tree: the default run (fast subset) passes 241 in 25 s; the full run (`-m "slow or not slow"`) passes 289 in 69 s. Spot checks run pytest once for all children. Seven unfold tests are marked slow.
 
+- **Step 9, second pass (after the audit fixes):**
+  - demo-02 auto: execute, no split, 8/8 hidden tests, $0.099 (run f1228813).
+  - demo-05 `--mode unfold`: the rules refused the split. "unfold 3 (by area)" failed: the README-only child had no decisions of its own, and coupling was 3/7 = 0.43 > 0.34. It fell back to delegate, which finished after one fix round, $0.70 (run c2f0686d). Refusing was correct; the thresholds are unchanged.
+  - A driver bug found there: a doc file (root `*.md`, `docs/`) counted as an area. Docs are now no area, like tests, so a doc-only activity joins what it documents (commit 1bd1083).
+- **Re-check items:**
+  - (a) Stall: `last_progress[cid]` moves only when a child's done count changes, and a stall fires after `stall_s` without progress whatever the spend. Test: rising spend with flat progress is flagged.
+  - (b) The hollow-test spot check asserts a `report_mismatch` event for `.c2`.
+  - (c) Child boxes are `children/<cid>-<n>-<random hex>`, so a sibling's path can't be guessed. The real fix is per-child OS isolation (noted in the report).
+- **demo-09** (new): three independent stdlib packages (`budget`, `textstats`, `workdays`), each with a library, a command line and its own tests, sharing nothing. It is for an honest auto-mode unfold run; demo-05/06 are one coupled system. Hidden tests were checked against a scratch reference implementation (8/8).
+
 ## Next
-- Step 9 again: re-run demo-02 (auto) and the larger demo (demo-05 with `--mode unfold`) once, then the report.
+- demo-09 auto, live, once; then `docs/stage3_report.md`.
 
 ## Open issues
 - Re-check of notified siblings is the end-of-run spot check, not a mid-run re-queue of their tasks.
