@@ -98,9 +98,10 @@ def test_paths_and_depths_are_recorded_for_nested_units(root):
 # --- step 2: lazy recursion (fake 3-level run) ------------------------------------------------
 
 def _tri(root, monkeypatch, budget=8.0, max_depth=3, **handlers):
-    from tests.stage4_fakes import deep_config, tri_handlers
+    from tests.stage4_fakes import TRI_GOAL, deep_config, tri_handlers
     deep_config(monkeypatch)
     ctx, eng = root(tri_handlers(**handlers), budget=budget)
+    ctx.options["goal"] = TRI_GOAL
     ctx.task.limits.delegate_min_checks = 2  # the fake charters are tiny
     ctx.tree = RunTree(ctx, {"max_depth": max_depth})
     return ctx, eng

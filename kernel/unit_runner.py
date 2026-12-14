@@ -22,7 +22,7 @@ from typing import Callable
 from pydantic import ValidationError
 
 from adapters.base import AgentEvent, RunResult, RunSpec, Status
-from kernel import audit, charter as charter_mod, config, delegate, mode as mode_mod, report as report_mod, versions
+from kernel import alarms, audit, charter as charter_mod, config, delegate, mode as mode_mod, report as report_mod, s4, versions
 from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
@@ -40,6 +40,7 @@ WORKER_SCHEMA = {
         "status": {"type": "string", "enum": ["done", "failed", "need_help", "need_change"]},
         "summary": {"type": "string", "description": "2-3 lines: what you did and how you checked it"},
         "claims": {"type": "array", "items": {"type": "string"}, "description": "things you claim to have done"},
+        "alarm": alarms.SCHEMA,
         "question": {"type": "string", "description": "only with status need_help: the one decision you need "
                                                       "from the user, as a clear question"},
         "proposal": {"type": "object", "description": "only with status need_change (a sub-unit): the shared "
@@ -124,6 +125,7 @@ class Ctx:
             self.log.ours("guard_blocked", f"escape ({self.unit_id}, {where}): {problems[0]}"[:120], kind="escape",
                           reason=f"{self.unit_id}'s work folder changed outside the kernel's copy-back ({where})",
                           problems=problems)
+            alarms.signal(self, "unsafe_action", problems[0], action="blocked")
             raise UnitStop(UnitStatus.guard_blocked, f"its work folder changed outside the kernel ({where}): "
                                                      f"{problems[0]}"[:300])
 
@@ -199,6 +201,7 @@ class Ctx:
             kind, reason = refused
             self.log.ours("guard_blocked", f"{kind}: refused the {purpose} call · {reason}", kind=kind,
                           reason=reason, refused=purpose, **tag)
+            alarms.signal(self, "budget_exhausted", reason, action="call refused")
             raise UnitStop(UnitStatus.timed_out if kind == "time" else UnitStatus.over_budget, reason)
 
         try:
@@ -237,6 +240,8 @@ class Ctx:
         try:
             if self.slots is not None and purpose in ("work", "task"):
                 with self.slots:  # the run-wide worker cap (Stage 3: children share it)
+                    if self.cancel.is_set():
+                        raise UnitStop(UnitStatus.cancelled, "cancelled before a worker slot opened")
                     result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
             else:
                 result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
@@ -244,7 +249,7 @@ class Ctx:
             self.ledger.release(call.call_id)
             self.guard.after_call([], workdir, call.call_id)
             raise
-        if boxed:  # copy the worker's changes back (from what IT changed, so the parent's pushes survive)
+        if boxed and not self.cancel.is_set():  # copy its changes back, so the parent's pushes survive
             self._ws_copy_back(ws_before, snapshot_files(workdir))
         call.status, call.session_id, call.model = result.status.value, result.session_id, result.model or rc.model
         call.cost_usd, call.tokens, call.turns, call.duration_s = (result.cost_usd, result.tokens, result.turns,
@@ -274,6 +279,7 @@ class Ctx:
             self.log.ours("guard_blocked", f"outside_write{who}: {problems[0]}"[:120], kind="outside_write",
                           reason="files changed outside the run folder", problems=problems, call_id=call.call_id,
                           **tag)
+            alarms.signal(self, "unsafe_action", problems[0], action="blocked")
             raise UnitStop(UnitStatus.guard_blocked, "; ".join(problems)[:500])
         if result.status in STOP_ON:
             status = STOP_ON[result.status]
@@ -283,7 +289,11 @@ class Ctx:
                 kind = "budget" if status == UnitStatus.over_budget else "time"
                 self.log.ours("guard_blocked", f"{kind}: {purpose} call stopped · {result.detail or ''}"[:120],
                               kind=kind, reason=result.detail, call_id=call.call_id, **tag)
+                alarms.signal(self, "budget_exhausted", result.detail or kind, action="call stopped")
             raise UnitStop(status, result.detail or result.status.value)
+        if purpose in ("work", "task"):
+            alarms.from_worker(self, result.structured)
+            alarms.check_pause(self)
         return call, result
 
 
@@ -352,6 +362,7 @@ def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
         limit = tree_of(ctx).max_depth
         ctx.log.ours("guard_blocked", f"depth: {ctx.unit_id} may not unfold (depth limit {limit})", kind="depth",
                      reason=f"a unit at depth {ctx.depth} can't create children (max depth {limit})")
+        alarms.signal(ctx, "unsafe_action", f"cannot unfold at depth {ctx.depth}", action="unfold refused")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {ctx.unit_id} may not unfold")
     requested = ctx.options.get("mode") or "auto"
     size = ctx.task.size if ctx.depth == 0 else None  # a child is sized by its own charter, not the task's
@@ -383,10 +394,11 @@ def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call
                  else f"no structured result ({res.status.value})",
                  round=round_, call_id=call.call_id, **(worker or {"status": None, "summary": res.result_text,
                                                                   "claims": []}))
-    if (worker or {}).get("status") == "need_change" and ctx.escalate is not None and not ctx.options.get("_proposed"):
-        # Stage 3: an execute-mode child asks its parent to change a shared interface (once per unit)
-        ctx.options["_proposed"] = True
-        ok, reason, now = ctx.escalate(ctx.unit_id, None, worker.get("proposal") or {})
+    attempts = ctx.options.get("_proposed", 0)
+    if (worker or {}).get("status") == "need_change" and ctx.escalate is not None and attempts < 2:
+        proposal = worker.get("proposal") or {}
+        ok, reason, now = ctx.escalate(ctx.unit_id, None, proposal)
+        ctx.options["_proposed"] = 2 if ok else attempts + 1
         msg = (f"The parent unit ACCEPTED the interface change: {now.get('signature')} | {now.get('notes', '')}. "
                "The registry copy is updated. Finish your part with it." if ok else
                f"The parent unit REJECTED the interface change: {reason}. Keep the registry's interface and "
@@ -577,6 +589,7 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
     log.ours("run_resumed", "continuing after a human answer")
     log.ours("human_answer", answer.splitlines()[0][:100] if answer.strip() else "(empty answer)", answer=answer,
              questions=state.get("questions", []))
+    alarms.answered(ctx, state.get("questions", []))
     return _drive(ctx)
 
 
@@ -593,9 +606,12 @@ def _structure(ctx: Ctx) -> dict | None:
 def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     """Choose the mode, do the work, audit it. Shared by the root unit and (Stage 3) children.
     Returns (status, detail, passed, checks, findings, rounds, worker)."""
+    from kernel.functions import table_of
     if ctx.parent_unit_id is None:
-        from kernel.functions import table_of
         table_of(ctx).add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
+    else:
+        table_of(ctx)
+    s4.requirements(ctx, charter)
     choice, plan = _choose_mode(ctx, charter)
     if choice.mode == "unfold":  # Stage 3: children with their own charters; the parent integrates
         from kernel import org
@@ -624,16 +640,20 @@ def _execute_rounds(ctx: Ctx, charter: charter_mod.Charter, first: int, work_cal
         rounds = round_
         _ask_if_stuck(worker, round_, work_call)
         passed, checks, findings = _audit(ctx, charter, round_)
+        advice = s4.audit_feedback(ctx, charter, passed, checks, findings)
         if passed:
             status = UnitStatus.done
             break
         if round_ == ctx.task.limits.max_rework:
             status, detail = UnitStatus.failed, f"audit still failing after {round_} rework round(s)"
+            if advice and ctx.parent_unit_id:
+                s4.retry_note(ctx, ctx.unit_id, advice)
             break
         ctx.log.ours("rework_sent", f"round {round_ + 1}: {len([c for c in checks if not c['passed']])} failed "
                                     f"checks, {len(findings)} findings", round=round_ + 1,
                      failed_checks=[c["name"] for c in checks if not c["passed"]], findings=findings)
-        work_call, worker = _work(ctx, audit.rework_prompt(round_ + 1, checks, findings), round_ + 1, work_call)
+        prompt = audit.rework_prompt(round_ + 1, checks, findings)
+        work_call, worker = _work(ctx, f"{prompt}\n\n{advice}" if advice else prompt, round_ + 1, work_call)
     return status, detail, passed, checks, findings, rounds, worker
 
 
@@ -672,21 +692,31 @@ def _drive(ctx: Ctx) -> Outcome:
         else:
             charter = _charter(ctx)
             status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, charter)
+        alarms.check_pause(ctx)
     except NeedsHuman as nh:
         status, questions = UnitStatus.needs_human, nh.questions
         detail = f"{len(questions)} open question(s)"
         if nh.paused:  # keep the worker's files; the answer resumes its session on them
             sandbox.save_work(ctx.run_dir / "paused_work")
             ctx.paused = nh.paused
-        log.ours("needs_human", f"{'worker asks' if nh.paused else str(len(questions)) + ' question(s)'}: "
-                                f"{questions[0]['question']}"[:120],
-                 questions=questions, asked_by="worker" if nh.paused else "charter", paused=nh.paused)
+        if not alarms.pending(ctx):  # Run-wide pauses are logged after the queues finish unwinding.
+            log.ours("needs_human", f"{'worker asks' if nh.paused else str(len(questions)) + ' question(s)'}: "
+                                    f"{questions[0]['question']}"[:120],
+                     questions=questions, asked_by="worker" if nh.paused else "charter", paused=nh.paused)
     except UnitStop as stop:
         status, detail = stop.status, stop.reason
         notes.append(f"stopped: {stop.reason}")
     except Exception as e:  # our own bug or a broken environment: never blame the agent
         status, detail = UnitStatus.infra_error, f"kernel error: {e!r}"
         log.ours("infra_error", detail, detail=detail, trace=traceback.format_exc()[-2000:])
+
+    # A background unit can request a pause while the root is unwinding a cancelled call.
+    if alarm_questions := alarms.pending(ctx):
+        status, questions = UnitStatus.needs_human, alarm_questions
+        ctx.paused = None
+        detail = f"{len(questions)} open question(s)"
+        log.ours("needs_human", questions[0]["question"][:120], questions=questions,
+                 asked_by=questions[0]["source"], paused=None)
 
     # --- the end of the unit: freeze, report, then the outside measure --------------------
     try:
@@ -704,7 +734,7 @@ def _drive(ctx: Ctx) -> Outcome:
                                verdict_passed=passed, rounds=rounds, ledger=ctx.ledger.summary(), worker=worker,
                                questions=questions, evidence=evidence, notes=notes,
                                delegation=ctx.delegation.summary() if ctx.delegation else None,
-                               structure=_structure(ctx))
+                               structure=_structure(ctx), alarms=alarms.summary(ctx))
         if rep["summary_mismatch"]:
             log.ours("report_mismatch", f"summary vs checks: {rep['summary_mismatch']}", kind="summary",
                      claimed=rep["claimed_status"], actual=status.value)

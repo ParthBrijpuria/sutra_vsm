@@ -20,8 +20,9 @@ from tests.stage3_fakes import (DUO_FILES, duo_charter, duo_handlers, duo_part, 
 
 
 def _run(ctx, charter=None):
-    ctx.options["mode"] = "unfold"
-    return after_charter(ctx, charter or duo_charter())
+    charter = charter or duo_charter()
+    ctx.options.update(mode="unfold", goal=charter.goal)  # Stage 4: S5 checks children against the original goal
+    return after_charter(ctx, charter)
 
 
 def _conserved(ctx, budget):
@@ -270,9 +271,12 @@ def test_a_stall_triggers_one_renegotiation_and_trim_drops_named_done_checks(roo
     from kernel.org import PARENT, Unfolding
     ctx, eng = root(duo_handlers(renegotiation=lambda s, n, e: {"action": "trim", "drop_done_checks": ["dc2"],
                                                                 "reason": "parent finishes it"}), budget=3.0)
+    from tests.stage3_fakes import DUO_GOAL, DUO_SRC
+    ctx.options["goal"] = DUO_GOAL  # Stage 4: S5 checks the trimmed charter against the original goal
     u = Unfolding(ctx, duo_charter(), mode_mod.Decision("unfold", "t", [], {}), lambda *a: (True, [], []))
     u.cfg["stall_s"] = 0.0
-    sp = ChildSpec("c1", duo_charter(), ["calc/", "words/"], 1.0, None, title="both")
+    sp = ChildSpec("c1", duo_charter(), ["calc/", "words/"], 1.0, None, title="both",
+                   sources=[DUO_SRC["calc"], DUO_SRC["words"]])
     u.specs = {"c1": sp}
     u.og.add(u.uid("c1"), parent=ctx.unit_id, depth=1, title="both")
 

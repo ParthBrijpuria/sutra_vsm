@@ -14,9 +14,10 @@ from tests.stage3_fakes import DUO_FILES, duo_charter, duo_handlers, duo_worker,
 
 def _run(ctx, charter=None):
     """Every unfold run here ends with the budget conserved: nothing held, never past the budget."""
-    ctx.options["mode"] = "unfold"
+    charter = charter or duo_charter()
+    ctx.options.update(mode="unfold", goal=charter.goal)
     try:
-        return after_charter(ctx, charter or duo_charter())
+        return after_charter(ctx, charter)
     finally:
         assert not ctx.ledger.reserved, ctx.ledger.reserved
         assert ctx.ledger.spent_usd <= ctx.ledger.budget_usd + 1e-9

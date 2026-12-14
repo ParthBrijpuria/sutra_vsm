@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from kernel import charter as charter_mod, report as report_mod
+from kernel import alarms, charter as charter_mod, report as report_mod, s5
 from kernel.guard import ownership_violations
 from kernel.ledger import Ledger
 from kernel.plan import covers
@@ -155,14 +155,19 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
     from kernel.functions import guarded_interface_proposal, table_of
     from kernel.guard import EscapeWatch
+    from kernel.functions import table_of
     from kernel.tree import tree_of
     from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
     uid = unit_id_of(parent, spec.cid)
     tree = tree_of(parent)
+    if tree.cancel.is_set():
+        return ChildResult(spec.cid, uid, UnitStatus.cancelled, "parent stopped", {})
+    grounded = s5.check_charter(parent, uid, spec.charter, spec.sources)
     if parent.depth + 1 > tree.max_depth:  # the kernel's depth limit, whatever the caller asks
         parent.log.ours("guard_blocked", f"depth: {parent.unit_id} may not create children", kind="depth",
                         unit_id=uid, reason=f"a unit at depth {parent.depth} can't create children "
                                             f"(max depth {tree.max_depth})")
+        alarms.signal(parent, "unsafe_action", f"{uid} exceeds the depth limit", action="child refused")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {parent.unit_id} may not create children")
     table = table_of(parent)
     if table.right(parent.unit_id, "creating_children") != "decide":
@@ -171,20 +176,28 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": [why]}
         return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, why, rep)
     limits = limit_problems(parent, spec, live)
+    if not grounded:
+        limits.append("the child charter does not trace to the original goal")
     if limits:
         parent.log.ours("guard_blocked", f"limits ({uid}): {limits[0]}"[:120], kind="limits", unit_id=uid,
                         reason=f"{uid} breaks the unfold limits", problems=limits)
         why = "; ".join(limits)[:300]
+        kind = "budget_exhausted" if all(problem.startswith("budget $") for problem in limits) else "unsafe_action"
+        alarms.signal(parent, kind, why, action="child refused")
         rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": limits}
         return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"limits: {why}", rep)
     refused = tree.admit(parent.unit_id, uid, parent.depth + 1)
     if refused:  # the run-wide unit caps (Stage 4)
         parent.log.ours("guard_blocked", f"{refused[0]} ({uid}): {refused[1]}"[:120], kind=refused[0], unit_id=uid,
                         reason=refused[1])
+        alarms.signal(parent, "unsafe_action", refused[1], action="child refused")
         rep = {"unit_id": uid, "status": UnitStatus.guard_blocked.value, "open_issues": [refused[1]]}
         return ChildResult(spec.cid, uid, UnitStatus.guard_blocked, f"{refused[0]}: {refused[1]}", rep)
+    table_of(parent).add_unit(uid, parent.unit_id, spec.charter, parent.depth + 1,
+                              parent.depth + 1 < tree.max_depth)
     held, why = carve(parent, spec)
     if held is None:
+        alarms.signal(parent, "budget_exhausted", why, unit_id=uid, action="carve refused")
         rep = {"unit_id": uid, "status": UnitStatus.over_budget.value, "open_issues": [why]}
         return ChildResult(spec.cid, uid, UnitStatus.over_budget, why, rep)
     ledger = Ledger(budget_usd=held["usd"], budget_turns=held["turns"], budget_s=parent.ledger.left_s())
@@ -261,6 +274,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
             log.ours("guard_blocked", f"slice ({uid}): {viol[0]}"[:120], kind="slice",
                      reason=f"{uid} changed files outside its slice", problems=viol)
             status, detail = UnitStatus.guard_blocked, f"changed files outside its slice: {', '.join(viol)[:200]}"
+            alarms.signal(ctx, "unsafe_action", detail, action="blocked")
         elif status != UnitStatus.guard_blocked:
             paths = {p for p in (*now, *start) if _owned(spec.owns, p)}
             owned_diff = {p: now.get(p) for p in sorted(paths) if now.get(p) != start.get(p)}
@@ -295,6 +309,8 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
             parent.log.ours("over_carve", f"{uid} overshot its carve by ${over}: charged to the parent's reserve"
                             + (" · reserve exhausted: stopping the run" if out else f" (${left} left)"),
                             unit_id=uid, over_usd=over, parent_left_usd=left, stopped=out)
+            alarms.signal(ctx, "budget_exhausted", f"Overshot the carve by ${over:.4f}",
+                          action="run stopped" if out else "overshoot charged to parent")
             if out:
                 parent.log.ours("guard_blocked", f"budget: the parent's reserve is spent (${left})", kind="budget",
                                 reason="a child's overshoot used up the parent's reserve: every unit stops")

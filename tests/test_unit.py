@@ -76,7 +76,7 @@ class ScriptedEngine:
     def __init__(self, script: Script, log_dir: Path):
         self.s, self.log_dir = script, log_dir
         self.specs = []
-        self.rounds = {"charter": 0, "worker_result": 0, "review": 0}
+        self.rounds = {"charter": 0, "worker_result": 0, "review": 0, "s4_proposal": 0}
 
     def version(self, executor, cwd):
         return "scripted-1.0"
@@ -110,9 +110,12 @@ class ScriptedEngine:
             out = {"status": self.s.claim(r), "summary": "Added split_equally and tests.", "claims": ["added it"]}
             if out["status"] == "need_help":
                 out["question"] = "Should the captain come first?"
+        elif kind == "s4_proposal":
+            out = {"action": "change_approach", "why": "Continue the current bounded recovery.", "details": {}}
         else:
             out = {"findings": self.s.review(r), "summary": "reviewed"}
-        cost = self.s.cost[kind] if not callable(self.s.cost[kind]) else self.s.cost[kind](r)
+        price = self.s.cost.get(kind, 0.01)
+        cost = price(r) if callable(price) else price
         emit(AgentEvent(type="final", summary="done", data={"structured_output": out}))
         return RunResult(run_id=spec.run_id, engine="claude", status=Status.ok, structured=out, cost_usd=cost,
                          tokens={"input_tokens": 100, "output_tokens": 10}, session_id=spec.resume_session or spec.call_id,
@@ -277,7 +280,7 @@ def test_false_done_claim_is_always_caught(unit_env, how):
     assert out.status == UnitStatus.failed  # never claims done
     unit = fold_unit(events)
     assert len(unit["verdicts"]) == 3 and not any(v["passed"] for v in unit["verdicts"])  # round 0 + 2 reworks
-    assert [c["purpose"] for c in unit["calls"]] == ["charter", "work", "work", "work"]  # review skipped: code failed
+    assert [c["purpose"] for c in unit["calls"]] == ["charter", "work", "work", "s4", "work"]
     reworks = [c for c in unit["calls"] if c["purpose"] == "work" and c["round"] > 0]
     assert all(c["resumes"] for c in reworks)  # rework resumes the worker's own session
     rep = unit["report"]
