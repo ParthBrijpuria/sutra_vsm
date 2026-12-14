@@ -17,13 +17,12 @@
   A recurring signal after local recovery can produce a pure restructure plan for the protocol.
 - **Step 4:** Structural plans now transfer live assignments, files, and ledger carves. Splits feed the existing child scheduler. Re-charters check the original goal, and rights changes publish through the functions table.
 - **Step 5:** The protocol checks authority and affordability before committing a version at a checkpoint. The next health window can restore the previous structure and preserve checked work. Fake-engine coverage is in `tests/test_protocol.py`.
-- **Step 9 (fake), in progress:** `tests/test_stage5_scenarios.py` drives whole fake runs. Scenario 1 (a growing unit is split mid-run) and scenario 3 (rights narrowed) pass end to end. They found two kernel bugs, both fixed:
+- **Step 9 (fake):** `tests/test_stage5_scenarios.py` drives four whole fake runs, and all pass: 1 growing unit split mid-run, 2 a manager with nothing to decide merged into its parent, 3 rights narrowed after a report mismatch, 4 a worsening split rolled back and the run finishes. Kernel bugs they found, all fixed:
   - the org graph aliased a child's slice list;
-  - the hollow-test check ignored inherited work.
-  Scenarios 2 and 4 are skipped until audit B2/M4 land.
-- **Audit 2026-12-15 (not done):** four parallel branches are working on the findings:
-  - B1+S5+M2;
-  - B2+B3+S8;
-  - S2+S3+S4+S7;
-  - UI S1.
-  Done here: S6 (rollback from real health events; narrowed right blocks a proposal) and M3. M1/M4/M5 come after the merges. No live step 9 run until B1–B3 are merged.
+  - the hollow-test check ignored inherited work;
+  - the persistence rule missed a `task_started` attempt;
+  - a merge moved done tasks;
+  - a merge refused only because the unit was busy now waits for it to be idle and retries (expires after max(2 windows, 60 s));
+  - a protocol recharter tripped the charter.json watch;
+  - a fixed-time sample judged a split before its new units had worked. Now a split is measured once each new unit has finished or been audited enough (capped at 4 windows), which made scenario 4 independent of machine load.
+- **Audit 2026-12-15:** B1–B3, S1–S3 and S5–S8 were merged and confirmed fixed in the re-check. Also done: S6, M3, M1 (`stage` on restructure_checked; a cooldown refusal asks no human), M4 (a merge queues the merged child's checks as a parent fix), and few_decisions never fires on the root. In progress (one subagent): M5, the S4 version/affirmative gap, the M2 residual, and S7 pytest outside merge_lock. No live step 9 run until these are merged to main.
