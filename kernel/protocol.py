@@ -248,15 +248,17 @@ def _expect_files(ctx, changes):
 
 
 @contextmanager
-def _paused(contexts, reason):
+def _paused(contexts, reason, shallow=()):
+    """Pause each context with its subtree, or only its own calls when its id is in `shallow`."""
     paused = []
     token = _checkpoints.set({})
     try:
         for ctx in sorted(contexts, key=lambda c: (c.depth, c.unit_id)):
             if checkpoint.is_paused(ctx):
-                if not any(p.unit_id in tree_of(ctx).path(ctx.unit_id) for p, _ in paused):
+                if not any(p.unit_id in tree_of(ctx).path(ctx.unit_id) and cp.get("subtree", True)
+                           for p, cp in paused):
                     raise rs.PlanError(f"{ctx.unit_id} already has a checkpoint pause")
-            cp = checkpoint.pause(ctx, reason)
+            cp = checkpoint.pause(ctx, reason, subtree=ctx.unit_id not in shallow)
             if cp is None:
                 raise rs.PlanError(f"{ctx.unit_id} did not reach a checkpoint")
             paused.append((ctx, cp))
@@ -297,8 +299,33 @@ def _decode_files(files):
     return {p: b64decode(b) if b is not None else None for p, b in files.items()}
 
 
+def _activity_checks(ctx, plan):
+    """Audit M5: a reassigned activity takes the done checks it delivers, unless an activity the source
+    keeps also delivers them. The money share is taken at the checkpoint (`_Change._reassign_activity`)."""
+    move = plan.moves[0] if plan.moves else None
+    if move is None or move["kind"] != "activity" or any(m["kind"] == "done_check" for m in plan.moves):
+        return plan
+    tree = tree_of(ctx)
+    frm = move["from"]
+    record = tree.og.units.get(frm) if tree.og is not None else None
+    ag = getattr(getattr(_unit_spec(tree, frm)[0], "decision", None), "ag", None)
+    if record is None or ag is None:
+        return plan
+    by_id = {a.id: a for a in ag.activities}
+    activity = by_id.get(move["item"])
+    if activity is None:
+        return plan
+    kept = {d for aid in record.get("activities", ()) if aid != activity.id and aid in by_id
+            for d in by_id[aid].done_checks}
+    checks = [d for d in activity.done_checks if d in record.get("done_checks", ()) and d not in kept]
+    return replace(plan, moves=[*plan.moves, *({"kind": "done_check", "item": d, "from": frm, "to": move["to"]}
+                                                for d in checks)])
+
+
 def _current_plan(ctx, plan):
     """A structural snapshot records the original carve. S3 approves the actual unused share."""
+    if plan.op == "reassign":
+        return _activity_checks(ctx, plan)
     if plan.op != "merge":
         return plan
     live = tree_of(ctx).live.get(plan.unit)
@@ -334,10 +361,20 @@ class _Change:
         self.discarded = []
         self.before = {}
 
+    def shallow(self):
+        """Audit M2: a merge into the parent changes the parent's own state (its charter, carves and held
+        work) and the merged unit. The parent's other children keep running, so it is paused alone."""
+        plan = self.plan
+        parent = plan.unit.rpartition(".")[0]  # unit ids are dotted paths (also after the unit was merged)
+        if plan.op == "merge" and parent and (plan.target or parent) == parent:
+            return {parent}
+        return set()
+
     def contexts(self):
+        shallow = self.shallow()
         with self.tree._lock:
             return [self.tree.live[u] for u in sorted(self.affected)
-                    if u in self.tree.live and not self.affected.intersection(self.tree.path(u)[:-1])]
+                    if u in self.tree.live and not (self.affected - shallow).intersection(self.tree.path(u)[:-1])]
 
     def score(self, *, applied=False):
         subjects = set(self.ids)
@@ -419,6 +456,7 @@ class _Change:
         elif plan.op == "recharter":
             self._recharter()
         elif plan.op == "reassign":
+            self._reassign_activity()
             self._notify_reassignment()
         elif plan.op == "adjust_rights":
             rows = copy.deepcopy(table_of(self.ctx).rows)
@@ -747,6 +785,80 @@ class _Change:
                         live.notes.remove(message)
             self.undo.append(restore_note)
 
+    def _reassign_activity(self):
+        """Audit M5: an activity moves with its done checks and the matching share of the source's money:
+        the moved checks' share of its done checks (by activity count when the activity has none)."""
+        plan = self.plan
+        move = plan.moves[0]
+        if move["kind"] != "activity":
+            return
+        frm, to = move["from"], move["to"]
+        org, _, src_spec = self.specs[frm]
+        dst_spec = self.specs[to][2]
+        if org is None or src_spec is None or dst_spec is None:
+            raise rs.PlanError("A reassignment needs both units' assignments.")
+        moved = list(dict.fromkeys(m["item"] for m in plan.moves if m["kind"] == "done_check"))
+        src_charter, dst_charter = src_spec.charter, dst_spec.charter
+        checks = [d for d in src_charter.done_checks if d.id in moved]
+        if len(checks) != len(moved):
+            missing = sorted(set(moved) - {d.id for d in checks})
+            raise rs.PlanError(f"{frm} no longer has done check {missing[0]}")
+        activities = self.og.units[frm].get("activities") or []
+        share = (len(checks) / len(src_charter.done_checks) if checks
+                 else 1 / len(activities) if activities else 0.0)
+        old_src, old_dst = list(src_charter.done_checks), list(dst_charter.done_checks)
+        have = {d.id for d in old_dst}
+        src_charter.done_checks = [d for d in old_src if d.id not in moved]
+        dst_charter.done_checks = [*old_dst, *(d for d in checks if d.id not in have)]
+
+        def restore_checks():
+            src_charter.done_checks, dst_charter.done_checks = old_src, old_dst
+        self.undo.append(restore_checks)
+        for uid, charter in ((frm, src_charter), (to, dst_charter)):
+            live = self.units.get(uid)
+            path = live.run_dir / "charter.json" if live is not None else None
+            if path is not None and path.exists():
+                before = path.read_bytes()
+                path.write_text(charter.model_dump_json(indent=2), encoding="utf-8")
+                self.undo.append(lambda path=path, before=before: path.write_bytes(before))
+        usd, turns = self._reassign_budget(org.ctx, frm, to, src_spec, dst_spec, share)
+        if usd or turns:
+            plan.moves.append({"kind": "budget", "item": usd, "turns": turns, "share": round(share, 6),
+                               "from": frm, "to": to})
+
+    def _reassign_budget(self, parent, frm, to, src_spec, dst_spec, share):
+        ledger = parent.ledger
+        src, dst = self.units.get(frm), self.units.get(to)
+        src_key, dst_key = _carve_key(src_spec), _carve_key(dst_spec)
+        org = self.specs[frm][0]
+        with ledger._lock:
+            src_hold, dst_hold = ledger.reserved.get(src_key), ledger.reserved.get(dst_key)
+            if src is not None and src_hold is not None:
+                usd = round(max(0, src.ledger.left_usd() or 0) * share, 6)
+                turns = int(max(0, src.ledger.left_turns() or 0) * share)
+            elif src is None and src_spec.cid not in org.results:  # not started: its share is still the spec
+                usd = round((src_spec.usd or 0) * share, 6)
+                turns = int((src_spec.turns or 0) * share)
+            else:
+                usd = turns = 0  # its carve has already settled
+            if not usd and not turns:
+                return 0.0, 0
+            _move_share(src, src_hold, src_spec, -usd, -turns)
+            _move_share(dst, dst_hold, dst_spec, usd, turns)
+
+        def restore():
+            with ledger._lock:
+                dst_now = dst_hold if dst_hold is not None and dst_hold is ledger.reserved.get(dst_key) else None
+                src_now = src_hold if src_hold is not None and src_hold is ledger.reserved.get(src_key) else None
+                back_usd, back_turns = usd, turns
+                if dst is not None and dst_now is not None:  # what the receiver already spent stays spent
+                    back_usd = min(usd, max(0, dst.ledger.left_usd() or 0))
+                    back_turns = min(turns, max(0, dst.ledger.left_turns() or 0))
+                _move_share(dst, dst_now, dst_spec, -back_usd, -back_turns)
+                _move_share(src, src_now, src_spec, back_usd, back_turns)
+        self.undo.append(restore)
+        return usd, turns
+
     def _notify_reassignment(self):
         move = self.plan.moves[0]
         desc = move["item"]
@@ -983,6 +1095,21 @@ def _sync_spec(sp, ledger):
     sp.turns = sp.charter.budget.turns = ledger.budget_turns
 
 
+def _move_share(unit, hold, sp, usd, turns):
+    """Change a unit's share: its live carve when it is running, otherwise the share it will start with."""
+    if unit is not None and hold is not None:
+        with unit.ledger._lock:
+            _shift_share(unit.ledger, hold, usd, turns)
+            _sync_spec(sp, unit.ledger)
+    else:
+        if sp.usd is not None:
+            sp.usd = sp.charter.budget.usd = round(sp.usd + usd, 6)
+        if sp.turns is not None:
+            sp.turns = sp.charter.budget.turns = sp.turns + turns
+    if sp.share_usd is not None:
+        sp.share_usd = round(sp.share_usd + usd, 6)
+
+
 def _shift_share(ledger, hold, usd, turns):
     if hold["usd"] is not None:
         hold["usd"] = round(hold["usd"] + usd, 6)
@@ -1156,7 +1283,7 @@ def _submit(ctx, plan, *, decided_by=None) -> bool:
             change.baseline = change.score()
             from log.events import read_events
             change.log_offset = len(read_events(ctx.log.path))
-            with _paused(change.contexts(), plan.reason):
+            with _paused(change.contexts(), plan.reason, change.shallow()):
                 try:
                     if any(tree.live.get(uid) is not change.units.get(uid) for uid in change.ids):
                         raise rs.PlanError("An affected assignment changed while reaching its checkpoint.")
@@ -1228,7 +1355,7 @@ def observe(ctx, *, force=False) -> bool:
             checkpoint.release_retirements(tree, change.plan.remove)
             return False
         reason = f"health worsened from {change.baseline:g} to {score:g}"
-        with _paused(change.contexts(), reason):
+        with _paused(change.contexts(), reason, change.shallow()):
             change.reverse()
             # Initial unfolding and routine runtime samples may be newer than the last structural
             # version. Restore the actual structure at the checkpoint, including those units.
