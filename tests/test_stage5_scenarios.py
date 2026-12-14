@@ -313,10 +313,16 @@ def test_4_a_split_that_makes_health_worse_is_rolled_back_and_the_run_finishes(r
                                     spend=0.8, done=0, total=2, progress=0.0)
                 assert wait_for(lambda: diagnosed(box["ctx"], box["c2"], rounds + 1))
             return {"status": "done", "summary": "slug only; count is still missing", "claims": ["slug"]}
-        elif unit == "text":  # the new children keep failing: a wrong slug, and count without a test
-            write_files(work, {"words/text.py": "def slug(s):\n    return s\n"})
-        elif unit == "count":
-            write_files(work, {k: v for k, v in COUNT.items() if not k.startswith("tests/")})
+        elif unit in ("text", "count"):  # the new children keep failing: a wrong slug, count untested
+            if unit == "text":
+                write_files(work, {"words/text.py": "def slug(s):\n    return s\n"})
+            else:
+                write_files(work, {k: v for k, v in COUNT.items() if not k.startswith("tests/")})
+            child = f"{box['c2']}.{unit}"
+            if not box.get(child):  # the parent's spot checks fail twice in the first round, so the
+                box[child] = True   # signal does not depend on how far apart slow rework rounds land
+                for _ in range(2):
+                    box["ctx"].log.ours("spot_check", f"{child}: wrong output", unit_id=child, passed=False)
         return {"status": "done", "summary": "done", "claims": ["did it"]}
 
     groups = [{"cid": "text", "title": "slug", "owns": list(TEXT), "done_checks": ["dc2"]},

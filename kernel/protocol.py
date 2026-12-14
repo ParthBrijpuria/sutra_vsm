@@ -9,7 +9,7 @@ import re
 import threading
 import time
 from base64 import b64decode, b64encode
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
@@ -170,7 +170,7 @@ def _optional_module(name):
             raise
 
 
-def _score(ctx, unit):
+def _score(ctx, unit, *, since=None):
     if measure is not None:
         return float(measure(ctx, unit))
     health = _optional_module("kernel.health")
@@ -181,7 +181,8 @@ def _score(ctx, unit):
     check(ctx)
     # A scheduler poll may already have emitted the same signal. Read the current records so
     # deduplication and poll cadence do not turn a known problem into a zero score.
-    cutoff = time.time() - _window()
+    # Before a change: the last window. After it: everything since it was applied.
+    cutoff = time.time() - _window() if since is None else since
     signals = {health.signal_key(e.data): e.data for e in read_events(ctx.log.path)
                if e.type == "health_signal" and e.data["unit_id"] == unit
                and e.data["window"]["end"] >= cutoff}
@@ -331,6 +332,8 @@ class _Change:
         self.files = []
         self.local_files = {}
         self.baseline = None
+        self.applied_at = None
+        self.next_ready_check = 0.0
         self.discarded = []
         self.before = {}
 
@@ -343,8 +346,33 @@ class _Change:
         subjects = set(self.ids)
         if applied:
             subjects.update(unit["unit_id"] for unit in self.plan.add)
-        scores = [_score(self.ctx, uid) for uid in sorted(subjects)]
+        since = self.applied_at if applied else None
+        scores = [_score(self.ctx, uid, since=since) for uid in sorted(subjects)]
         return sum(scores) if scores and all(s is not None for s in scores) else None
+
+    def exercised(self):
+        """True once the new structure has produced evidence to measure. Units the change created start
+        with none, so each must finish or be audited as often as a repeated-failure signal needs; a
+        unit that never reaches an audit stops blocking after EXERCISE_CAP windows. Changes to
+        existing units are measured on the plain window."""
+        if measure is not None or self.applied_at is None or not self.plan.add:
+            return True
+        if time.time() - self.applied_at >= EXERCISE_CAP * _window():
+            return True
+        from log.events import read_events
+        health = _optional_module("kernel.health")
+        need = int(((config.load_engines().get("health") or {}).get("audit_failures")) or 2)
+        units = self.tree.og.units if self.tree.og is not None else {}
+        workers = [n["unit_id"] for n in self.plan.add if n["unit_id"] in units]
+        audits, finished = Counter(), set()
+        for e in read_events(self.ctx.log.path):
+            if health._timestamp(e) < self.applied_at:
+                continue
+            if e.type == "unit_finished":
+                finished.add(e.unit_id)
+            elif e.type in {"audit_verdict", "task_check", "spot_check"}:
+                audits[e.unit_id] += 1
+        return all(u in finished or audits[u] >= need for u in workers)
 
     def prepare(self):
         plan = self.plan
@@ -452,7 +480,7 @@ class _Change:
 
     def checkpoint(self):
         return {"plan_id": self.plan.id, "plan": self.plan.as_dict(), "owner": self.owner,
-                "baseline": self.baseline, "due_at": time.time() + (self.due - time.monotonic()),
+                "baseline": self.baseline, "applied_at": self.applied_at, "due_at": time.time() + (self.due - time.monotonic()),
                 "previous_version": self.previous_version, "log_offset": self.log_offset,
                 "before_graph": self.before_graph, "applied_graph": self.applied_graph, "before": self.before,
                 "registries": self.before_registries,
@@ -467,6 +495,7 @@ class _Change:
     def restore(cls, ctx, saved):
         change = cls(ctx, rs.Plan(**saved["plan"]), saved["owner"])
         change.baseline = saved["baseline"]
+        change.applied_at = saved.get("applied_at")
         change.previous_version = saved["previous_version"]
         change.log_offset = saved["log_offset"]
         change.before_graph = saved["before_graph"]
@@ -1093,6 +1122,7 @@ def submit(ctx, plan, *, decided_by=None, _retry=False) -> bool:
 
 
 RETRY_S = 0.5
+EXERCISE_CAP = 4  # windows an observation waits for the new units to produce evidence
 RETRY_MAX_S = 60.0  # a held change never pauses anyone while it waits
 
 
@@ -1180,6 +1210,7 @@ def _submit(ctx, plan, *, decided_by=None) -> bool:
             _checked(ctx, plan, False, "safe_change", str(exc))
             return False
         change.due = time.monotonic() + _window()
+        change.applied_at = time.time()
         plan = change.plan
         if change.baseline is not None:
             state["observation"] = change
@@ -1219,9 +1250,15 @@ def observe(ctx, *, force=False) -> bool:
             final = force and ctx.unit_id in (tree.root_id, change["plan"]["unit"])
             if not final and time.time() < change["due_at"]:
                 return False
-            change = _Change.restore(ctx, change)
-        elif not (force and ctx.unit_id in (tree.root_id, change.plan.unit)) and time.monotonic() < change.due:
-            return False
+            change = state["observation"] = _Change.restore(ctx, change)
+            change.due = time.monotonic()
+        final = force and ctx.unit_id in (tree.root_id, change.plan.unit)
+        if not final:
+            if time.monotonic() < max(change.due, change.next_ready_check):
+                return False
+            change.next_ready_check = time.monotonic() + RETRY_S
+            if not change.exercised():
+                return False
         score = change.score(applied=True)
         if score is None or score <= change.baseline:
             state.pop("observation")

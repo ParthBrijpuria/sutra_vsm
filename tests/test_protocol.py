@@ -491,3 +491,26 @@ def test_a_change_the_cooldown_refuses_asks_no_human(running):
     checked = [e.data for e in read_events(ctx.log.path) if e.type == "restructure_checked"]
     assert [c["stage"] for c in checked] == ["protocol"] and checked[0]["rule"] == "restructure_cooldown"
     assert not alarms.pending(ctx)
+
+
+def test_a_split_is_measured_only_once_its_new_units_have_evidence(running, monkeypatch):
+    """A fixed-time sample judged a split before its new children had done any work (a slow
+    machine started them late), so a split that made things worse was kept. Units the change
+    created must each finish or be audited enough times first; changes to existing units are not held."""
+    ctx, children, _ = running
+    monkeypatch.setattr(protocol, "measure", None)
+    calc, words = children["calc"], children["words"]
+    split = SimpleNamespace(add=[{"unit_id": calc.unit_id}, {"unit_id": words.unit_id}])
+    change = SimpleNamespace(plan=split, applied_at=time.time() - 1, tree=ctx.tree, ctx=ctx)
+    ready = lambda: protocol._Change.exercised(change)  # noqa: E731
+    assert not ready()
+    for round_ in range(2):
+        calc.log.ours("audit_verdict", "FAIL", passed=False, round=round_)
+    assert not ready()  # words has not been audited yet
+    words.log.ours("unit_finished", "done", status="done")
+    assert ready()
+    change.plan = SimpleNamespace(add=[])
+    change.applied_at = time.time()
+    assert ready()  # a change to existing units uses the plain window
+    change.plan, change.applied_at = split, time.time() - protocol.EXERCISE_CAP * protocol._window()
+    assert ready()  # a unit that never reaches an audit stops holding the measurement
