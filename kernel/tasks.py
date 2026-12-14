@@ -20,6 +20,13 @@ class TaskLimits(BaseModel):
     max_rework: int = 2  # rework rounds after a failed audit
     unit_timeout_s: int | None = None  # whole unit; default 3 x timeout_s
     unit_max_turns: int | None = None  # all calls together; default 2 x max_turns
+    # Stage 2 (delegate mode; docs/stage2_plan.md)
+    delegate_min_checks: int = 8  # auto: this many done checks (and 3+ files) make a delegate candidate
+    max_tasks: int = 8  # a plan with more tasks is invalid
+    max_parallel: int = 3  # workers at once (engines.yaml scheduler.concurrency may lower it)
+    task_rework: int = 1  # rework rounds per task after its own check fails
+    max_replans: int = 1  # replan calls after a task fails
+    integration_rounds: int = 2  # fix-task rounds after the whole-result audit fails
 
 
 class Task(BaseModel):

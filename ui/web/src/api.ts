@@ -197,6 +197,7 @@ export interface Unit {
   spent_usd: number;
   spent_turns: number;
   gap_planted?: { done_check: string; files: string[] } | null;
+  work_mode?: { mode: string; reason: string; requested: string; inputs: Record<string, unknown> } | null;
   checks: Check[];
   findings: { round: number; summary: string; findings: Finding[] }[];
   verdicts: { round: number; passed: boolean; review_skipped?: string | null; reasons: string[] }[];

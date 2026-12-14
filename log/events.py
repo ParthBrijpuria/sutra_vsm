@@ -31,6 +31,8 @@ OUR_EVENTS = {
     "needs_human", "human_answer", "run_resumed", "worker_result", "check_result",
     "review_findings", "audit_verdict", "rework_sent", "gap_planted", "guard_blocked",
     "report_mismatch", "unit_report", "unit_finished",
+    # Stage 2: delegation without autonomy (docs/stage2_plan.md)
+    "work_mode_chosen",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -38,6 +40,7 @@ VSM_OF = {
     "charter_repair": "S5", "uncovered_goal": "S5",
     "unit_report": "S5", "worker_result": "S1", "guard_blocked": "S3", "check_result": "S3*",
     "review_findings": "S3*", "audit_verdict": "S3*", "rework_sent": "S4",
+    "work_mode_chosen": "S3",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*"}
 # Agent event types produced by the adapters' translators.

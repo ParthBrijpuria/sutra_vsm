@@ -588,3 +588,21 @@ def test_schema_files_match_the_models():
     assert json.loads((config.ROOT / "schemas" / "charter.schema.json").read_text()) == charter_schema()
     assert json.loads((config.ROOT / "schemas" / "charter_draft.schema.json").read_text()) == draft_schema()
     CharterDraft.model_validate(draft())
+
+
+# --- Stage 2, step 1: the work mode is chosen by a rule and logged ------------------------
+
+def test_auto_mode_executes_a_small_job_and_says_why(unit_env):
+    out, events, _ = unit_env(Script())
+    assert out.status == UnitStatus.done
+    chosen = [e for e in events if e.type == "work_mode_chosen"]
+    assert len(chosen) == 1 and chosen[0].data["mode"] == "execute" and chosen[0].data["requested"] == "auto"
+    assert "tiny" in chosen[0].data["reason"]
+    assert types(events).index("work_mode_chosen") < next(i for i, e in enumerate(events)
+                                                          if e.type == "call_started" and e.data["purpose"] == "work")
+    assert fold_unit(events)["work_mode"]["mode"] == "execute"
+
+
+def test_unknown_mode_is_refused(unit_env):
+    with pytest.raises(ValueError):
+        unit_runner.run_unit("demo-01", mode="sometimes")

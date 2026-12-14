@@ -324,6 +324,13 @@ export function UnitView({
         </div>
       ))}
       <Budget unit={u} />
+      {u.work_mode && (
+        <div className="unit-card" data-testid="work-mode">
+          S3 work mode · <strong>{u.work_mode.mode}</strong>
+          {u.work_mode.requested !== "auto" ? ` (asked for ${u.work_mode.requested})` : ""} ·{" "}
+          <span className="muted">{u.work_mode.reason}</span>
+        </div>
+      )}
       {u.charter ? (
         <CharterCard charter={u.charter} removed={u.invented_scope} />
       ) : (

@@ -48,6 +48,7 @@ def fold_unit(events: list[Event]) -> dict | None:
         "status": "running", "charter": None, "invented_scope": [], "questions": [], "answers": [],
         "calls": [], "checks": [], "findings": [], "verdicts": [], "guard_blocks": [], "mismatches": [],
         "worker_results": [], "rework_rounds": 0, "report": None, "ledger": [], "gap_planted": None,
+        "work_mode": None,  # Stage 2: {mode, reason, requested, inputs}; None on older runs (= execute)
     }
     calls: dict[str, dict] = {}
     for e in events:
@@ -66,6 +67,8 @@ def fold_unit(events: list[Event]) -> dict | None:
                      last_seq=e.seq, model=d.get("model") or c["model"])
             if d.get("ledger"):
                 unit["ledger"].append(d["ledger"])
+        elif e.type == "work_mode_chosen":
+            unit["work_mode"] = {k: d.get(k) for k in ("mode", "reason", "requested", "inputs")}
         elif e.type == "charter_set":
             unit["charter"] = normalize_charter(d.get("charter"))
         elif e.type == "invented_scope":

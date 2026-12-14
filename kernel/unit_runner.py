@@ -22,7 +22,7 @@ from typing import Callable
 from pydantic import ValidationError
 
 from adapters.base import AgentEvent, RunResult, RunSpec, Status
-from kernel import audit, charter as charter_mod, config, report as report_mod, versions
+from kernel import audit, charter as charter_mod, config, mode as mode_mod, report as report_mod, versions
 from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
@@ -243,6 +243,17 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
     return charter
 
 
+def _choose_mode(ctx: Ctx, charter: charter_mod.Charter) -> mode_mod.Choice:
+    """Step 1 of Stage 2: execute or delegate, by a rule in code (kernel/mode.py)."""
+    choice = mode_mod.choose(ctx.options.get("mode") or "auto", ctx.task.size, charter.model_dump(),
+                             ctx.task.limits.delegate_min_checks)
+    if choice.candidate:  # the planner (step 2) decides the rest; until it exists, one worker does it
+        choice = mode_mod.Choice("execute", f"{choice.reason}, but delegate mode isn't built yet", choice.requested,
+                                 choice.inputs)
+    ctx.log.ours("work_mode_chosen", f"{choice.mode}: {choice.reason}"[:120], **choice.as_event())
+    return choice
+
+
 def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call, dict | None]:
     """S1: the Stage 0 worker, given the charter (or the audit's findings, on rework)."""
     if resume is not None:
@@ -350,11 +361,13 @@ def _goal(task: Task) -> str:
 def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str | None = None,
              model: str | None = None, timeout_s: int | None = None, keep: bool = False, check: bool = True,
              listener: Callable[[Event], None] | None = None, attempt: int = 1, retry_of: str | None = None,
-             run_id: str | None = None, plant_gap: bool = False) -> Outcome:
+             run_id: str | None = None, plant_gap: bool = False, mode: str = "auto") -> Outcome:
     """Run one unit, either on a demo task (`task_id`) or on someone's own words (`goal`):
     a goal starts from an empty folder and has no hidden acceptance tests."""
     if (task_id is None) == (goal is None):
         raise ValueError("give exactly one of task_id or goal")
+    if mode not in mode_mod.MODES:
+        raise ValueError(f"mode must be one of {mode_mod.MODES}")
     run_id = run_id or str(uuid.uuid4())
     unit_id = f"u-{run_id[:8]}"
     run_dir = config.RUNS / run_id
@@ -370,7 +383,7 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
                     budget_turns=lim.unit_max_turns or (2 * lim.max_turns if lim.max_turns else None),
                     budget_s=float(lim.unit_timeout_s or 3 * (timeout_s or lim.timeout_s)))
     options = {"goal": _goal(task), "engine": engine, "model": model, "plant_gap": plant_gap, "check": check,
-               "keep": keep, "timeout_s": timeout_s}
+               "keep": keep, "timeout_s": timeout_s, "mode": mode}
     sandbox = LocalSandbox(run_id, limits=_limits(task, timeout_s))
     ctx = Ctx(task=task, run_id=run_id, unit_id=unit_id, log=log, sandbox=sandbox, ledger=ledger,
               guard=Guard(config.guard_roots()), run_dir=run_dir, options=options)
@@ -378,7 +391,7 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
     roles = {r: config.role_config(r) for r in ("charter", "reviewer")}
     header = {
         "run_id": run_id, "task": task.id, "title": _title(options["goal"]), "mode": "unit", "unit_id": unit_id,
-        "role": "worker", "has_hidden_tests": task.acceptance.exists(),
+        "role": "worker", "work_mode_requested": mode, "has_hidden_tests": task.acceptance.exists(),
         "engine": worker_rc.engine, "model_requested": worker_rc.model,
         "roles": {"charter": f"{roles['charter'].engine} {roles['charter'].model}",
                   "worker": f"{worker_rc.engine} {worker_rc.model}",
@@ -472,6 +485,7 @@ def _drive(ctx: Ctx) -> Outcome:
             work_call, worker = _work(ctx, _answer_prompt(ctx.clarifications[-1]), first, prev)
         else:
             charter = _charter(ctx)
+            _choose_mode(ctx, charter)
             work_call, worker = _work(ctx, charter_mod.for_worker(charter), 0, None)
             if opts.get("plant_gap"):
                 _plant_gap(ctx, charter)
