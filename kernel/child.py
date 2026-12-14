@@ -48,6 +48,7 @@ class ChildSpec:
     sources: list[str] = field(default_factory=list)  # its activities' quotes of the parent's goal
     seed: dict = field(default_factory=dict)  # a narrowed retry starts from the failed attempt's owned files
     share_usd: float | None = None  # its first carve: a retry never gets more (audit S5)
+    prepaid: bool = False  # a structural split reserved this share at its checkpoint
 
 
 @dataclass
@@ -75,7 +76,12 @@ def carve(parent: "Ctx", spec: ChildSpec) -> tuple[dict | None, tuple[str, str] 
     uid = unit_id_of(parent, spec.cid)
     if not allocation_allowed(parent, "budget_allocation", uid):
         return None, ("scope", f"{parent.unit_id} lacks authority to allocate the carve")
-    held, refused = parent.ledger.reserve(f"carve:{spec.cid}#{spec.attempt}", spec.usd, spec.turns)
+    key = f"carve:{spec.cid}#{spec.attempt}"
+    with parent.ledger._lock:
+        if spec.prepaid and key in parent.ledger.reserved:
+            spec.prepaid = False
+            return dict(parent.ledger.reserved[key]), None
+    held, refused = parent.ledger.reserve(key, spec.usd, spec.turns)
     if refused:
         return None, refused
     parent.log.ours("budget_carved", f"{unit_id_of(parent, spec.cid)}: ${held['usd']} · {held['turns']} turns",
@@ -137,7 +143,8 @@ def limit_problems(parent: "Ctx", spec: ChildSpec, live: dict | None) -> list[st
 def push_registry(child: "Ctx", data: bytes, note: str) -> None:
     """A new registry version reaches a running child: its copy, its watches and its next call (S2)."""
     box = child.sandbox
-    watches = [w for w in (child.box_watch, getattr(child.delegation, "watch", None)) if w is not None]
+    watches = [w for w in (child.box_watch, getattr(child.delegation, "watch", None),
+                           getattr(getattr(child, "org", None), "watch", None)) if w is not None]
     locks = [w.lock for w in watches]
     for lk in locks:
         lk.acquire()
@@ -158,10 +165,14 @@ def push_registry(child: "Ctx", data: bytes, note: str) -> None:
 def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, live: dict | None = None) -> ChildResult:
     """Run one child to its report. Always returns (a child's failure is the parent's to decide)."""
     from kernel.guard import EscapeWatch
+    from kernel import checkpoint
     from kernel.tree import CancelScope, tree_of
     from kernel.unit_runner import Ctx, NeedsHuman, UnitStop, _structure, after_charter
     uid = unit_id_of(parent, spec.cid)
     tree = tree_of(parent)
+    checkpoint.wait_until_resumed(parent)
+    if uid in tree.extra.get("retired_units", ()):
+        return ChildResult(spec.cid, uid, UnitStatus.cancelled, "structural assignment retired", {})
     if parent.cancel.is_set() or parent.cancel.children_stopped.is_set():
         return ChildResult(spec.cid, uid, UnitStatus.cancelled, "parent stopped", {})
     if alarms.pending(parent):
@@ -230,9 +241,6 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
               cancel=CancelScope(parent.cancel), tree=tree)
     if parent.escalate is not None:
         ctx.escalate = guarded_interface_proposal(ctx, parent.escalate)
-    tree.started(ctx)
-    if live is not None:
-        live[spec.cid] = ctx  # the parent's commitments tracker reads progress and spend from it
     status, detail, passed, checks, findings, rounds, worker = UnitStatus.infra_error, None, None, [], [], 0, None
     changes: dict = {}
     start_owned: dict = {}
@@ -262,7 +270,11 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
         (run_dir / "charter.json").write_text(json.dumps(spec.charter.model_dump(), indent=2), encoding="utf-8")
         log.ours("charter_set", f"{len(spec.charter.done_checks)} done checks · {spec.charter.transformation}"[:120],
                  charter=spec.charter.model_dump(), given_by=parent.unit_id)
-        table.add_unit(uid, parent.unit_id, spec.charter, ctx.depth, ctx.may_unfold)
+        if uid not in table.rows:
+            table.add_unit(uid, parent.unit_id, spec.charter, ctx.depth, ctx.may_unfold)
+        tree.started(ctx)
+        if live is not None:
+            live[spec.cid] = ctx
         status, detail, passed, checks, findings, rounds, worker = after_charter(ctx, spec.charter)
     except NeedsHuman as nh:  # a child can't ask the human mid-run: its parent decides
         if alarms.pending(ctx):
@@ -274,10 +286,12 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
     except Exception as e:  # noqa: BLE001  our bug: reported, never blamed on the child
         status, detail = UnitStatus.infra_error, f"kernel error in child: {e!r}"
         log.ours("infra_error", detail[:120], detail=detail)
+    checkpoint.wait_until_resumed(ctx)
     partial: dict = {}
     try:
         now = snapshot_files(box.work) if box.work.exists() else {}
         start = box.start_files
+        start_owned = {p: b for p, b in start.items() if _owned(spec.owns, p)}
         escaped = None
         if now and ctx.box_watch is not None and status != UnitStatus.guard_blocked:
             try:  # after `now`: a write that lands in between is caught too (a false alarm at worst)

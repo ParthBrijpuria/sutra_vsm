@@ -284,18 +284,24 @@ class Unfolding:
         carved = self.og.units[self.uid(sp.cid)]["budget"]["carved_usd"] or 0
         self.og.update(self.uid(sp.cid), status="running", attempts=sp.attempt, mode=sp.mode,
                        done_checks=[d.id for d in sp.charter.done_checks],
-                       budget={"carved_usd": round(carved + (sp.usd or 0), 6)})
+                       budget={"carved_usd": carved if sp.prepaid else round(carved + (sp.usd or 0), 6)})
         return pool.submit(run_child, self.ctx, sp, self.registry.data(), self.live)
 
     def _run_children(self, specs: list, pool) -> list:
         """Run these children; merge each as it finishes; a failed one: retry, absorb or fail (a
         code rule); renegotiate drift or a stall. Returns the cids that failed for good."""
         from concurrent.futures import FIRST_COMPLETED, wait
+        from kernel import protocol
         from kernel.unit_runner import NeedsHuman
         futures = {self._submit(pool, sp): sp.cid for sp in specs}
         failed = []
         try:
-            while futures:
+            while True:
+                for sp in protocol.pending_specs(self.ctx, self):
+                    futures[self._submit(pool, sp)] = sp.cid
+                protocol.observe(self.ctx, force=not futures)
+                if not futures:
+                    break
                 alarms.poll(self.ctx, self._handle_alarm)
                 alarms.check_pause(self.ctx)
                 s4.requirements(self.ctx, self.charter)
@@ -316,6 +322,8 @@ class Unfolding:
     def _collect(self, cid, result, failed):
         with self.merge_lock:
             self.live.pop(cid, None)
+        if cid not in self.specs or self.uid(cid) not in self.og.units:
+            return None  # a retiree's work and carve were handled at the structural checkpoint
         self._sample(cid, result)
         retry = self._handle(result)
         if retry is None and result.status.value != "done" and cid not in self.absorbed:
@@ -508,7 +516,7 @@ class Unfolding:
         spends) triggers one renegotiation per child."""
         import time
         from kernel.child import progress
-        for cid in sorted(self.live):
+        for cid in sorted(self.live.keys() & self.specs.keys()):
             data = self._sample(cid)
             if cid in self.renegotiated:
                 continue
@@ -658,7 +666,7 @@ class Unfolding:
         from kernel import audit
         from sandbox.manager import safe_pytest
         ctx = self.ctx
-        todo = [cid for cid in sorted(self.results) if self.results[cid].status.value == "done"
+        todo = [cid for cid in sorted(self.results.keys() & self.specs.keys()) if self.results[cid].status.value == "done"
                 and (only is None or cid in only)]
         if not todo:
             return

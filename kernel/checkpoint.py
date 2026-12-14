@@ -11,12 +11,39 @@ import hashlib
 import json
 import threading
 from collections import Counter
+from contextlib import ExitStack
+from functools import wraps
 from typing import TYPE_CHECKING
 
 from kernel.tree import tree_of
 
 if TYPE_CHECKING:
     from kernel.unit_runner import Ctx
+
+_active = threading.local()
+
+
+def at_safe_point(context=lambda ctx: ctx):
+    """Count an entire call or copy-back as in flight, including nested calls in that work."""
+    def decorate(fn):
+        @wraps(fn)
+        def run(owner, *args, **kwargs):
+            ctx = context(owner)
+            active = getattr(_active, "contexts", None)
+            if active is None:
+                active = _active.contexts = set()
+            key = id(ctx)
+            if key in active:
+                return fn(owner, *args, **kwargs)
+            admit_call(ctx)
+            active.add(key)
+            try:
+                return fn(owner, *args, **kwargs)
+            finally:
+                active.remove(key)
+                call_done(ctx)
+        return run
+    return decorate
 
 
 def _state(tree) -> dict:
@@ -38,15 +65,34 @@ def is_paused(ctx: Ctx) -> bool:
     return any(u in paused for u in tree.path(ctx.unit_id))
 
 
+def wait_until_resumed(ctx: Ctx) -> None:
+    tree = tree_of(ctx)
+    st = _state(tree)
+    with st["cond"]:
+        while not ctx.cancel.is_set() and (is_paused(ctx) or ctx.unit_id in tree.extra.get("reviewing_retirements", ())):
+            st["cond"].wait(0.5)
+
+
+def release_retirements(tree, units) -> None:
+    st = _state(tree)
+    with st["cond"]:
+        tree.extra.setdefault("reviewing_retirements", set()).difference_update(units)
+        st["cond"].notify_all()
+
+
 def admit_call(ctx: Ctx) -> None:
     """Called by Ctx.call right before the engine runs: wait while this unit or an ancestor is
     paused, then check the call is still allowed, and count it as in flight."""
     tree = tree_of(ctx)
     st = _state(tree)
     with st["cond"]:
-        while is_paused(ctx) and not ctx.cancel.is_set():
+        while (is_paused(ctx) or ctx.unit_id in tree.extra.get("reviewing_retirements", ())) and not ctx.cancel.is_set():
             st["cond"].wait(0.5)
         ctx._check_call_allowed()
+        if ctx.unit_id in tree.extra.get("retired_units", ()):
+            from kernel.unit import UnitStatus
+            from kernel.unit_runner import UnitStop
+            raise UnitStop(UnitStatus.cancelled, "unit merged at a checkpoint")
         st["inflight"][ctx.unit_id] += 1
 
 
@@ -78,10 +124,18 @@ def save(ctx: Ctx) -> dict:
             "reserved_usd": round(sum(r["usd"] or 0 for r in ctx.ledger.reserved.values()), 6)
             if isinstance(ctx.ledger.reserved, dict) else None,
             "registry_version": reg.version if reg is not None else None}
-    folder = tree.live.get(tree.root_id, ctx).run_dir / "checkpoints"
+    root = tree.live.get(tree.root_id, ctx)
+    folder = root.run_dir / "checkpoints"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{ctx.unit_id}-{n}.json"
-    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    contents = json.dumps(data, indent=2, default=str).encode("utf-8")
+    watches = [w for w in (root.box_watch, getattr(root.org, "watch", None),
+                           getattr(root.delegation, "watch", None)) if w is not None]
+    with ExitStack() as stack:
+        for watch in watches:
+            stack.enter_context(watch.lock)
+            watch.kernel_files[f"checkpoints/{path.name}"] = lambda f: f.is_file() and f.read_bytes() == contents
+        path.write_bytes(contents)
     data["path"] = str(path)
     return data
 
@@ -103,7 +157,11 @@ def pause(ctx: Ctx, reason: str, *, timeout_s: float = 600.0) -> dict | None:
         ctx.log.ours("unit_paused", f"{uid}: no safe point within {timeout_s:.0f}s; not paused", unit_id=uid,
                      reason=reason, safe=False)
         return None
-    cp = save(ctx)
+    try:
+        cp = save(ctx)
+    except BaseException:
+        resume(ctx, None, "checkpoint failed")
+        raise
     ctx.log.ours("unit_paused", f"{uid} paused: {reason}"[:120], unit_id=uid, reason=reason, safe=True,
                  checkpoint=cp["path"], files=len(cp["workspace"]), registry_version=cp["registry_version"])
     return cp

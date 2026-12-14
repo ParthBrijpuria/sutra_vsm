@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from adapters.base import AgentEvent, RunResult, RunSpec, Status
 from kernel import alarms, audit, charter as charter_mod, config, delegate, mode as mode_mod, report as report_mod, s4, versions
+from kernel.checkpoint import at_safe_point
 from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
@@ -178,6 +179,7 @@ class Ctx:
             raise UnitStop(UnitStatus.cancelled, "cancelled: the unit or its parent stopped")
         alarms.check_pause(self)
 
+    @at_safe_point()
     def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
              round_: int = 0, resume: Call | None = None, tools: list[str] | None = None,
              reserve_usd: float | None = None, reserve_turns: int | None = None,
@@ -245,19 +247,12 @@ class Ctx:
             with slots:
                 self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
                 guarded = True
-                # Admit the call under the same lock used to request a human pause; a unit paused
-                # at a checkpoint (Stage 5) waits here, nothing is killed.
-                from kernel import checkpoint
-                checkpoint.admit_call(self)
                 clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
                                           f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
                           engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
                           budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
                           permission=permission)
-                try:
-                    result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
-                finally:
-                    checkpoint.call_done(self)
+                result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
         except BaseException:
             self.ledger.release(call.call_id)
             if guarded:
@@ -456,6 +451,12 @@ def _plant_gap(ctx: Ctx, charter: charter_mod.Charter) -> None:
 
 
 def _audit(ctx: Ctx, charter: charter_mod.Charter, round_: int) -> tuple[bool, list[dict], list[dict]]:
+    from kernel.protocol import run_pending
+    return _audit_at_checkpoint(ctx, run_pending(ctx, charter), round_)
+
+
+@at_safe_point()
+def _audit_at_checkpoint(ctx: Ctx, charter: charter_mod.Charter, round_: int) -> tuple[bool, list[dict], list[dict]]:
     """S3*: code checks on a clean copy, then a fresh reviewer that never sees the transcript."""
     copy = ctx.sandbox.copy_work(f"audit-{round_}")
     _patch, _stats, changed = ctx.sandbox.diff()
@@ -623,12 +624,16 @@ def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     """Choose the mode, do the work, audit it. Shared by the root unit and (Stage 3) children.
     Returns (status, detail, passed, checks, findings, rounds, worker)."""
     from kernel.functions import table_of
+    from kernel.protocol import attach_tasks
     if ctx.parent_unit_id is None:
         table_of(ctx).add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
     else:
         table_of(ctx)
     s4.requirements(ctx, charter)
-    if saved := ctx.checkpoint.get("unfold"):
+    assigned = attach_tasks(ctx, charter)
+    if assigned is not None:
+        mode, plan = "delegate", assigned.tg
+    elif saved := ctx.checkpoint.get("unfold"):
         mode, plan = "unfold", mode_mod.Decision(**saved["decision"])
     elif saved := ctx.checkpoint.get("delegate"):
         mode, plan = "delegate", delegate.Delegation.restore_plan(ctx, saved)
@@ -646,7 +651,7 @@ def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
                 None if passed else f"the integration audit still fails after {rounds} fix round(s)",
                 passed, checks, findings, rounds, None)
     if mode == "delegate":  # Stage 2: planner + parallel task workers; the unit decides
-        ctx.delegation = delegate.Delegation(ctx, charter, plan, _audit)
+        ctx.delegation = assigned or delegate.Delegation(ctx, charter, plan, _audit)
         passed, checks, findings, rounds = ctx.delegation.run()
         return (UnitStatus.done if passed else UnitStatus.failed,
                 None if passed else f"the whole-result audit still fails after {rounds} fix round(s)",

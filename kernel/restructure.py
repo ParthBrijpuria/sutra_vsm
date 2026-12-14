@@ -12,6 +12,7 @@ code that applies a plan (`apply_to_graph` is its org-graph part).
 from __future__ import annotations
 
 import copy
+import math
 from dataclasses import asdict, dataclass, field
 
 OPS = ("split", "merge", "recharter", "reassign", "adjust_rights")
@@ -29,6 +30,8 @@ class Plan:
     charter: dict | None = None                       # recharter: the new charter
     rights: dict | None = None                        # adjust_rights: {function, from, to}
     affected: list[str] = field(default_factory=list)  # units to pause while it is applied
+    interfaces: list[dict] = field(default_factory=list)  # a split's new sibling registry
+    target: str | None = None  # merge survivor, including when there is nothing to transfer
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -56,29 +59,37 @@ def _left(u: dict) -> float:
     return round(max(0.0, (b.get("carved_usd") or 0.0) - (b.get("spent_usd") or 0.0)), 6)
 
 
-def split(graph: dict, unit: str, groups: list[dict], reason: str = "") -> Plan:
+def split(graph: dict, unit: str, groups: list[dict] | None = None, reason: str = "") -> Plan:
     """`groups`: [{cid, title, owns, activities, done_checks, budget_usd}] (from the unfold evaluator on the
     unit's current slice). Done work stays with the unit; what each group names moves to a new child."""
     units = _units(graph)
     _need(units, unit)
+    if groups is None:
+        return Plan("split", unit, reason, affected=[unit])  # the protocol runs the evaluator
     if len(groups) < 2:
         raise PlanError("a split needs at least two groups")
     u = units[unit]
     owned = set(u["owns"])
     plan = Plan("split", unit, reason, affected=[unit])
     total = 0.0
+    seen = set()
     for g in groups:
         uid = f"{unit}.{g['cid']}"
-        if uid in units:
+        if uid in units or uid in seen:
             raise PlanError(f"{uid} already exists")
+        seen.add(uid)
         stray = [p for p in g["owns"] if p not in owned]
         if stray:
             raise PlanError(f"{uid} would own {stray[0]}, which {unit} doesn't own")
-        total += g.get("budget_usd") or 0.0
+        budget = g.get("budget_usd") or 0.0
+        if not math.isfinite(budget) or budget < 0:
+            raise PlanError(f"{uid} needs a finite nonnegative budget")
+        total += budget
         plan.add.append({"unit_id": uid, "parent": unit, "depth": u["depth"] + 1, "title": g.get("title") or g["cid"],
                          "owns": list(g["owns"]), "activities": list(g.get("activities") or []),
-                         "done_checks": list(g.get("done_checks") or []), "budget_usd": g.get("budget_usd") or 0.0})
-        for kind, key in (("owns", "owns"), ("activity", "activities"), ("done_check", "done_checks")):
+                         "done_checks": list(g.get("done_checks") or []), "budget_usd": budget,
+                         **{k: copy.deepcopy(g[k]) for k in ("charter", "sources") if k in g}})
+        for kind, key in (("owns", "owns"), ("activity", "activities"), ("done_check", "done_checks"), ("task", "tasks")):
             plan.moves += [{"kind": kind, "item": x, "from": unit, "to": uid} for x in g.get(key) or []]
         if g.get("budget_usd"):
             plan.moves.append({"kind": "budget", "item": g["budget_usd"], "from": unit, "to": uid})
@@ -95,13 +106,15 @@ def merge(graph: dict, a: str, b: str | None = None, reason: str = "") -> Plan:
     into = b or units[a]["parent"]
     if into is None:
         raise PlanError("the root can't be merged")
+    if into == a:
+        raise PlanError("merge needs two different units")
     _need(units, into)
-    if b is not None and units[a]["parent"] != units[b]["parent"]:
+    if into != units[a]["parent"] and units[a]["parent"] != units[into]["parent"]:
         raise PlanError(f"{a} and {b} aren't siblings")
     if any(u["parent"] == a for u in units.values()):
         raise PlanError(f"{a} has children; merge them first")
     u = units[a]
-    plan = Plan("merge", a, reason, remove=[a], affected=sorted({a, into}))
+    plan = Plan("merge", a, reason, remove=[a], affected=sorted({a, into}), target=into)
     for kind, key in (("owns", "owns"), ("activity", "activities"), ("done_check", "done_checks")):
         plan.moves += [{"kind": kind, "item": x, "from": a, "to": into} for x in u.get(key) or []]
     if _left(u):
@@ -150,20 +163,22 @@ def adjust_rights(rows: dict, unit: str, function: str, level: str, reason: str 
                 affected=[unit])
 
 
-def apply_to_graph(og, plan: Plan, approved_by: str) -> dict:
+def apply_to_graph(og, plan: Plan, approved_by: str, *, registries=(), budgets=None) -> dict:
     """The org-graph part of applying a plan (called only by the safe change protocol)."""
     def mutate(g) -> None:
+        if plan.add:
+            g.units[plan.unit]["mode"] = "unfold"
         for n in plan.add:
             g.add(n["unit_id"], parent=n["parent"], depth=n["depth"], title=n["title"], owns=n["owns"],
                   done_checks=n["done_checks"], activities=n["activities"],
                   budget={"carved_usd": n["budget_usd"]})
         for m in plan.moves:
             src, dst = g.units.get(m["from"]), g.units.get(m["to"])
-            key = {"owns": "owns", "activity": "activities", "done_check": "done_checks"}.get(m["kind"])
+            key = {"owns": "owns", "activity": "activities", "done_check": "done_checks", "task": "tasks"}.get(m["kind"])
             if key and src is not None and dst is not None and src is not dst:
-                if m["item"] in src[key]:
+                if m["item"] in src.get(key, ()):
                     src[key].remove(m["item"])
-                if m["item"] not in dst[key]:
+                if m["item"] not in dst.setdefault(key, []):
                     dst[key].append(m["item"])
             elif m["kind"] == "budget" and src is not None and dst is not None and plan.op == "merge":
                 dst["budget"]["carved_usd"] = round((dst["budget"].get("carved_usd") or 0.0) + m["item"], 6)
@@ -178,4 +193,13 @@ def apply_to_graph(og, plan: Plan, approved_by: str) -> dict:
             g.units[plan.unit]["charter_goal"] = (plan.charter or {}).get("goal", "")[:300]
         if plan.op == "adjust_rights":
             g.units[plan.unit].setdefault("rights", {})[plan.rights["function"]] = plan.rights["to"]
+        for uid, budget in (budgets or {}).items():
+            g.update(uid, budget=budget)
+        for uid, items in registries:
+            children = set(g.children(uid))
+            g.channels = [c for c in g.channels if not (c["kind"].startswith("interface:") and
+                                                        {c["from"], c["to"]} <= children)]
+            for item in items:
+                for user in item["users"]:
+                    g.link(f"{uid}.{item['owner']}", f"{uid}.{user}", f"interface:{item['name']}")
     return og.apply(plan.op, plan.reason, approved_by, mutate)
