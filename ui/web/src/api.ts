@@ -209,7 +209,7 @@ export interface Coordination {
   interfaces_version: number;
   interfaces: { name: string; kind: string; signature: string; owner: string; notes: string }[];
   proposals: { task_id: string; interface: string; proposal: { change: string; why: string };
-    accept: boolean | null; reason: string | null; requeued: string[] }[];
+    accept: boolean | null; reason: string | null; requeued: string[]; stale?: string[] }[];
   ownership_blocks: { task_id: string; worker: string; problems: string[] }[];
   merges: Merge[];
   conflicts: Merge[];

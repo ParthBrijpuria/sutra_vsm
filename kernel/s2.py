@@ -66,8 +66,15 @@ class Interfaces:
     def write(self, path: Path | None = None) -> None:
         target = path or self.path
         if target is not None:
-            target.write_text(json.dumps({"version": self.version, "interfaces": self.as_list()}, indent=2),
-                              encoding="utf-8")
+            data = json.dumps({"version": self.version, "interfaces": self.as_list()}, indent=2).encode("utf-8")
+            target.write_bytes(data)
+            if path is None:
+                self.written = data
+
+    def matches_file(self, f: Path) -> bool:
+        """Is this what the kernel last wrote to the master interfaces.json? (the escape watch)"""
+        with self._lock:  # read under the lock: a write can't land between the read and the compare
+            return (f.read_bytes() if f.is_file() else None) == getattr(self, "written", None)
 
     def change(self, name: str, signature: str | None, notes: str | None) -> None:
         with self._lock:
@@ -116,20 +123,27 @@ def copy_back(workspace: Path, work: Path, task: TaskSpec, synced: dict[str, byt
     conflicts = [p for p in paths if now.get(p) != synced.get(p)]
     if conflicts:
         return [], conflicts
-    changed = []
-    for p in paths:
-        if after.get(p) == synced.get(p):
-            continue
-        target = Path(work) / p
-        if p in after:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(after[p])
-        else:
-            target.unlink(missing_ok=True)
-        changed.append(p)
+    changed = owned_changes(task, synced, after)
+    apply(work, changed)
     synced.clear()
     synced.update({p: after[p] for p in paths if p in after})
-    return changed, []
+    return sorted(changed), []
+
+
+def owned_changes(task: TaskSpec, synced: dict[str, bytes], after: dict[str, bytes]) -> dict[str, bytes | None]:
+    """The task's owned files that differ from what the work folder held (None = deleted)."""
+    paths = {p for p in (*after, *synced) if owned(task, p)}
+    return {p: after.get(p) for p in sorted(paths) if after.get(p) != synced.get(p)}
+
+
+def apply(root: Path, changes: dict[str, bytes | None]) -> None:
+    for p, data in changes.items():
+        target = Path(root) / p
+        if data is not None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        else:
+            target.unlink(missing_ok=True)
 
 
 def _mod(path: str) -> str | None:

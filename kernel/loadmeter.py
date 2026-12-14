@@ -5,6 +5,8 @@ It measures how much the unit's management costs as delegation grows, to find wh
 climbs (the question Stage 3 has to answer before units get children):
 
   manager        planner / replanner / decider calls: their context tokens and cost
+  manager_calls  one row per manager call: its purpose, context tokens, and how many tasks the
+                 plan had then (does the manager's context grow with the number of tasks?)
   workers        task-worker calls: tokens, cost, and summed call time
   decisions      tasks planned, interface proposals decided, replans, reworks, fix tasks;
                  and decisions per minute of the run
@@ -47,6 +49,7 @@ def compute(events) -> dict | None:
     iface = {"proposals": 0, "accepted": 0, "bad_interface_failures": 0}
     packet = {"reads_outside": 0, "missing_context_failures": 0, "extra_reads_reported": 0}
     first_task = last_task = None
+    calls, tasks_now = [], 0
     for e in events:
         d = e.data
         if e.type == "call_started":
@@ -57,16 +60,21 @@ def compute(events) -> dict | None:
                 m["calls"] += 1
                 m["tokens"] += _tok(d.get("tokens"))
                 tk = d.get("tokens") or {}  # the context = fresh input + cached input (most of it, live)
-                m["context_tokens"] += int(sum(tk.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
-                                                                       "cache_creation_input_tokens")))
+                ctx = int(sum(tk.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                      "cache_creation_input_tokens")))
+                m["context_tokens"] += ctx
                 m["cost_usd"] += d.get("cost_usd") or 0.0
+                calls.append({"purpose": p, "context_tokens": ctx, "tasks": tasks_now,
+                              "cost_usd": round(d.get("cost_usd") or 0.0, 6)})
             elif p in WORKER:
                 w["calls"] += 1
                 w["tokens"] += _tok(d.get("tokens"))
                 w["cost_usd"] += d.get("cost_usd") or 0.0
                 w["time_s"] += d.get("duration_s") or 0.0
-        elif e.type == "plan_accepted" and not d.get("replan"):
-            dec["tasks_planned"] = len(((d.get("taskgraph") or {}).get("graph") or {}).get("nodes") or [])
+        elif e.type == "plan_accepted":
+            tasks_now = len(((d.get("taskgraph") or {}).get("graph") or {}).get("nodes") or [])
+            if not d.get("replan"):
+                dec["tasks_planned"] = tasks_now
         elif e.type == "replan":
             dec["replans"] += 1
         elif e.type == "interface_proposed":
@@ -95,7 +103,7 @@ def compute(events) -> dict | None:
     wall = (last_task - first_task).total_seconds() if first_task and last_task else 0.0
     m["cost_usd"], w["cost_usd"], w["time_s"] = round(m["cost_usd"], 6), round(w["cost_usd"], 6), round(w["time_s"], 2)
     return {
-        "manager": m, "workers": w,
+        "manager": m, "workers": w, "manager_calls": calls,
         "decisions": {**dec, "total": total, "per_min": round(total / (run_s / 60), 2) if run_s > 0 else None},
         "interface": iface, "packet": packet,
         "wall_s": round(wall, 2), "run_s": round(run_s, 2),

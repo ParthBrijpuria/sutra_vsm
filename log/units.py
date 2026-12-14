@@ -136,7 +136,8 @@ def fold_unit(events: list[Event]) -> dict | None:
             p = next((p for p in reversed(unit["s2"]["proposals"]) if p["interface"] == d.get("interface")
                       and p["accept"] is None), None)
             if p:
-                p.update(accept=d.get("accept"), reason=d.get("reason"), requeued=d.get("requeued") or [])
+                p.update(accept=d.get("accept"), reason=d.get("reason"), requeued=d.get("requeued") or [],
+                         stale=d.get("stale") or [])
             unit["s2"]["interfaces_version"] = d.get("interfaces_version") or unit["s2"]["interfaces_version"]
             now = d.get("interface_now")
             if now:

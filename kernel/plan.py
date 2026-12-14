@@ -254,6 +254,14 @@ def validate(plan: Plan, charter: Charter, max_tasks: int = 8) -> list[str]:
                 errors.append(f"{t.id} uses {n}, which isn't in the interfaces list")
             elif iface.owner != t.id and iface.owner in known and acyclic and iface.owner not in _nx().ancestors(g, t.id):
                 errors.append(f"{t.id} uses {n} from {iface.owner} but doesn't depend on {iface.owner}")
+    # file deps: a task reads (and its test imports) only its own files and its ancestors' files;
+    # another task's file may not exist yet, or may change under it, while it runs
+    for t in tasks:
+        up = _nx().ancestors(g, t.id) if acyclic else set()
+        for r in t.reads:
+            owner = owner_of(r, tasks)
+            if owner and owner != t.id and owner not in up:
+                errors.append(f"{t.id} reads {r} owned by {owner} but doesn't depend on {owner}")
     return errors
 
 
@@ -294,6 +302,8 @@ def prompt(charter: Charter, files: list[str], max_tasks: int) -> str:
               "belongs to a task that depends on all of them, never to one that runs before they exist.",
               "- Workers see only their task, the interfaces, and the files they own or read. Put what they need "
               "in `goal`, `reads` and the interface notes.",
+              "- A task may read (and its test may import) only its own files and files owned by tasks it depends "
+              "on: a file another task owns is listed in `reads` only if this task depends on that task.",
               "- If the job really is one small piece, return ONE task: that's a fine answer."]
     return "\n".join(lines)
 
@@ -351,4 +361,10 @@ class TaskGraph:
 
     def _save(self) -> None:
         if self.path is not None:
-            self.path.write_text(json.dumps(self.to_json(), indent=2, default=str), encoding="utf-8")
+            self.written = json.dumps(self.to_json(), indent=2, default=str).encode("utf-8")
+            self.path.write_bytes(self.written)
+
+    def matches_file(self, f: Path) -> bool:
+        """Is this what the kernel last wrote to taskgraph.json? (the escape watch)"""
+        with self._lock:  # read under the lock: a write can't land between the read and the compare
+            return (f.read_bytes() if f.is_file() else None) == getattr(self, "written", None)

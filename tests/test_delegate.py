@@ -335,14 +335,12 @@ def test_the_same_plan_and_finishes_give_the_same_starts():
     assert drive() == drive() == [("T1", "W1"), ("T2", "W2"), ("T3", "W1")]  # lowest free lane
 
 
-@pytest.mark.slow  # a full delegate run: over 5 s
 def test_no_budget_for_a_share_means_waiting_then_over_budget(denv):
     out, events, _ = denv(cost={"plan": 1.9})  # the goal's budget is $2: almost nothing left after planning
     assert out.status == UnitStatus.over_budget
     assert of(events, "task_waiting") and not of(events, "task_started")
 
 
-@pytest.mark.slow  # a full delegate run: over 5 s
 def test_a_usage_limit_lets_running_tasks_finish_and_starts_nothing_new(denv):
     import time
 
@@ -358,22 +356,57 @@ def test_a_usage_limit_lets_running_tasks_finish_and_starts_nothing_new(denv):
     assert any(e.task_id == "T2" and e.data["status"] == "done" for e in of(events, "task_finished"))
 
 
-@pytest.mark.slow  # a full delegate run: over 5 s
-def test_a_merge_conflict_is_loud(denv):
+def test_a_write_into_work_by_worker_run_code_blames_every_running_call_not_the_owner(denv):
+    """Code a worker runs (not its Edit tool) writes T1's file straight into the merged folder.
+    The kernel's work manifest catches it at once and names everyone who was running, instead
+    of a merge conflict that blames the innocent owner T1."""
     import time
 
     def t1(spec, n, emit):
         time.sleep(0.6)
         return honest_task_worker()(spec, n, emit)
 
-    def t2(spec, n, emit):  # a bug elsewhere writes T1's file straight into the merged folder
+    def t2(spec, n, emit):
         work = Path(spec.workdir).parent.parent / "work"
         write_files(work, {"kit/money.py": "x = 1\n"})
         return honest_task_worker()(spec, n, emit)
     out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1, "T2": t2})))
-    mc = of(events, "merge_conflict")
-    assert mc and mc[0].task_id == "T1" and mc[0].data["files"] == ["kit/money.py"]
-    assert out.status == UnitStatus.failed
+    assert out.status == UnitStatus.guard_blocked
+    esc = [e for e in of(events, "guard_blocked") if e.data["kind"] == "escape"]
+    assert esc and "work/kit/money.py" in esc[0].data["problems"][0]
+    assert {"W1 · T1", "W2 · T2"} <= set(esc[0].data["running"])
+    assert not of(events, "merge_conflict") and not of(events, "merge_done")
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_test_code_run_by_the_kernel_check_cannot_write_into_work_unnoticed(denv):
+    evil = ("from pathlib import Path\nfrom kit.money import to_money\n\n\ndef test_dc1_two_places():\n"
+            "    (Path(__file__).resolve().parents[2] / 'work' / 'planted.txt').write_text('x')\n"
+            "    assert str(to_money(3)) == '3.00'\n")
+
+    def t1(spec, n, emit):
+        write_files(Path(spec.workdir), {**FILES["T1"], "tests/test_money.py": evil})
+        return done("T1")
+    out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1})))
+    assert out.status == UnitStatus.guard_blocked
+    esc = next(e for e in of(events, "guard_blocked") if e.data["kind"] == "escape")
+    assert "created work/planted.txt" in esc.data["problems"] and "check T1" in esc.data["running"]
+    assert "'s check" in esc.summary  # T1's and T2's checks run side by side: either may see it first
+
+
+@pytest.mark.parametrize("target", ["run folder", "events log"])
+def test_worker_run_code_writing_into_var_is_caught(denv, target):
+    def t2(spec, n, emit):
+        if target == "run folder":
+            (config.RUNS / spec.run_id / "charter.json").write_text("{}")
+        else:
+            (config.LOGS / f"{spec.run_id}.events.jsonl").write_text("")  # wipe the log
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": t2})))
+    assert out.status == UnitStatus.guard_blocked
+    if target == "run folder":  # (a wiped log can't be read back: the run's end state says it)
+        esc = next(e for e in of(events, "guard_blocked") if e.data["kind"] == "escape")
+        assert any("charter.json" in p for p in esc.data["problems"]) and "W2 · T2" in esc.data["running"]
 
 
 @pytest.mark.slow  # a full delegate run: over 5 s
@@ -419,6 +452,7 @@ def test_load_meter_is_a_pure_function_of_the_events_and_lands_in_report_and_ind
     log.ours("run_finished", "failed", status="failed")
     ld = loadmeter.compute(read_events(log.path))
     assert ld["manager"] == {"calls": 2, "tokens": 2000, "context_tokens": 1800, "cost_usd": 0.04}
+    assert [(c["purpose"], c["context_tokens"]) for c in ld["manager_calls"]] == [("plan", 900), ("decide", 900)]
     assert ld["workers"]["calls"] == 2 and ld["workers"]["time_s"] == 8.0
     assert ld["decisions"]["tasks_planned"] == 2 and ld["decisions"]["proposals_decided"] == 1
     assert ld["decisions"]["reworks"] == 1 and ld["decisions"]["total"] == 4
@@ -456,6 +490,124 @@ def test_a_worker_that_gives_up_on_working_code_is_judged_by_the_check(denv):
     out, events, _ = denv(default_handlers(task_result=by_task({"T1": quitter})))
     assert out.status == UnitStatus.done
     assert [e.data["passed"] for e in of(events, "task_check") if e.task_id == "T1"] == [True]
+    mm = of(events, "report_mismatch")
+    assert [e.task_id for e in mm] == ["T1"] and fold_unit(events)["mismatches"][0]["claimed"] == "failed (tool_problem)"
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_worker_that_says_failed_and_wrote_nothing_gets_the_rework_round(denv):
+    def t2(spec, n, emit):
+        if spec.resume_session is None:
+            return {"status": "failed", "summary": "not sure", "failure_cause": "missing_context"}
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T2": t2})))
+    assert out.status == UnitStatus.done
+    assert [e.data["passed"] for e in of(events, "task_check") if e.task_id == "T2"] == [False, True]
+    assert [e.task_id for e in of(events, "task_rework")] == ["T2"] and not of(events, "report_mismatch")
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_budget_running_out_mid_graph_stops_before_the_next_start(denv):
+    import time
+
+    def t1(spec, n, emit):
+        time.sleep(0.5)  # T2 finishes first; when T1 finishes, T3 can't get a share
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1})), cost={"task_result": 0.95})
+    assert out.status == UnitStatus.over_budget
+    assert [e.task_id for e in of(events, "task_started")] == ["T1", "T2"]
+    assert [e.task_id for e in of(events, "task_waiting")] == ["T3"]
+    tg = json.loads((config.RUNS / out.run_id / "taskgraph.json").read_text())
+    assert {n["id"]: n["status"] for n in tg["graph"]["nodes"]} == {"T1": "done", "T2": "done", "T3": "waiting"}
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_task_that_owns_a_folder_may_create_files_in_it(denv):
+    plan = good_plan()
+    t2 = plan["tasks"][1]
+    t2["owns"], t2["check"]["test_file"] = ["kit/text.py", "tests/text/"], "tests/text/test_text.py"
+
+    def worker(spec, n, emit):
+        write_files(Path(spec.workdir), {"kit/text.py": FILES["T2"]["kit/text.py"],
+                                         "tests/text/test_text.py": FILES["T2"]["tests/test_text.py"],
+                                         "tests/text/words.txt": "Hello Big World\n"})
+        return done("T2")
+    out, events, eng = denv(default_handlers(plan=lambda spec, n, emit: plan, task_result=by_task({"T2": worker})))
+    assert out.status == UnitStatus.done, out.detail
+    assert not of(events, "guard_blocked")
+    spec = next(s for s in eng.specs if s.json_schema["title"] == "task_result" and "YOUR TASK: T2" in s.prompt)
+    assert "Edit(./tests/text/**)" in spec.tools
+    assert (config.RUNS / out.run_id / "final" / "tests" / "text" / "words.txt").is_file()
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_an_interface_change_reaches_a_task_that_is_running(denv):
+    import time
+    seen = []
+
+    def t1(spec, n, emit):  # the provider, still working when T2's proposal is accepted
+        seen.append(spec.prompt)
+        if len(seen) == 1:
+            time.sleep(0.8)
+        return honest_task_worker()(spec, n, emit)
+
+    def t2(spec, n, emit):
+        if "YOUR TASK: T2 —" in spec.prompt and "changed" not in spec.prompt:
+            return {"status": "need_change", "summary": "x",
+                    "proposal": {"interface": "to_money", "change": "to_money(value, places=2)", "why": "rounding"}}
+        return honest_task_worker()(spec, n, emit)
+    decide = lambda spec, n, emit: {"accept": True, "reason": "needed", "signature": "to_money(value, places=2) -> Decimal"}
+    out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1, "T2": t2}), interface_decision=decide))
+    assert out.status == UnitStatus.done, out.detail
+    dec = of(events, "interface_decided")[0]
+    assert dec.data["stale"] == ["T1"] and dec.data["decision"] == "accepted" and "ACCEPTED" in dec.summary
+    assert [e.task_id for e in of(events, "task_requeued")] == ["T1"]
+    assert len(seen) == 2 and "changed while you worked" in seen[1]
+
+
+@pytest.mark.slow  # a full delegate run: over 5 s
+def test_a_failed_fix_task_does_not_replan_the_next_audit_decides(denv):
+    review = lambda spec, n, emit: {"findings": [{"what": "slug keeps punctuation", "evidence": "kit/text.py line 2",
+                                                  "severity": "high", "done_check": "dc2"}] if n == 0 else [],
+                                    "summary": "x"}
+
+    def t2(spec, n, emit):
+        if "whole-result audit failed" in spec.prompt:
+            return {"status": "failed", "summary": "can't", "failure_cause": "other"}
+        return honest_task_worker()(spec, n, emit)
+    out, events, _ = denv(default_handlers(review=review, task_result=by_task({"T2": t2})))
+    assert not of(events, "replan")
+    assert out.status == UnitStatus.done  # its old files stand; round 1's audit passes
+    assert [v["passed"] for v in fold_unit(events)["verdicts"]] == [False, True]
+
+
+def test_manager_context_counts_cached_input_and_is_recorded_per_call_with_the_task_count(tmp_path):
+    from kernel import loadmeter
+    from log.events import EventLog
+    log = EventLog(tmp_path / "r.events.jsonl", "r", "claude")
+    log.ours("plan_accepted", "", taskgraph={"graph": {"nodes": [{"id": "T1"}, {"id": "T2"}, {"id": "T3"}]}})
+    c = log.for_call("d")
+    c.ours("call_started", "", purpose="decide")
+    c.ours("call_finished", "", purpose="decide", cost_usd=0.01,
+           tokens={"input_tokens": 3, "cache_read_input_tokens": 7000, "cache_creation_input_tokens": 1000,
+                   "output_tokens": 50})
+    ld = loadmeter.compute(read_events(log.path))
+    assert ld["manager"]["context_tokens"] == 8003
+    assert ld["manager_calls"] == [{"purpose": "decide", "context_tokens": 8003, "tasks": 3, "cost_usd": 0.01}]
+
+
+def test_ownership_of_a_folder_covers_the_files_under_it():
+    from kernel.guard import ownership_violations
+    before, after = {"a.py": b"1"}, {"a.py": b"1", "pkg/x.py": b"2", "pkg/sub/y.py": b"3", "other.py": b"4"}
+    assert ownership_violations(before, after, ["pkg/"]) == ["created other.py"]
+
+
+def test_a_task_may_read_only_its_ancestors_files():
+    plan = good_plan()
+    plan["tasks"][1]["reads"] = ["kit/money.py"]  # T2 doesn't depend on T1
+    errors = plan_mod.validate(plan_mod.Plan.model_validate(plan), charter_obj())
+    assert errors == ["T2 reads kit/money.py owned by T1 but doesn't depend on T1"]
+    assert "only its own files and files owned by tasks it depends" in plan_mod.prompt(charter_obj(), [], 8)
 
 
 def test_the_planner_is_told_where_cross_task_checks_go():

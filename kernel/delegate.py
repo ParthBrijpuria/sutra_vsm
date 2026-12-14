@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kernel import charter as charter_mod, config, loadmeter, mode as mode_mod, plan as plan_mod, s2
-from kernel.guard import ownership_violations
+from kernel.guard import EscapeWatch, ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
-from log.events import read_events
+from log.events import Event
 from sandbox.manager import IGNORED_NAMES, _copy_tree, _rmtree, snapshot_files
 
 if TYPE_CHECKING:
@@ -125,6 +125,9 @@ def packet(charter: charter_mod.Charter, t: "plan_mod.TaskSpec", ifaces: "s2.Int
               "FILES YOU OWN (the only files you may create or change):", *[f"- {o}" for o in t.owns], ""]
     if t.reads:
         lines += ["FILES TO READ:", *[f"- {r}" for r in t.reads], ""]
+    lines += [f"RUN YOUR TEST with exactly: python -m pytest -q {norm_test(t)}  (you may pipe it into tail -n 30). "
+              "You are already in the project folder: no cd, no absolute paths.",
+              "Your test may import only your own files and the files listed under FILES TO READ.", ""]
     lines += ["INTERFACES YOU PROVIDE (implement exactly):", *(provides or ["- (none)"]), "",
               "INTERFACES YOU USE (call exactly as written; they exist or will exist):", *(uses or ["- (none)"]),
               f"All interfaces are in {s2.INTERFACES_FILE} (read-only).", ""]
@@ -135,6 +138,10 @@ def packet(charter: charter_mod.Charter, t: "plan_mod.TaskSpec", ifaces: "s2.Int
     lines += ["Finish with status done only if your test passes. If an interface can't work as written, finish "
               "with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."]
     return "\n".join(lines)
+
+
+def norm_test(t: "plan_mod.TaskSpec") -> str:
+    return plan_mod.norm_path(t.check.test_file)
 
 
 def rework_note(tid: str, checks: list[dict]) -> str:
@@ -173,14 +180,22 @@ class Delegation:
         self.concurrency = max(1, min(conc, lim.max_parallel))
         self.sched = Scheduler(tg, self.concurrency)
         self.ifaces = s2.Interfaces(tg.plan.interfaces, ctx.run_dir / s2.INTERFACES_FILE)
-        self.merge_lock = threading.Lock()
+        self.merge_lock = threading.RLock()
         self.attempts: dict[str, int] = {}
         self.notes: dict[str, str] = {}
         self.kinds: dict[str, str] = {}  # task | fix | requeue
         self.proposed: dict[str, int] = {}
         self.waiting_logged: set[str] = set()
         self.replans = 0
+        self.stale: set[str] = set()  # running tasks whose interface changed under them (S5)
+        self.fixing = False  # inside an integration round: a failed fix task doesn't replan (S6)
         self.stop: Exception | None = None
+        self.escaped: str | None = None
+        self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id,
+                                 {"taskgraph.json": lambda f: self.tg.matches_file(f),
+                                  s2.INTERFACES_FILE: lambda f: self.ifaces.matches_file(f)})
+        self._events: list[Event] = []  # the load meter reads the log incrementally
+        self._log_pos = 0
         self.started = time.monotonic()
         self.base_tools = config.role_config("task_worker").tools or []
         self._watch(tg)
@@ -193,10 +208,20 @@ class Delegation:
                               _task_id=tid, _worker=info.get("worker"))
         tg.on_change = changed
 
+    def _new_events(self) -> list[Event]:
+        """The event log so far; only the lines added since the last look are read and parsed."""
+        with open(self.ctx.log.path, "rb") as f:
+            f.seek(self._log_pos)
+            chunk = f.read()
+        end = chunk.rfind(b"\n") + 1  # a line still being written waits for next time
+        self._log_pos += end
+        self._events += [Event.model_validate_json(line) for line in chunk[:end].splitlines() if line.strip()]
+        return self._events
+
     def _sample(self, trigger: str) -> None:
         """A load_sample after each decision: the load meter's series."""
         tg = self.tg
-        data = loadmeter.sample(read_events(self.ctx.log.path), trigger, running=len(self.sched.lanes),
+        data = loadmeter.sample(self._new_events(), trigger, running=len(self.sched.lanes),
                                 done=sum(1 for t in tg.order() if tg.status[t] == "done"))
         self.ctx.log.ours("load_sample", f"{trigger} · {data['decisions']} decisions · "
                                          f"{data['manager_tokens']} manager tokens", **data)
@@ -217,6 +242,24 @@ class Delegation:
                 return None
         return share_usd, share_turns
 
+    # -- the escape watch (B1) -----------------------------------------------------------------
+    def _verify(self, where: str, tag: dict | None = None) -> None:
+        """Does the disk match the kernel's record (work manifest, run folder, logs)? If not,
+        code some call ran wrote where no rule let it: stop the unit, naming every call that
+        ran since the last clean check."""
+        with self.merge_lock:
+            if self.escaped:
+                raise UnitStopType()(UnitStatus.guard_blocked, self.escaped)
+            problems = self.watch.problems()
+            if not problems:
+                return
+            who = self.watch.suspects()
+            self.escaped = (f"files changed that only the kernel may change ({where}): {problems[0]}; "
+                            f"running since the last clean check: {', '.join(who) or 'nothing'}")
+            self.ctx.log.ours("guard_blocked", f"escape ({where}): {problems[0]}"[:120], kind="escape",
+                              reason=self.escaped, problems=problems, running=who, **(tag or {}))
+            raise UnitStopType()(UnitStatus.guard_blocked, self.escaped)
+
     # -- one task, in a worker thread ----------------------------------------------------
     def run_task(self, tid: str, lane: str, share: tuple) -> TaskRun:
         try:
@@ -231,8 +274,10 @@ class Delegation:
         tag = {"_task_id": tid, "_worker": lane}
         n = self.attempts[tid] = self.attempts.get(tid, 0) + 1
         kind = self.kinds.get(tid, "task")
+        label = f"{lane} · {tid}"
         ws = ctx.sandbox.base / "tasks" / f"{tid}-{n}"
         with self.merge_lock:  # a consistent copy of the merged folder: its dependencies are in it
+            self._verify(f"before {tid} starts", tag)
             _rmtree(ws)
             _copy_tree(ctx.sandbox.work, ws, IGNORED_NAMES)
         self.ifaces.write(ws / s2.INTERFACES_FILE)
@@ -241,13 +286,19 @@ class Delegation:
         prompt = packet(self.charter, t, self.ifaces, self.tg.plan.layout, self.notes.pop(tid, None))
         log.ours("task_started", f"{tid} on {lane} · {kind} #{n} · {t.title}"[:120], kind=kind, attempt=n,
                  reserve_usd=share[0], reserve_turns=share[1], workspace=str(ws), packet=prompt, **tag)
-        call = None
+        call, checks, said_failed, worker_cause = None, [], False, None
         for round_ in range(ctx.task.limits.task_rework + 1):
             events: list = []
-            call, res = ctx.call("task", "task_worker", prompt if round_ == 0 else rework_note(tid, checks),
-                                 schema=TASK_SCHEMA, workdir=ws, tools=s2.worker_tools(t, self.base_tools),
-                                 reserve_usd=share[0], reserve_turns=share[1], task_id=tid, worker=lane,
-                                 capture=events, round_=round_, resume=call if round_ else None)
+            said_failed = False  # this round's claim
+            token = self.watch.enter(label)
+            try:
+                call, res = ctx.call("task", "task_worker", prompt if round_ == 0 else rework_note(tid, checks),
+                                     schema=TASK_SCHEMA, workdir=ws, tools=s2.worker_tools(t, self.base_tools),
+                                     reserve_usd=share[0], reserve_turns=share[1], task_id=tid, worker=lane,
+                                     capture=events, round_=round_, resume=call if round_ else None)
+            finally:
+                alongside = self.watch.leave(token)
+            self._verify(f"after {tid}'s call", tag)
             r = res.structured if isinstance(res.structured, dict) else {}
             status = r.get("status") if r.get("status") in ("done", "failed", "need_help", "need_change") else "failed"
             cause = r.get("failure_cause") if r.get("failure_cause") in CAUSES else None
@@ -264,14 +315,17 @@ class Delegation:
                      proposal=r.get("proposal"), question=r.get("question"), call_id=call.call_id,
                      cost_usd=call.cost_usd, duration_s=call.duration_s, round=round_, kind=kind, attempt=n, **tag)
             if viol:
-                log.ours("guard_blocked", f"ownership ({lane} · {tid}): {viol[0]}"[:120], kind="ownership",
-                         reason=f"{tid} changed files it doesn't own", problems=viol, call_id=call.call_id, **tag)
+                others = sorted(alongside)
+                log.ours("guard_blocked", f"ownership ({label}): {viol[0]}"[:120], kind="ownership",
+                         reason=f"{tid}'s copy changed outside its owned files" +
+                         (f" (also running then: {', '.join(others)})" if others else ""),
+                         problems=viol, running=[label, *others], call_id=call.call_id, **tag)
                 return TaskRun(tid, lane, "failed", "other", f"changed files it doesn't own: {', '.join(viol)[:200]}")
-            wrote = any(after.get(p) != before.get(p) for p in set(after) | set(before) if s2.owned(t, p))
-            if status == "failed" and wrote:
-                # The worker gave up, but its files are there: our check decides, not its claim
-                # (live: a worker whose own pytest call was denied reported failure on working code).
-                log.ours("task_status", f"{tid}: worker said failed ({cause}); checking its files anyway",
+            if status == "failed":
+                # A claim of failure is checked like a claim of success: our check decides
+                # (live: a worker whose pytest call was denied reported failure on working code).
+                said_failed, worker_cause = True, cause
+                log.ours("task_status", f"{tid}: worker said failed ({cause}); the check decides",
                          status="checking", **tag)
                 status = "done"
             if status != "done":
@@ -279,29 +333,47 @@ class Delegation:
                     cause = cause or "missing_context"
                 return TaskRun(tid, lane, status, cause or ("other" if status == "failed" else None),
                                r.get("summary") or "", r.get("proposal"), r.get("question"))
+            # The check runs on a CANDIDATE: the merged folder plus this task's files. Only a
+            # passing task is copied back, so failing files never reach work or other tasks.
+            changes = s2.owned_changes(t, synced, after)
+            name = f"check-{tid}-{n}-{round_}"
             with self.merge_lock:
-                copied, conflicts = s2.copy_back(ws, ctx.sandbox.work, t, synced, after)
-                if conflicts:
-                    log.ours("merge_conflict", f"BUG: {tid} owned files changed by someone else: {conflicts[0]}"[:120],
-                             files=conflicts, **tag)
-                    return TaskRun(tid, lane, "failed", "other", f"merge conflict on {', '.join(conflicts)}")
-                log.ours("merge_done", f"{tid}: {len(copied)} file(s) copied back", files=copied, **tag)
-                copy = ctx.sandbox.copy_work(f"check-{tid}-{n}-{round_}")
+                self._verify(f"before {tid}'s check", tag)
+                cand = ctx.sandbox.copy_work(name)
+            s2.apply(cand, changes)
             self.tg.set(tid, "checking", worker=lane)
             mine = sorted(p for p in after if s2.owned(t, p))
-            checks = s2.check_task(copy, ctx.sandbox.base / f"check-{tid}-{n}-{round_}-scratch", t, mine)
+            ctoken = self.watch.enter(f"check {tid}")
+            try:
+                checks = s2.check_task(cand, ctx.sandbox.base / f"{name}-scratch", t, mine)
+            finally:
+                self.watch.leave(ctoken)
+            self._verify(f"after {tid}'s check", tag)
             ok = all(c["passed"] for c in checks)
             log.ours("task_check", f"{tid}: {'pass' if ok else 'FAIL'} · " +
                      "; ".join(f"{c['name']} {c['detail']}" for c in checks if not c["passed"])[:100],
                      passed=ok, checks=checks, round=round_, **tag)
             if ok:
+                with self.merge_lock:
+                    self._verify(f"before {tid}'s copy-back", tag)
+                    copied, conflicts = s2.copy_back(ws, ctx.sandbox.work, t, synced, after)
+                    if conflicts:
+                        log.ours("merge_conflict", f"BUG: {tid} owned files changed by someone else: {conflicts[0]}"[:120],
+                                 files=conflicts, **tag)
+                        return TaskRun(tid, lane, "failed", "other", f"merge conflict on {', '.join(conflicts)}")
+                    self.watch.merged({p: after.get(p) for p in copied})
+                log.ours("merge_done", f"{tid}: {len(copied)} file(s) copied back", files=copied, **tag)
+                if said_failed:
+                    log.ours("report_mismatch", f"{tid}: worker said failed ({worker_cause}) but its check passes",
+                             kind="task_failed_claim", claimed=f"failed ({worker_cause})", actual="its check passes",
+                             **tag)
                 return TaskRun(tid, lane, "done", None, r.get("summary") or "")
             if round_ < ctx.task.limits.task_rework:
                 log.ours("task_rework", f"{tid}: rework {round_ + 1}", round=round_ + 1,
                          reasons=[c["detail"] for c in checks if not c["passed"]], **tag)
                 self.tg.set(tid, "rework", worker=lane)
                 before = after
-        return TaskRun(tid, lane, "failed", "other", "its own check still fails after rework")
+        return TaskRun(tid, lane, "failed", worker_cause or "other", "its own check still fails after rework")
 
     # -- the decision loop (step 5) --------------------------------------------------------
     def run_queue(self) -> None:
@@ -332,6 +404,8 @@ class Delegation:
                         return
                     if any(tg.status[t] == "waiting" for t in tg.order()):
                         raise UnitStopType()(UnitStatus.over_budget, "not enough budget left to start the remaining tasks")
+                    if self.fixing:  # failed fix tasks: no replan, the next audit decides (S6)
+                        return
                     if self._replan():
                         continue
                     failed = [t for t in tg.order() if tg.status[t] == "failed"]
@@ -353,6 +427,14 @@ class Delegation:
             tg.set(r.tid, "failed", cause="stopped")
             self.stop = self.stop or r.stop
             return
+        if r.tid in self.stale:  # an interface it uses changed while it ran: do it again (S5)
+            self.stale.discard(r.tid)
+            self.sched.finish(r.tid, True)
+            self.kinds[r.tid] = "requeue"
+            tg.set(r.tid, "pending")
+            log.ours("task_requeued", f"{r.tid} requeued: an interface it uses changed while it ran ({r.status})",
+                     reason="interface_changed", returned=r.status, _task_id=r.tid, _worker=r.lane)
+            return
         if r.status == "done":
             self.sched.finish(r.tid, True)
             tg.set(r.tid, "done", worker=r.lane)
@@ -364,6 +446,9 @@ class Delegation:
             return
         cause = r.cause or ("bad_interface" if r.status == "need_change" else "other")
         tg.set(r.tid, "failed", worker=r.lane, cause=cause, detail=r.summary[:300])
+        if self.fixing:  # a fix task that failed: its old files stay; the next audit decides (S6)
+            self.sched.finish(r.tid, True)
+            return
         for b in self.sched.finish(r.tid, False):
             tg.set(b, "blocked", by=r.tid)
             log.ours("task_blocked", f"{b} blocked: {r.tid} failed", by=r.tid, _task_id=b)
@@ -376,15 +461,22 @@ class Delegation:
         users = [t.id for t in tg.plan.tasks if name in t.interfaces.uses or name in t.interfaces.provides]
         log.ours("interface_proposed", f"{r.tid} proposes a change to {name}: {r.proposal.get('change', '')}"[:120],
                  interface=name, proposal=r.proposal, _task_id=r.tid, _worker=r.lane)
+        with self.merge_lock:  # the decider reads a copy: nothing but copy-back touches work
+            view = ctx.sandbox.copy_work(f"decide-{r.tid}-{self.proposed.get(r.tid, 0)}")
         _call, res = ctx.call("decide", "decider", s2.decision_prompt(r.tid, r.proposal, iface, users),
-                              schema=s2.DECISION_SCHEMA, workdir=ctx.sandbox.work, task_id=r.tid)
+                              schema=s2.DECISION_SCHEMA, workdir=view, task_id=r.tid)
         d = res.structured if isinstance(res.structured, dict) else {}
         accept = bool(d.get("accept")) and iface is not None
-        requeued = []
+        requeued, stale = [], []
         if accept:
             self.ifaces.change(name, d.get("signature"), d.get("notes"))
             for t in tg.order():
-                if t == r.tid or (t in users and tg.status[t] == "done"):
+                if t != r.tid and t in users and t in self.sched.lanes:  # running on the old notes
+                    stale.append(t)
+                    self.stale.add(t)
+                    self.notes[t] = (f"Interface {name} changed while you worked (accepted proposal from {r.tid}): "
+                                     f"{self.ifaces.items[name].signature} | {self.ifaces.items[name].notes}")
+                elif t == r.tid or (t in users and tg.status[t] == "done"):
                     requeued.append(t)
                     self.kinds[t] = "requeue"
                     self.notes[t] = (f"Interface {name} changed (accepted proposal from {r.tid}): "
@@ -396,9 +488,11 @@ class Delegation:
             self.kinds[r.tid] = "requeue"
             requeued.append(r.tid)
             tg.set(r.tid, "pending")
-        log.ours("interface_decided", f"{name}: {'accepted' if accept else 'rejected'} · requeued "
-                                      f"{', '.join(requeued) or 'none'}"[:120], interface=name, accept=accept,
-                 reason=d.get("reason"), requeued=requeued, interfaces_version=self.ifaces.version,
+        line = (f"decider: {name} {'ACCEPTED' if accept else 'REJECTED'} · requeued {', '.join(requeued) or 'none'}"
+                + (f" · stale {', '.join(stale)}" if stale else "") + f" · {d.get('reason') or ''}")
+        log.ours("interface_decided", line[:120], interface=name, accept=accept, decision="accepted" if accept
+                 else "rejected", reason=d.get("reason"), requeued=requeued, stale=stale,
+                 interfaces_version=self.ifaces.version,
                  interface_now=self.ifaces.items[name].model_dump() if name in self.ifaces.items else None,
                  _task_id=r.tid)
 
@@ -415,7 +509,9 @@ class Delegation:
                   "\n\nREPLAN. These tasks are DONE; don't list them again, don't own their files (you may depend "
                   "on them):\n" + "\n".join(f"- {t.id} {t.title}: owns {', '.join(t.owns)}" for t in done) +
                   f"\n\nThese FAILED:\n{why}\n\nReturn tasks for the remaining work only (new ids).")
-        _call, res = ctx.call("plan", "planner", prompt, schema=plan_mod.plan_schema(), workdir=ctx.sandbox.work,
+        with self.merge_lock:
+            view = ctx.sandbox.copy_work(f"replan-{self.replans}")
+        _call, res = ctx.call("plan", "planner", prompt, schema=plan_mod.plan_schema(), workdir=view,
                               round_=10 + self.replans)
         new, errors = plan_mod.parse(res.structured)
         merged = None
@@ -494,7 +590,13 @@ class Delegation:
         lim = self.ctx.task.limits
         passed, checks, findings = False, [], []
         for round_ in range(lim.integration_rounds + 1):
-            passed, checks, findings = self.audit_fn(self.ctx, self.charter, round_)
+            self._verify(f"before audit {round_}")
+            token = self.watch.enter(f"audit {round_}")
+            try:
+                passed, checks, findings = self.audit_fn(self.ctx, self.charter, round_)
+            finally:
+                self.watch.leave(token)
+            self._verify(f"after audit {round_}")
             if passed or round_ == lim.integration_rounds:
                 return passed, checks, findings, round_
             targets = self.fix_targets(checks, findings)
@@ -506,7 +608,11 @@ class Delegation:
                 self.notes[t] = ("The whole-result audit failed on your part:\n" + "\n".join(f"- {p}" for p in problems)
                                  + "\nFix it in your owned files and run your test.")
                 self.tg.set(t, "pending")
-            self.run_queue()
+            self.fixing = True
+            try:
+                self.run_queue()
+            finally:
+                self.fixing = False
         return passed, checks, findings, lim.integration_rounds
 
     def summary(self) -> dict:
@@ -517,7 +623,7 @@ class Delegation:
                           for t in tg.order()],
                 "concurrency": self.concurrency, "replans": self.replans,
                 "interfaces_version": self.ifaces.version, "wall_s": round(time.monotonic() - self.started, 2),
-                "load": loadmeter.compute(read_events(self.ctx.log.path))}
+                "load": loadmeter.compute(self._new_events())}
 
 
 def UnitStopType():

@@ -71,6 +71,17 @@ roles:
       - "Bash(pytest*)"
       - "Bash(node *)"
       - "Bash(cd *)"
+      # piping test output into tail/head: exact forms only (a wildcard would let tail read any file)
+      - "Bash(tail -20)"
+      - "Bash(tail -30)"
+      - "Bash(tail -50)"
+      - "Bash(tail -n 20)"
+      - "Bash(tail -n 30)"
+      - "Bash(tail -n 50)"
+      - "Bash(head -20)"
+      - "Bash(head -50)"
+      - "Bash(head -n 20)"
+      - "Bash(head -n 50)"
 
   # S2 decider: accepts or rejects a worker's interface-change proposal. No tools: it judges text.
   decider:

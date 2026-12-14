@@ -63,6 +63,7 @@ function Coordinator({ s }: { s: Coordination }) {
         <div className="muted">{p.proposal?.why}</div>
         {p.reason && <div>Decision · {p.reason}</div>}
         {!!p.requeued.length && <div>Requeued · {p.requeued.join(", ")}</div>}
+        {!!p.stale?.length && <div>Running on the old notes, redone when they return · {p.stale.join(", ")}</div>}
       </div>
     </div>)}
     <h3>Merges · {s.merges.length}</h3>
