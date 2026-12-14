@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from pathlib import Path
 
 from log.events import Event, read_events
@@ -17,7 +18,7 @@ from log.units import fold_unit
 # Columns added after Stage 0: an older index.sqlite gets them on connect (or run `vsm reindex`).
 _ADDED = {"runs": ["mode TEXT", "unit_id TEXT", "calls INTEGER", "budget_usd REAL", "rework_rounds INTEGER",
                    "audit_passed INTEGER", "title TEXT"],
-          "events_index": ["call_id TEXT", "unit_id TEXT"]}
+          "events_index": ["call_id TEXT", "unit_id TEXT", "task_id TEXT", "worker TEXT"]}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -40,11 +41,16 @@ CREATE TABLE IF NOT EXISTS calls (
 );
 CREATE TABLE IF NOT EXISTS events_index (
     run_id TEXT, seq INTEGER, time TEXT, src TEXT, type TEXT, turn INTEGER, summary TEXT,
-    call_id TEXT, unit_id TEXT,
+    call_id TEXT, unit_id TEXT, task_id TEXT, worker TEXT,
     PRIMARY KEY (run_id, seq)
 );
 CREATE INDEX IF NOT EXISTS events_by_type ON events_index(type);
 """
+
+
+# One SQLite writer per process: parallel workers (and the UI's refresh thread) queue here
+# instead of racing for SQLite's file lock. Across processes, connect()'s timeout waits.
+_WRITE_LOCK = threading.RLock()
 
 
 def connect(db_path: Path) -> sqlite3.Connection:
@@ -52,12 +58,14 @@ def connect(db_path: Path) -> sqlite3.Connection:
     # Several writers (the kernel, the UI's refresh) may index at once: wait for the lock.
     con = sqlite3.connect(db_path, timeout=30)
     con.row_factory = sqlite3.Row
-    con.executescript(SCHEMA)
-    for table, cols in _ADDED.items():
-        have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
-        for col in cols:
-            if col.split()[0] not in have:
-                con.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+    with _WRITE_LOCK:
+        con.executescript(SCHEMA)
+        for table, cols in _ADDED.items():
+            have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+            for col in cols:
+                if col.split()[0] not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+        con.commit()
     return con
 
 
@@ -123,7 +131,7 @@ def index_run(con: sqlite3.Connection, events_path: Path) -> str | None:
     if not events:
         return None
     row = summarize(events)
-    with con:  # one transaction: on any error it is rolled back, so no lock is left behind
+    with _WRITE_LOCK, con:  # one transaction: on any error it is rolled back, so no lock is left behind
         _write_run(con, row, events)
     return row["run_id"]
 
@@ -132,9 +140,10 @@ def _write_run(con: sqlite3.Connection, row: dict, events: list[Event]) -> None:
     cols = ",".join(row)
     con.execute(f"INSERT OR REPLACE INTO runs ({cols}) VALUES ({','.join('?' * len(row))})", list(row.values()))
     con.execute("DELETE FROM events_index WHERE run_id = ?", (row["run_id"],))
-    con.executemany("INSERT INTO events_index (run_id, seq, time, src, type, turn, summary, call_id, unit_id) "
-                    "VALUES (?,?,?,?,?,?,?,?,?)",
-                    [(e.run_id, e.seq, e.time, e.src, e.type, e.turn, e.summary, e.call_id, e.unit_id) for e in events])
+    con.executemany("INSERT INTO events_index (run_id, seq, time, src, type, turn, summary, call_id, unit_id, task_id, "
+                    "worker) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    [(e.run_id, e.seq, e.time, e.src, e.type, e.turn, e.summary, e.call_id, e.unit_id, e.task_id,
+                      e.worker) for e in events])
     con.execute("DELETE FROM calls WHERE run_id = ?", (row["run_id"],))
     con.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", call_rows(events))
 

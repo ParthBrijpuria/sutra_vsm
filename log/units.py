@@ -8,6 +8,35 @@ from log.events import Event
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*"}
 
 
+# Charter field names: Stage 1 wrote deliverable / for_whom / source; Stage 2 writes the plan's
+# transformation / customer / source_trace. Folded charters carry both, so every reader works
+# on every run.
+_ALIASES = (("transformation", "deliverable"), ("customer", "for_whom"))
+
+
+def _both_names(item: dict) -> dict:
+    item = dict(item)
+    src = item.get("source_trace", item.get("source"))
+    if src is not None:
+        item["source_trace"] = item["source"] = src
+    return item
+
+
+def normalize_charter(c: dict | None) -> dict | None:
+    if not c:
+        return c
+    c = dict(c)
+    for new, old in _ALIASES:
+        val = c.get(new, c.get(old))
+        c[new] = c[old] = val
+    for k in ("done_checks", "constraints"):
+        c[k] = [_both_names(x) for x in c.get(k) or []]
+    for d in c["done_checks"]:
+        d.setdefault("test_idea", d.get("text"))
+        d.setdefault("text", d.get("test_idea"))
+    return c
+
+
 def fold_unit(events: list[Event]) -> dict | None:
     start = next((e for e in events if e.type == "unit_started"), None)
     if start is None:
@@ -38,9 +67,9 @@ def fold_unit(events: list[Event]) -> dict | None:
             if d.get("ledger"):
                 unit["ledger"].append(d["ledger"])
         elif e.type == "charter_set":
-            unit["charter"] = d.get("charter")
+            unit["charter"] = normalize_charter(d.get("charter"))
         elif e.type == "invented_scope":
-            unit["invented_scope"] += d.get("removed") or []
+            unit["invented_scope"] += [_both_names(x) for x in d.get("removed") or []]
         elif e.type == "needs_human":
             unit["questions"] = d.get("questions") or []
         elif e.type == "human_answer":

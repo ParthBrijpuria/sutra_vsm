@@ -11,8 +11,9 @@ kernel/runner.py, this module never builds an agent command or starts a process 
 from __future__ import annotations
 
 import json
-import traceback
 import re
+import threading
+import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +23,7 @@ from pydantic import ValidationError
 
 from adapters.base import AgentEvent, RunResult, RunSpec, Status
 from kernel import audit, charter as charter_mod, config, report as report_mod, versions
+from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
 from kernel.runner import _config_guard, make_engine
@@ -89,72 +91,101 @@ class Ctx:
     clarifications: list[str] = field(default_factory=list)
     paused: dict | None = None  # {"round", "call_id"} while a worker waits for a human answer
 
+    gate: UsageGate = field(default_factory=UsageGate)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def _engine(self, name: str):
+        with self._lock:
+            if name not in self.engines:
+                self.engines[name] = make_engine(name)
+            return self.engines[name]
+
     # -- one engine call, with S3 limits around it ------------------------------------------
     def call(self, purpose: str, role: str, prompt: str, *, schema: dict | None, workdir: Path,
-             round_: int = 0, resume: Call | None = None) -> tuple[Call, RunResult]:
-        refused = self.ledger.refuse_reason()
+             round_: int = 0, resume: Call | None = None, tools: list[str] | None = None,
+             reserve_usd: float | None = None, reserve_turns: int | None = None,
+             task_id: str | None = None, worker: str | None = None) -> tuple[Call, RunResult]:
+        """Safe to call from several threads at once (Stage 2 workers). `reserve_*` is this call's
+        share of the unit budget (None = all that's left, as for a lone Stage 1 call); `tools`
+        replaces the role's allow-list (a task worker's per-file Edit rules)."""
+        tag = {"_task_id": task_id, "_worker": worker}
+        if not self.gate.is_open():
+            self.log.ours("guard_blocked", f"usage: refused the {purpose} call · usage limit hit earlier",
+                          kind="usage", reason=self.gate.reason, refused=purpose, **tag)
+            raise UnitStop(UnitStatus.usage_limited, self.gate.reason or "usage limit")
+        call_id = str(uuid.uuid4())
+        held, refused = self.ledger.reserve(call_id, reserve_usd, reserve_turns)
         if refused:
             kind, reason = refused
             self.log.ours("guard_blocked", f"{kind}: refused the {purpose} call · {reason}", kind=kind,
-                          reason=reason, refused=purpose)
+                          reason=reason, refused=purpose, **tag)
             raise UnitStop(UnitStatus.timed_out if kind == "time" else UnitStatus.over_budget, reason)
 
-        over = self.options if purpose == "work" else {}
-        rc = config.role_config(role, engine=over.get("engine"), model=over.get("model"))
-        eng = self.engines.get(rc.engine) or self.engines.setdefault(rc.engine, make_engine(rc.engine))
-        limits = self.task.limits
-        turns_left, usd_left, secs_left = self.ledger.left_turns(), self.ledger.left_usd(), self.ledger.left_s()
-        max_turns = rc.max_turns or limits.max_turns
-        if turns_left is not None:
-            max_turns = min(max_turns or turns_left, turns_left)
-        timeout = int(min(limits.timeout_s, secs_left)) if secs_left is not None else limits.timeout_s
-        call = Call(call_id=str(uuid.uuid4()), purpose=purpose, round=round_, role=rc.role, engine=rc.engine,
-                    model=rc.model, resumes=resume.call_id if resume else None)
-        spec = RunSpec(run_id=self.run_id, call_id=call.call_id, engine=rc.engine, prompt=prompt,
-                       role_prompt=config.role_prompt(rc.role), model=rc.model, workdir=str(workdir),
-                       tools=rc.tools, max_budget_usd=usd_left, max_turns=max_turns, timeout_s=timeout,
-                       json_schema=schema, resume_session=resume.session_id if resume else None,
-                       deny_read=config.protected_paths())
-        call.raw_log = str(eng.log_path(self.run_id, call.call_id))
-
-        self.log.start_call(call.call_id)
-        seen: list[Event] = []
-        self.log.listeners.append(seen.append)
-        self.log.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
-                                      f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
-                      engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
-                      budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
-                      permission=eng.permission_summary(spec))
-        self.guard.before_call()
         try:
-            result = eng.run(spec, self.sandbox.executor(), on_event=self.log.agent)
-        finally:
-            self.log.listeners.remove(seen.append)
+            over = self.options if purpose == "work" else {}
+            rc = config.role_config(role, engine=over.get("engine"), model=over.get("model"))
+            eng = self._engine(rc.engine)
+            limits = self.task.limits
+            usd_left, turns_left, secs_left = held["usd"], held["turns"], self.ledger.left_s()
+            max_turns = rc.max_turns or limits.max_turns
+            if turns_left is not None:
+                max_turns = min(max_turns or turns_left, turns_left)
+            timeout = int(min(limits.timeout_s, secs_left)) if secs_left is not None else limits.timeout_s
+            call = Call(call_id=call_id, purpose=purpose, round=round_, role=rc.role, engine=rc.engine,
+                        model=rc.model, resumes=resume.call_id if resume else None)
+            spec = RunSpec(run_id=self.run_id, call_id=call.call_id, engine=rc.engine, prompt=prompt,
+                           role_prompt=config.role_prompt(rc.role), model=rc.model, workdir=str(workdir),
+                           tools=tools if tools is not None else rc.tools, max_budget_usd=usd_left,
+                           max_turns=max_turns, timeout_s=timeout, json_schema=schema,
+                           resume_session=resume.session_id if resume else None,
+                           deny_read=config.protected_paths())
+            call.raw_log = str(eng.log_path(self.run_id, call.call_id))  # each call has its own raw log
+        except Exception:
+            self.ledger.release(call_id)
+            raise
+
+        clog = self.log.for_call(call.call_id, task_id, worker)
+        clog.ours("call_started", f"{purpose}{f' · round {round_}' if round_ else ''} · {rc.engine} "
+                                  f"{rc.model or 'default'}", purpose=purpose, round=round_, role=rc.role,
+                  engine=rc.engine, model=rc.model, resumes=call.resumes, raw_log=call.raw_log,
+                  budget_left_usd=usd_left, turns_left=turns_left, timeout_s=timeout,
+                  permission=eng.permission_summary(spec))
+        self.guard.before_call(call.call_id, " · ".join(x for x in (worker, task_id) if x) or purpose)
+        try:
+            result = eng.run(spec, self.sandbox.executor(), on_event=clog.agent)
+        except BaseException:
+            self.ledger.release(call.call_id)
+            self.guard.after_call([], workdir, call.call_id)
+            raise
         call.status, call.session_id, call.model = result.status.value, result.session_id, result.model or rc.model
         call.cost_usd, call.tokens, call.turns, call.duration_s = (result.cost_usd, result.tokens, result.turns,
                                                                    result.duration_s)
-        entry = self.ledger.add(call.call_id, purpose, result.cost_usd, result.tokens, result.turns)
-        self.log.ours("call_finished", f"{purpose} · {result.status.value} · "
-                                       f"{'$%.4f' % result.cost_usd if result.cost_usd is not None else 'cost n/a'}"
-                                       f" · {result.turns or 0} turns",
-                      purpose=purpose, round=round_, status=result.status.value, detail=result.detail,
-                      model=result.model, session_id=result.session_id, cost_usd=result.cost_usd,
-                      tokens=result.tokens, turns=result.turns, duration_s=result.duration_s,
-                      structured=result.structured, result_text=result.result_text, ledger=entry)
-        self.log.end_call()
-        self.calls.append(call)
+        entry = self.ledger.settle(call.call_id, purpose, result.cost_usd, result.tokens, result.turns)
+        clog.ours("call_finished", f"{purpose} · {result.status.value} · "
+                                   f"{'$%.4f' % result.cost_usd if result.cost_usd is not None else 'cost n/a'}"
+                                   f" · {result.turns or 0} turns",
+                  purpose=purpose, round=round_, status=result.status.value, detail=result.detail,
+                  model=result.model, session_id=result.session_id, cost_usd=result.cost_usd,
+                  tokens=result.tokens, turns=result.turns, duration_s=result.duration_s,
+                  structured=result.structured, result_text=result.result_text, ledger=entry)
+        with self._lock:
+            self.calls.append(call)
 
-        problems = self.guard.after_call(seen, workdir)
+        problems = self.guard.after_call(clog.events, workdir, call.call_id)
         if problems:
-            self.log.ours("guard_blocked", f"outside_write: {problems[0]}"[:120], kind="outside_write",
-                          reason="files changed outside the run folder", problems=problems, call_id=call.call_id)
+            who = f" ({' · '.join(x for x in (worker, task_id) if x)})" if worker or task_id else ""
+            self.log.ours("guard_blocked", f"outside_write{who}: {problems[0]}"[:120], kind="outside_write",
+                          reason="files changed outside the run folder", problems=problems, call_id=call.call_id,
+                          **tag)
             raise UnitStop(UnitStatus.guard_blocked, "; ".join(problems)[:500])
         if result.status in STOP_ON:
             status = STOP_ON[result.status]
+            if status == UnitStatus.usage_limited:
+                self.gate.close(result.detail or "usage limit reached", call.call_id)
             if status in (UnitStatus.over_budget, UnitStatus.timed_out):
                 kind = "budget" if status == UnitStatus.over_budget else "time"
                 self.log.ours("guard_blocked", f"{kind}: {purpose} call stopped · {result.detail or ''}"[:120],
-                              kind=kind, reason=result.detail, call_id=call.call_id)
+                              kind=kind, reason=result.detail, call_id=call.call_id, **tag)
             raise UnitStop(status, result.detail or result.status.value)
         return call, result
 
@@ -205,7 +236,7 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
         questions = [{"question": "None of the done checks I could write are grounded in the goal. "
                                   "How will we know the job is done?", "source": ""}]
     (ctx.run_dir / "charter.json").write_text(json.dumps(charter.model_dump(), indent=2), encoding="utf-8")
-    ctx.log.ours("charter_set", f"{len(charter.done_checks)} done checks · {charter.deliverable}"[:120],
+    ctx.log.ours("charter_set", f"{len(charter.done_checks)} done checks · {charter.transformation}"[:120],
                  charter=charter.model_dump())
     if questions:
         raise NeedsHuman(questions)

@@ -9,6 +9,7 @@ Nothing downstream needs to know which engine produced an agent event.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,64 +62,90 @@ class Event(BaseModel):
     # Stage 1 calls: the model's turn inside the call (1, 2, ...; 0 for kernel events).
     # Stage 0 runs (no call_id): 0 = first invocation, 1 = the follow-up.
     turn: int = 0
+    task_id: str | None = None  # Stage 2+: the delegated task this event belongs to
+    worker: str | None = None  # Stage 2+: the worker lane (W1, W2, ...) that ran it
     summary: str = ""
     data: dict[str, Any] = Field(default_factory=dict)
 
 
 class EventLog:
     """Appends events for one run. Flushes every line so `vsm show --follow` works
-    from another terminal while the run is in progress."""
+    from another terminal while the run is in progress.
+
+    Stage 2: several calls run at once. There is still ONE writer: every line goes through
+    one lock (sequence number, file append and listeners together), so lines never interleave
+    and seq stays gap-free. Each call writes through its own CallLog view, which carries the
+    call id, task and worker and counts that call's turns; nothing about a call is global."""
 
     def __init__(self, path: Path, run_id: str, engine: str):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.run_id, self.engine = run_id, engine
-        self.turn = 0
         self.unit_id: str | None = None
-        self.call_id: str | None = None  # set by the unit runner around each call
-        self._in_response = False
         self.listeners: list[Callable[[Event], None]] = []
+        self._lock = threading.RLock()
         self._seq = sum(1 for _ in open(self.path, encoding="utf-8")) if self.path.exists() else 0
 
-    def _write(self, src: str, type_: str, summary: str, data: dict) -> Event:
-        ev = Event(seq=self._seq, run_id=self.run_id, engine=self.engine, src=src, type=type_,
-                   time=now_iso(), turn=self.turn, summary=summary, data=data,
-                   unit_id=self.unit_id, call_id=self.call_id)
-        self._seq += 1
-        with open(self.path, "a", encoding="utf-8", newline="\n") as f:
-            f.write(ev.model_dump_json() + "\n")
-        for cb in self.listeners:
-            cb(ev)
-        return ev
+    def _write(self, src: str, type_: str, summary: str, data: dict, *, turn: int = 0,
+               call_id: str | None = None, task_id: str | None = None, worker: str | None = None) -> Event:
+        with self._lock:
+            ev = Event(seq=self._seq, run_id=self.run_id, engine=self.engine, src=src, type=type_,
+                       time=now_iso(), turn=turn, summary=summary, data=data, unit_id=self.unit_id,
+                       call_id=call_id, task_id=task_id, worker=worker)
+            self._seq += 1
+            with open(self.path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(ev.model_dump_json() + "\n")
+            for cb in list(self.listeners):
+                cb(ev)
+            return ev
 
-    def ours(self, type_: str, summary: str = "", /, **data: Any) -> Event:
+    def ours(self, type_: str, summary: str = "", /, *, _task_id: str | None = None, _worker: str | None = None,
+             **data: Any) -> Event:
         assert type_ in OUR_EVENTS, type_
-        if self.call_id is None:
-            return self._write("ours", type_, summary, data)
-        turn, self.turn = self.turn, 0  # kernel events have turn 0, even inside a call
-        try:
-            return self._write("ours", type_, summary, data)
-        finally:
-            self.turn = turn
-
-    def start_call(self, call_id: str) -> None:
-        self.call_id, self.turn, self._in_response = call_id, 0, False
-
-    def end_call(self) -> None:
-        self.call_id, self.turn, self._in_response = None, 0, False
+        return self._write("ours", type_, summary, data, task_id=_task_id, worker=_worker)
 
     def agent(self, ev: AgentEvent) -> Event:
-        if self.call_id is not None:
-            # A real turn number: a new turn starts when the model begins a response
-            # (message/thinking/tool_call) after anything else (start, tool results).
-            responding = ev.type in ("message", "thinking", "tool_call")
-            if responding and not self._in_response:
-                self.turn += 1
-            self._in_response = responding
+        """An agent event outside any call (e.g. an engine cleanup notice)."""
         data = dict(ev.data)
         if ev.time:
             data["engine_time"] = ev.time
         return self._write("agent", ev.type, ev.summary, data)
+
+    def for_call(self, call_id: str, task_id: str | None = None, worker: str | None = None) -> "CallLog":
+        return CallLog(self, call_id, task_id, worker)
+
+
+class CallLog:
+    """One call's view of the run log: stamps call_id / task_id / worker, counts the call's own
+    turns, and keeps the call's events (what the guard inspects afterwards)."""
+
+    def __init__(self, log: EventLog, call_id: str, task_id: str | None, worker: str | None):
+        self.log, self.call_id, self.task_id, self.worker = log, call_id, task_id, worker
+        self.turn = 0
+        self._in_response = False
+        self.events: list[Event] = []
+
+    def _w(self, src, type_, summary, data, turn) -> Event:
+        ev = self.log._write(src, type_, summary, data, turn=turn, call_id=self.call_id, task_id=self.task_id,
+                             worker=self.worker)
+        self.events.append(ev)
+        return ev
+
+    def ours(self, type_: str, summary: str = "", /, **data: Any) -> Event:
+        assert type_ in OUR_EVENTS, type_
+        return self._w("ours", type_, summary, data, 0)  # kernel events have turn 0, even inside a call
+
+    def agent(self, ev: AgentEvent) -> Event:
+        # A real turn number: a new turn starts when the model begins a response
+        # (message/thinking/tool_call) after anything else (start, tool results).
+        responding = ev.type in ("message", "thinking", "tool_call")
+        if responding and not self._in_response:
+            self.turn += 1
+        self._in_response = responding
+        data = dict(ev.data)
+        if ev.time:
+            data["engine_time"] = ev.time
+        return self._w("agent", ev.type, ev.summary, data, self.turn)
 
 
 def _parse_line(line: str) -> Event | None:

@@ -13,12 +13,12 @@
       "title": "Clarifications",
       "type": "array"
     },
-    "deliverable": {
-      "title": "Deliverable",
+    "transformation": {
+      "title": "Transformation",
       "type": "string"
     },
-    "for_whom": {
-      "title": "For Whom",
+    "customer": {
+      "title": "Customer",
       "type": "string"
     },
     "done_checks": {
@@ -29,9 +29,9 @@
             "title": "Test Idea",
             "type": "string"
           },
-          "source": {
+          "source_trace": {
             "description": "the exact words in the goal this check comes from",
-            "title": "Source",
+            "title": "Source Trace",
             "type": "string"
           },
           "id": {
@@ -43,7 +43,7 @@
         },
         "required": [
           "test_idea",
-          "source"
+          "source_trace"
         ],
         "title": "DoneCheck",
         "type": "object"
@@ -59,15 +59,15 @@
             "title": "Text",
             "type": "string"
           },
-          "source": {
+          "source_trace": {
             "description": "the exact words in the goal this item comes from",
-            "title": "Source",
+            "title": "Source Trace",
             "type": "string"
           }
         },
         "required": [
           "text",
-          "source"
+          "source_trace"
         ],
         "title": "Sourced",
         "type": "object"
@@ -193,8 +193,8 @@
   },
   "required": [
     "goal",
-    "deliverable",
-    "for_whom",
+    "transformation",
+    "customer",
     "done_checks",
     "constraints",
     "out_of_scope",

@@ -17,7 +17,7 @@ import json
 import re
 from pathlib import Path
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
 
@@ -34,14 +34,19 @@ NEVER = [
 
 class Sourced(BaseModel):
     text: str = Field(description="the item, in a short sentence")
-    source: str = Field(description="the exact words in the goal this item comes from")
+    model_config = ConfigDict(populate_by_name=True)
+    # The plan's name is source_trace; Stage 1 charters said `source` (still loads).
+    source_trace: str = Field(description="the exact words in the goal this item comes from",
+                              validation_alias=AliasChoices("source_trace", "source"))
 
 
 class DoneCheckDraft(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     # The brief's name: "a short test idea plus source". Old charters said `text`; still loads.
     test_idea: str = Field(description="a short test idea: what a test will check",
                            validation_alias=AliasChoices("test_idea", "text"))
-    source: str = Field(description="the exact words in the goal this check comes from")
+    source_trace: str = Field(description="the exact words in the goal this check comes from",
+                              validation_alias=AliasChoices("source_trace", "source"))
 
 
 class DoneCheck(DoneCheckDraft):
@@ -64,8 +69,11 @@ class DecisionRights(DecisionRightsDraft):
 
 class CharterDraft(BaseModel):
     """What the charter-writing model fills in."""
-    deliverable: str = Field(description="what will exist at the end, concretely (files, functions)")
-    for_whom: str = Field(description="who the result is for")
+    model_config = ConfigDict(populate_by_name=True)
+    # The plan's names; Stage 1 drafts said deliverable / for_whom (still load).
+    transformation: str = Field(description="what will exist at the end that doesn't now, concretely (files, functions)",
+                                validation_alias=AliasChoices("transformation", "deliverable"))
+    customer: str = Field(description="who the result is for", validation_alias=AliasChoices("customer", "for_whom"))
     done_checks: list[DoneCheckDraft] = Field(description="how we'll know it's done: short test ideas, each with its source words")
     constraints: list[Sourced] = Field(description="rules the result must follow, each with its source words")
     out_of_scope: list[str] = Field(description="things this unit will NOT do")
@@ -84,8 +92,9 @@ class Budget(BaseModel):
 class Charter(BaseModel):
     goal: str = Field(description="the user's words, unchanged")
     clarifications: list[str] = Field(default_factory=list, description="a human's answers to open questions")
-    deliverable: str
-    for_whom: str
+    model_config = ConfigDict(populate_by_name=True)
+    transformation: str = Field(validation_alias=AliasChoices("transformation", "deliverable"))
+    customer: str = Field(validation_alias=AliasChoices("customer", "for_whom"))
     done_checks: list[DoneCheck]
     constraints: list[Sourced]
     out_of_scope: list[str]
@@ -192,7 +201,7 @@ REQUIREMENT = re.compile(r"\b(must|should|shall|needs?|has to|have to|required?|
 def uncovered(draft: "CharterDraft", goal: str) -> list[str]:
     """Sentences of the goal that no done check or constraint quotes from (a dropped requirement
     shows up here). Short sentences (under 4 words) are greetings or context, not requirements."""
-    sources = [_words(x.source) for x in [*draft.done_checks, *draft.constraints]]
+    sources = [_words(x.source_trace) for x in [*draft.done_checks, *draft.constraints]]
     sources += [_words(x) for x in draft.out_of_scope]  # a requirement it chose to rule out is covered too
     sources += [_words(q.source) for q in draft.open_questions]  # ... and so is one it asks about
     out = []
@@ -220,8 +229,9 @@ def ground(draft: CharterDraft, goal: str, clarifications: list[str]) -> tuple[C
             # Only the quote is checked by code (exact up to small wording, never in meaning words).
             # Whether the item's own words say the same as its quote is judged by the reviewer, who
             # reads the goal: a word-count heuristic here removed real requirements (run e249df92).
-            if not is_grounded(item.source, texts):
-                removed.append({"kind": kind, "text": text, "source": item.source, "reason": "no real source"})
+            if not is_grounded(item.source_trace, texts):
+                removed.append({"kind": kind, "text": text, "source_trace": item.source_trace,
+                                "reason": "no real source"})
             else:
                 keep.append(item)
         kept[kind] = keep
@@ -230,7 +240,7 @@ def ground(draft: CharterDraft, goal: str, clarifications: list[str]) -> tuple[C
     oos = []
     for item in draft.out_of_scope:
         if TESTS_WORDS.search(item):
-            removed.append({"kind": "out_of_scope", "text": item, "source": "",
+            removed.append({"kind": "out_of_scope", "text": item, "source_trace": "",
                             "reason": "tests are always required: the auditor runs one per done check"})
         else:
             oos.append(item)
@@ -242,8 +252,9 @@ TESTS_WORDS = re.compile(r"\b(tests?|testing|test suite|unit tests?|pytest)\b", 
 
 
 def build(draft: CharterDraft, goal: str, clarifications: list[str], budget: Budget) -> Charter:
-    checks = [DoneCheck(id=f"dc{i}", test_idea=c.test_idea, source=c.source) for i, c in enumerate(draft.done_checks, 1)]
-    return Charter(goal=goal, clarifications=clarifications, deliverable=draft.deliverable, for_whom=draft.for_whom,
+    checks = [DoneCheck(id=f"dc{i}", test_idea=c.test_idea, source_trace=c.source_trace)
+              for i, c in enumerate(draft.done_checks, 1)]
+    return Charter(goal=goal, clarifications=clarifications, transformation=draft.transformation, customer=draft.customer,
                    done_checks=checks, constraints=draft.constraints, out_of_scope=draft.out_of_scope,
                    budget=budget, decision_rights=DecisionRights(**draft.decision_rights.model_dump()),
                    open_questions=draft.open_questions)
@@ -262,7 +273,7 @@ def repair_prompt(goal: str, clarifications: list[str], draft: "CharterDraft", p
     quote used to be removed silently."""
     lines = [prompt(goal, clarifications), "Your draft had problems. Fix them and return the whole charter again.", ""]
     for p in problems:
-        lines.append(f"- {p['kind']} item \"{p['text']}\" (source \"{p['source']}\"): {p['reason']}. "
+        lines.append(f"- {p['kind']} item \"{p['text']}\" (source_trace \"{p['source_trace']}\"): {p['reason']}. "
                      "Quote the source word for word from the GOAL, and make the item say the same thing as "
                      "its source. If the goal doesn't ask for it, leave it out.")
     for m in missing:
@@ -277,7 +288,7 @@ def for_worker(c: Charter) -> str:
     lines = ["Your job is defined by this charter.", "", "GOAL (the user's words, unchanged):", c.goal, ""]
     if c.clarifications:
         lines += ["CLARIFICATIONS from the user:", *[f"- {x}" for x in c.clarifications], ""]
-    lines += ["DELIVERABLE:", c.deliverable, "", f"FOR: {c.for_whom}", "",
+    lines += ["TRANSFORMATION (what will exist at the end):", c.transformation, "", f"CUSTOMER: {c.customer}", "",
               "DONE CHECKS: each one needs at least one test of its own, in the project's tests, whose test "
               "function name starts with test_<id>_ (for example test_dc1_rounding). An auditor runs these with "
               "pytest. Tests are always part of the job, whatever the goal's language: for non-Python code, a "

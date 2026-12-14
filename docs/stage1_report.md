@@ -143,9 +143,10 @@ Still open (unchanged): the local executor has no OS-level file or network isola
 - **Bash and test code still run as you.** The Bash rules are narrow, but `python -m pytest` runs
   agent-written test code with your rights. The fence stops Claude's file tools; the guard *detects* writes
   in the project afterwards, but can't see the whole disk. The real wall is the Docker executor (still a TODO).
-- **pytest tampering at import time.** `-I` stops shadowing, but the code under test runs inside pytest's
-  process and could in principle patch pytest. That's hard to do blind (the acceptance tests are hidden), but
-  not impossible. A real fix needs a separate reporter process.
+- ~~pytest tampering at import time~~: **fixed** (see "Hardening after the external audit"). Hidden tests
+  run in a pytest process that never imports the agent's code (`sandbox/isolate.py`). The worker's *own*
+  tests still run with its code in one process, by nature: they are judged by the emptied-deliverable check
+  and the reviewer, not trusted on their own.
 - **The guard watches the project folder.** Editing project files while a live unit runs will (correctly)
   fail it as `guard_blocked`. Don't develop and run live units at the same time.
 - **Codex can't be given a budget** (no flag): the ledger counts its turns and time, and records its cost as unknown.

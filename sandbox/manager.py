@@ -183,12 +183,16 @@ class LocalProc:
             return False
 
 
+_EXECUTOR_LOCK = threading.Lock()
+
+
 class LocalExecutor:
     """Runs commands on this machine with an explicit environment (never inherited)."""
 
     def __init__(self, limits: Limits | None = None):
         self.limits = limits or Limits()
         self._jobs: list = []
+        self._jobs_lock = threading.Lock()  # Stage 2: several workers start processes at once
 
     def start(self, argv: list[str], env: dict[str, str], cwd: str, stdin_text: str | None = None) -> LocalProc:
         full_env = clean_env({**base_env(), **env})
@@ -196,7 +200,8 @@ class LocalExecutor:
         if IS_WINDOWS:
             from sandbox.winjob import Job
             job = Job(memory_mb=self.limits.memory_mb, max_processes=self.limits.max_processes)
-            self._jobs.append(job)
+            with self._jobs_lock:
+                self._jobs.append(job)
             # Start suspended so the job holds the process before it can spawn anything.
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000004  # CREATE_SUSPENDED
             popen = subprocess.Popen(argv, cwd=cwd, env=full_env, stdin=subprocess.PIPE,
@@ -213,10 +218,11 @@ class LocalExecutor:
         return LocalProc(popen, job, stdin_text)
 
     def close(self) -> None:
-        for job in self._jobs:
+        with self._jobs_lock:
+            jobs, self._jobs = self._jobs, []
+        for job in jobs:
             job.terminate(1)
             job.close()
-        self._jobs.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -390,9 +396,10 @@ class LocalSandbox:
 
     # 3. exec
     def executor(self) -> LocalExecutor:
-        if self._executor is None:
-            self._executor = LocalExecutor(self.limits)
-        return self._executor
+        with _EXECUTOR_LOCK:  # parallel workers share one executor; make it exactly once
+            if self._executor is None:
+                self._executor = LocalExecutor(self.limits)
+            return self._executor
 
     # rule 3: config files the agent wrote
     def config_files(self) -> list[str]:

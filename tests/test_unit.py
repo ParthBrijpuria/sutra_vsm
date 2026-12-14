@@ -321,10 +321,10 @@ def test_invented_scope_is_removed(unit_env):
     c = [("amounts are rupees", "the bill in rupees"), ("send an email receipt", "email a receipt to everyone")]
     out, events, _ = unit_env(Script(charters=[draft(done=invented, constraints=c)]))
     removed = next(e for e in events if e.type == "invented_scope").data["removed"]
-    assert {r["source"] for r in removed} == {"supports CSV export for accountants", "email a receipt to everyone"}
+    assert {r["source_trace"] for r in removed} == {"supports CSV export for accountants", "email a receipt to everyone"}
     charter = fold_unit(events)["charter"]
     assert [d["id"] for d in charter["done_checks"]] == ["dc1", "dc2"]
-    assert [x["source"] for x in charter["constraints"]] == ["the bill in rupees"]
+    assert [x["source_trace"] for x in charter["constraints"]] == ["the bill in rupees"]
     assert out.status == UnitStatus.done
 
 
@@ -537,7 +537,7 @@ def test_a_dropped_requirement_gets_one_repair_call_then_is_kept(unit_env):
     assert "Nothing in the charter covers this part of the GOAL" in eng.specs[1].prompt
     assert "uncovered_goal" not in [e.type for e in events]
     charter = next(e for e in events if e.type == "charter_set").data["charter"]
-    assert any("add up" in c["source"] for c in charter["constraints"])
+    assert any("add up" in c["source_trace"] for c in charter["constraints"])
     assert charter["done_checks"][0]["test_idea"]  # the brief's field name
 
 
