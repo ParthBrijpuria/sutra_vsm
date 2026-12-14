@@ -25,4 +25,5 @@
   - a merge refused only because the unit was busy now waits for it to be idle and retries (expires after max(2 windows, 60 s));
   - a protocol recharter tripped the charter.json watch;
   - a fixed-time sample judged a split before its new units had worked. Now a split is measured once each new unit has finished or been audited enough (capped at 4 windows), which made scenario 4 independent of machine load.
-- **Audit 2026-12-15:** B1–B3, S1–S3 and S5–S8 were merged and confirmed fixed in the re-check. Also done: S6, M3, M1 (`stage` on restructure_checked; a cooldown refusal asks no human), M4 (a merge queues the merged child's checks as a parent fix), and few_decisions never fires on the root. In progress (one subagent): M5, the S4 version/affirmative gap, the M2 residual, and S7 pytest outside merge_lock. No live step 9 run until these are merged to main.
+- **Audit 2026-12-15:** all items done (B1–B3, S1–S8, M1–M5). The re-check confirmed B1–B3, S1–S3 and S5–S8.
+- **Closed 2026-12-15:** live step 9 demos skipped by decision. See `docs/stage5_report.md`.
