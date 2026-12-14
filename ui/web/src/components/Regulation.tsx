@@ -19,12 +19,12 @@ function OrgTree({ unit, events }: { unit: Unit; events: VsmEvent[] }) {
   const spent = new Map<string, number>();
   const ledger = new Map<string, number>();
   for (const e of events) {
-    const d = e.data;
+    const d = e.data ?? {};
     const id = d.unit_id ?? e.unit_id;
     switch (e.type) {
       case "unit_created": nodes.set(id, d); status.set(id, "running"); break;
       case "orggraph_version":
-        for (const row of d.orggraph.units) status.set(row.unit_id, row.status);
+        for (const row of d.orggraph?.units ?? []) status.set(row.unit_id, row.status);
         break;
       case "unfold_decision": decisions.set(id, d); break;
       case "unit_finished":
@@ -126,7 +126,7 @@ function Functions({ tables }: { tables: Data[] }) {
       <thead><tr><th>Unit</th>{columns.map(k => <th key={k}>{label(k)}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.unit_id}><th scope="row">{row.unit_id}</th>
         {columns.map(k => <td key={k} className={row[k] === "decide" ? "pass" : row[k] === "never" ? "muted" : "org-progress"}>
-          {row[k] ?? "—"}</td>)}
+          {Array.isArray(row[k]) ? row[k].map(item => item?.text ? `${item.right} · ${item.text}` : describe(item)).join(", ") || "—" : row[k] ?? "—"}</td>)}
       </tr>)}</tbody>
     </table></div>
   </article>;
@@ -169,7 +169,7 @@ function Context({ samples }: { samples: VsmEvent[] }) {
 export function Regulation({ unit, events }: { unit: Unit; events: VsmEvent[] }) {
   const signals = events.filter(e => regulationTypes.has(e.type));
   if (!signals.length && !events.some(e => (e.type === "unit_created" && e.data.path) ||
-    (e.type === "orggraph_version" && e.data.op))) return null;
+    (e.type === "orggraph_version" && e.data?.op))) return null;
   const tables = signals.filter(e => e.type === "functions_table").map(e => e.data);
   const context = signals.filter(e => e.type === "parent_context");
   return <div className="org-view">
