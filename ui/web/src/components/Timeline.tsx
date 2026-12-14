@@ -60,7 +60,7 @@ function action(ev: VsmEvent): string {
 }
 
 function eventSummary(event: VsmEvent) {
-  const { unit_id, type, data: d, summary } = event;
+  const { unit_id, type, data: d = {}, summary } = event;
   const id = d.unit_id;
   switch (type) {
     case "unit_created": return id + " · " + d.title + " · attempt " + d.attempt + (d.path ? " · depth " + d.depth : "");
@@ -83,7 +83,7 @@ function eventSummary(event: VsmEvent) {
     case "parent_fix": return fixText(d);
     case "integration_round": return "Round " + d.round + " · " + d.fix_units.map((f: { unit_id: string; paths?: string[] }) =>
       f.unit_id === unit_id ? "Parent fix · " + f.paths?.join(", ") : f.unit_id).join(" · ");
-    case "orggraph_version": return ["v" + d.version, d.orggraph.units.length + " units", d.op, d.reason, d.approved_by].filter(Boolean).join(" · ");
+    case "orggraph_version": return [d.version != null && "v" + d.version, d.orggraph?.units && d.orggraph.units.length + " units", d.op, d.reason, d.approved_by].filter(Boolean).join(" · ");
     case "unit_paused": return [id, d.safe === false ? "Pause failed" : "Paused", d.reason].join(" · ");
     case "unit_resumed": return [id, d.reason, d.lost?.length && d.lost.length + " files changed"].filter(Boolean).join(" · ");
     case "activities_proposed": return "Round " + d.round + " · " + (d.activities?.length ?? 0) + " activities · " + (d.errors?.length ?? 0) + " errors";
@@ -104,7 +104,7 @@ function TimelineRow({ row, t0 }: { row: Row; t0?: string }) {
   const [open, setOpen] = useState(false);
   const { ev, result } = row;
   const known = isKnown(ev);
-  const err = ev.type === "permission_denied" || ev.data.is_error || result?.data.is_error ||
+  const err = ev.type === "permission_denied" || ev.data?.is_error || result?.data.is_error ||
     (ev.type === "spot_check" && !ev.data.passed) || ev.type === "over_carve" ||
     (ev.type === "child_decision" && ev.data.action === "fail") ||
     (ev.type === "parent_fix" && ev.data.status !== "done") ||

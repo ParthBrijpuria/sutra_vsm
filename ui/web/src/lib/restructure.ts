@@ -1,24 +1,33 @@
 import type { VsmEvent } from "../api";
 
 export const describe = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
-export const label = (name: string) => name.replaceAll("_", " ");
-const names = (signals: (string | { signal: string })[]) =>
-  signals.map(s => typeof s === "string" ? s : s.signal);
+export const label = (name: unknown) => typeof name === "string" ? name.replaceAll("_", " ") : "";
+const join = (...parts: unknown[]) => parts.filter(Boolean).join(" · ");
+const version = (n?: number) => n == null ? "" : "v" + n;
+const signals = (data: VsmEvent["data"]) => Array.isArray(data.signals) ? data.signals : [];
+const signalName = (s: string | { signal?: string }) => typeof s === "string" ? s : s?.signal;
 
-export function decisionStep({ type, data: d }: VsmEvent) {
+export function decisionStep({ type, data: d = {} }: VsmEvent) {
+  const op = label(d.op ?? d.plan?.op ?? d.operation?.op);
   switch (type) {
-    case "health_signal": return [d.unit_id, label(d.signal), describe(d.value), "threshold " + describe(d.threshold)].join(" · ");
-    case "diagnosis": return [d.unit_id, names(d.signals).map(label).join(", "), label(d.verdict),
-      d.plan?.op, d.fix?.kind, d.fix?.note].filter(Boolean).join(" · ");
-    case "restructure_proposed": return [d.plan.unit, label(d.plan.op), d.by, d.plan.reason].join(" · ");
-    case "restructure_checked": return [d.unit, label(d.plan_op), d.stage, d.decision, d.by, d.rule, describe(d.detail)].join(" · ");
-    case "restructure_applied": return [d.plan.unit, label(d.plan.op), "v" + d.version, d.approved_by].join(" · ");
-    case "restructure_rolled_back": return [d.plan.unit, label(d.plan.op), "v" + d.from_version + " to v" + d.to_version,
-      d.rule, describe(d.detail)].join(" · ");
+    case "health_signal": return join(d.unit_id, label(d.signal), describe(d.value),
+      d.threshold != null && "threshold " + describe(d.threshold));
+    case "diagnosis": return join(d.unit_id, signals(d).map(signalName).map(label).filter(Boolean).join(", "),
+      label(d.kind), op, d.reason, label(d.fix?.kind), d.fix?.note, d.withheld);
+    case "restructure_proposed": return join(d.unit_id, op, d.reason);
+    case "restructure_checked": {
+      const passed = d.passed ?? d.ok;
+      return join(d.unit_id, op, d.decision ?? (passed == null ? "" : passed ? "passed" : "failed"),
+        d.by, d.rule, describe(d.detail));
+    }
+    case "restructure_applied": return join(d.unit_id, op, version(d.version), d.approved_by, d.reason);
+    case "restructure_rolled_back": return join(d.unit_id, op, version(d.version),
+      d.reason ?? (d.previous != null && d.score != null && `Score ${d.previous} to ${d.score}`),
+      d.discarded?.length && "Discarded " + describe(d.discarded));
   }
 }
 
-type Chain = { steps: VsmEvent[]; outcome: string };
+type Chain = { steps: VsmEvent[]; outcome: string; appliedVersion?: number };
 
 export function traceChanges(events: VsmEvent[]) {
   const health = new Map<string, VsmEvent[]>();
@@ -26,59 +35,58 @@ export function traceChanges(events: VsmEvent[]) {
   const versions: VsmEvent[] = [];
   const reverted = new Set<number>();
   const chains: Chain[] = [];
-  const pending = new Map<string, Chain>();
-  const applied = new Map<number, Chain>();
-  // No correlation IDs. Match the latest sample per signal since this unit's last diagnosis.
-  const samples = new Map<string, Map<string, VsmEvent>>();
+  const plans = new Map<string, Chain>();
   for (const e of events) {
-    const { type, data: d } = e;
+    const { type, data: d = {} } = e;
+    const unit = d.unit_id ?? e.unit_id ?? "Unknown unit";
     if (type === "orggraph_version" && d.op) {
       versions.push(e);
-      if (d.op === "rollback") reverted.add(d.parent_version);
+      if (d.op === "rollback" && d.parent_version != null) reverted.add(d.parent_version);
       continue;
     }
     if (type === "health_signal") {
-      if (!health.has(d.unit_id)) health.set(d.unit_id, []);
-      health.get(d.unit_id)!.push(e);
-      if (!samples.has(d.unit_id)) samples.set(d.unit_id, new Map());
-      samples.get(d.unit_id)!.set(d.signal, e);
+      if (!health.has(unit)) health.set(unit, []);
+      health.get(unit)!.push(e);
       continue;
     }
     if (type !== "diagnosis" && !type.startsWith("restructure_")) continue;
-    const key = JSON.stringify([d.plan?.unit ?? d.unit ?? d.unit_id, d.plan?.op ?? d.plan_op]);
-    const rollback = type === "restructure_rolled_back";
-    let chain = rollback ? applied.get(d.from_version) : pending.get(key);
-    if (!chain || type === "diagnosis" ||
-        (type === "restructure_proposed" && chain.steps.some(s => s.type === type))) {
+    const id = d.plan_id ?? d.plan?.id;
+    let chain = id ? plans.get(id) : undefined;
+    if (!chain) {
       chain = { steps: [], outcome: "Pending" };
       chains.push(chain);
+      if (id) plans.set(id, chain);
     }
     if (type === "diagnosis") {
-      const cited = new Set(names(d.signals));
-      for (const sample of samples.get(d.unit_id)?.values() ?? []) {
-        if (cited.has(sample.data.signal)) {
+      // Health events precede plan creation. Match the cited sample, including its evidence.
+      const samples = health.get(unit) ?? [];
+      for (const signal of signals(d)) {
+        const name = signalName(signal);
+        if (!name) continue;
+        const sample = [...samples].reverse().find(s => !triggers.has(s.seq) && s.data.signal === name &&
+          (!signal.evidence || describe(signal.evidence) === describe(s.data.evidence)));
+        if (sample) {
           triggers.set(sample.seq, e.seq);
           chain.steps.push(sample);
         }
       }
-      samples.delete(d.unit_id);
-      if (d.verdict === "non_structural") chain.outcome = "Local fix";
+      if (d.withheld) chain.outcome = "Withheld";
+      else if (d.kind === "unavailable") chain.outcome = "Unavailable";
+      else if (d.kind === "non_structural") chain.outcome = d.applied === false ? "Fix not applied" : "Local fix";
     }
     chain.steps.push(e);
     if (type === "restructure_checked") {
-      if (d.decision === "refuse") chain.outcome = "Refused";
       if (d.decision === "human") chain.outcome = "Human review";
+      else if (d.decision === "refuse" || d.passed === false || d.ok === false) chain.outcome = "Refused";
     }
     if (type === "restructure_applied") {
       chain.outcome = "Applied";
-      applied.set(d.version, chain);
+      chain.appliedVersion = d.version;
     }
-    if (rollback) {
-      reverted.add(d.from_version);
+    if (type === "restructure_rolled_back") {
+      if (chain.appliedVersion != null) reverted.add(chain.appliedVersion);
       chain.outcome = "Rolled back";
-    } else if (chain.outcome === "Pending" || chain.outcome === "Human review") {
-      pending.set(key, chain);
-    } else pending.delete(key);
+    }
   }
   return { health, triggers, versions, reverted, chains };
 }
