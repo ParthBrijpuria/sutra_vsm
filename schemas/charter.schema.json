@@ -189,6 +189,34 @@
       },
       "title": "Open Questions",
       "type": "array"
+    },
+    "actors": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Actors",
+      "type": "array"
+    },
+    "suppliers": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Suppliers",
+      "type": "array"
+    },
+    "owners": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Owners",
+      "type": "array"
+    },
+    "interveners": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Interveners",
+      "type": "array"
     }
   },
   "required": [

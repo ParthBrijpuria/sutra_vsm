@@ -101,6 +101,10 @@ class Charter(BaseModel):
     budget: Budget
     decision_rights: DecisionRights
     open_questions: list[Question]
+    actors: list[str] = Field(default_factory=list)
+    suppliers: list[str] = Field(default_factory=list)
+    owners: list[str] = Field(default_factory=list)
+    interveners: list[str] = Field(default_factory=list)
 
 
 def _inline_refs(schema: dict) -> dict:
@@ -153,6 +157,32 @@ def is_grounded(source: str, texts: list[str]) -> bool:
     if len(pieces) > 1:
         return all(_grounded_piece(p, texts) for p in pieces)
     return _grounded_piece(source, texts)
+
+
+LOCAL_SANDBOX = "local sandbox"
+
+
+def ground_tascoi(charter: Charter, *, owner: str, actors: list[str], suppliers: list[str],
+                  source_texts: list[str]) -> list[str]:
+    """Check identity against the real assignments, contracts and source text."""
+    problems = [f"owner {o!r} must be {owner!r}" for o in charter.owners if o != owner]
+    problems.extend(f"unknown actor {a!r}" for a in charter.actors if a not in actors)
+    problems.extend(f"unknown supplier {s!r}" for s in charter.suppliers
+                    if s not in suppliers and not is_grounded(s, source_texts))
+    problems.extend(f"unknown intervener {i!r}" for i in charter.interveners if i != LOCAL_SANDBOX)
+    return problems
+
+
+def with_tascoi(charter: Charter, *, unit_id: str, owner: str, sources: list[str],
+                suppliers: list[str], source_texts: list[str]) -> Charter:
+    """Record the unit's assigned worker role, upstream inputs, owner and environment."""
+    actors = [f"{unit_id}:worker"]
+    result = charter.model_copy(update={"actors": actors, "suppliers": list(dict.fromkeys([*sources, *suppliers])),
+                                        "owners": [owner], "interveners": [LOCAL_SANDBOX]})
+    problems = ground_tascoi(result, owner=owner, actors=actors, suppliers=suppliers, source_texts=source_texts)
+    if problems:
+        raise ValueError(f"{unit_id}'s charter doesn't trace to its source: {problems[0]}")
+    return result
 
 
 # Words whose change flips the meaning. Wording may differ slightly elsewhere ("person" vs

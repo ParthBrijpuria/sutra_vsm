@@ -279,6 +279,7 @@ class Ctx:
 
 def _charter(ctx: Ctx) -> charter_mod.Charter:
     """S5: draft (one model call), ground (code), and stop if anything is unclear."""
+    from kernel.functions import HUMAN, table_of
     goal = ctx.options["goal"]
     _call, res = ctx.call("charter", "charter", charter_mod.prompt(goal, ctx.clarifications),
                           schema=charter_mod.draft_schema(), workdir=ctx.sandbox.work)
@@ -314,6 +315,9 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
                                 time_s=int(ctx.ledger.budget_s) if ctx.ledger.budget_s else None,
                                 max_rework=limits.max_rework)
     charter = charter_mod.build(draft, goal, ctx.clarifications, budget)
+    charter = charter_mod.with_tascoi(charter, unit_id=ctx.unit_id, owner=HUMAN,
+                                     sources=[d.source_trace for d in charter.done_checks], suppliers=[],
+                                     source_texts=[goal, *ctx.clarifications])
     questions = [q.model_dump() for q in charter.open_questions]
     if not questions and not charter.done_checks:
         questions = [{"question": "None of the done checks I could write are grounded in the goal. "
@@ -321,6 +325,7 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
     (ctx.run_dir / "charter.json").write_text(json.dumps(charter.model_dump(), indent=2), encoding="utf-8")
     ctx.log.ours("charter_set", f"{len(charter.done_checks)} done checks · {charter.transformation}"[:120],
                  charter=charter.model_dump())
+    table_of(ctx).add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
     if questions:
         raise NeedsHuman(questions)
     return charter
@@ -574,6 +579,9 @@ def _structure(ctx: Ctx) -> dict | None:
 def after_charter(ctx: Ctx, charter: charter_mod.Charter) -> tuple:
     """Choose the mode, do the work, audit it. Shared by the root unit and (Stage 3) children.
     Returns (status, detail, passed, checks, findings, rounds, worker)."""
+    if ctx.parent_unit_id is None:
+        from kernel.functions import table_of
+        table_of(ctx).add_unit(ctx.unit_id, None, charter, ctx.depth, ctx.may_unfold)
     choice, plan = _choose_mode(ctx, charter)
     if choice.mode == "unfold":  # Stage 3: children with their own charters; the parent integrates
         from kernel import org

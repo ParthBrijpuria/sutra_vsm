@@ -643,6 +643,9 @@ class Unfolding:
             ctx.check_box("before unfolding")
             ctx.box_watch = None
         kernel_files = {REGISTRY_FILE: self.registry.matches_file}
+        if ctx.parent_unit_id is None:
+            from kernel.functions import table_of
+            kernel_files["functions.json"] = table_of(ctx).matches_file
         if self.og.path is not None and self.og.path.parent == ctx.run_dir:
             kernel_files["orggraph.json"] = self.og.matches_file
         self.watch = EscapeWatch(ctx.sandbox.work, ctx.run_dir, ctx.log.path.parent, ctx.run_id, kernel_files,
