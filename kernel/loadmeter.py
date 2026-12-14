@@ -23,7 +23,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-MANAGER = {"plan", "decide"}
+RESTRUCTURING = {"diagnosis", "restructure"}
+MANAGER = {"plan", "decide"} | RESTRUCTURING
 WORKER = {"task"}
 CHARTER_ETC = {"charter", "review", "work"}
 
@@ -38,9 +39,26 @@ def _tok(d: dict | None) -> int:
                + (d.get("cache_creation_input_tokens") or 0))
 
 
+def restructuring(events) -> dict:
+    """Finished restructuring management calls, including diagnosis without an applied change."""
+    bucket = {"calls": 0, "tokens": 0, "cost_usd": 0.0}
+    started = set()
+    for e in events:
+        purpose = e.data.get("purpose")
+        if e.type == "call_started" and purpose in RESTRUCTURING:
+            started.add(e.call_id)
+        elif e.type == "call_finished" and (purpose in RESTRUCTURING or e.call_id in started):
+            bucket["calls"] += 1
+            bucket["tokens"] += _tok(e.data.get("tokens"))
+            bucket["cost_usd"] += e.data.get("cost_usd") or 0.0
+    bucket["cost_usd"] = round(bucket["cost_usd"], 6)
+    return bucket
+
+
 def compute(events) -> dict | None:
-    """None unless the run delegated (a plan was accepted)."""
-    if not any(e.type == "plan_accepted" for e in events):
+    """None unless the run delegated or made a restructuring management call."""
+    restructuring_load = restructuring(events)
+    if not restructuring_load["calls"] and not any(e.type == "plan_accepted" for e in events):
         return None
     purpose = {}
     m = {"calls": 0, "tokens": 0, "context_tokens": 0, "cost_usd": 0.0}
@@ -55,7 +73,7 @@ def compute(events) -> dict | None:
         if e.type == "call_started":
             purpose[e.call_id] = d.get("purpose")
         elif e.type == "call_finished":
-            p = purpose.get(e.call_id)
+            p = purpose.get(e.call_id) or d.get("purpose")
             if p in MANAGER:
                 m["calls"] += 1
                 m["tokens"] += _tok(d.get("tokens"))
@@ -103,7 +121,7 @@ def compute(events) -> dict | None:
     wall = (last_task - first_task).total_seconds() if first_task and last_task else 0.0
     m["cost_usd"], w["cost_usd"], w["time_s"] = round(m["cost_usd"], 6), round(w["cost_usd"], 6), round(w["time_s"], 2)
     return {
-        "manager": m, "workers": w, "manager_calls": calls,
+        "manager": m, "workers": w, "manager_calls": calls, "restructuring": restructuring_load,
         "decisions": {**dec, "total": total, "per_min": round(total / (run_s / 60), 2) if run_s > 0 else None},
         "interface": iface, "packet": packet,
         "wall_s": round(wall, 2), "run_s": round(run_s, 2),
@@ -168,6 +186,7 @@ def org_load(events, root_id: str, inputs: dict | None = None) -> dict:
             p["children"] = max(p["children"], e.data.get("children") or 0)
     root = units.get(root_id) or {}
     return {"units": units, "parents": parents, "management_tokens": mt, "work_tokens": wt,
+            "restructuring": restructuring(events),
             "management_to_work": round(mt / wt, 3) if wt else None,
             "root_max_context_tokens": root.get("max_context_tokens", 0),
             "projected_delegate_context": (inputs or {}).get("projected_delegate_context"),
