@@ -40,6 +40,7 @@ const server = createServer((req, res) => {
   if (p === "/api/runs") return json(v2("runs.json"));
   if (p === "/api/meta") return json(v2("meta.json"));
   if (p === "/api/tasks") return json(v2("tasks.json"));
+  if (p === "/api/architecture") return json({ path: "docs/architecture.md", markdown: readFileSync(resolve(web, "../../docs/architecture.md"), "utf-8") });
   let m = /^\/api\/runs\/([^/]+)\/stream$/.exec(p);
   if (m) { res.writeHead(200, { "content-type": "text/event-stream" }); res.end("event: end\ndata: {}\n\n"); return; }
   m = /^\/api\/runs\/([^/]+)\/deliverable$/.exec(p);
@@ -98,6 +99,7 @@ for (const theme of ["dark", "light"]) {
     const path = join(out, `${name}-${theme}.png`);
     await pg.screenshot({ path, fullPage: !act && !name.startsWith("new") });
     console.log("shot", path.replace(resolve(web, "../.."), ""));
+    if (act) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(150); } // hash routes don't reload: close the palette
   }
   await ctx.close();
 }

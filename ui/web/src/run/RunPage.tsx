@@ -12,6 +12,7 @@ import {
 } from "../ui";
 import { setActiveRun } from "../ui/shell/events";
 import { RunDecision, type LiveRequest } from "./cards/RunDecision";
+import { runSituation } from "./side/model";
 import { QUESTION_CARD_ID, RunQuestions } from "./cards/RunQuestions";
 import { LiveBar, type LiveBarRequest } from "./LiveBar";
 import { runSummary, visibleRunTabs, WIDE_TABS } from "./model";
@@ -93,7 +94,8 @@ export function RunPage({ id, tab }: { id: string; tab?: string }) {
   const question = current !== "overview" && <RunQuestions id={id} unit={detail.unit} resume={resume} />;
   return (
     <div className="rp">
-      <RunHeader id={id} summary={summary} live={live} part={part} />
+      <RunHeader id={id} summary={summary} live={live} part={part}
+        decisionOffersRerun={!!runSituation(detail, events, live)?.actions.includes("rerun")} />
       <div className="rp-sticky">
         <div className="rp-livebar"><LiveBar {...props} request={liveRequest} /></div>
         <Tabs
@@ -128,8 +130,10 @@ export function RunPage({ id, tab }: { id: string; tab?: string }) {
   );
 }
 
-function RunHeader({ id, summary: s, live, part }: {
+function RunHeader({ id, summary: s, live, part, decisionOffersRerun }: {
   id: string; summary: ReturnType<typeof runSummary>; live: boolean; part: string | null;
+  /** The decision card already offers Re-run as its blue option: don't show a second one here. */
+  decisionOffersRerun?: boolean;
 }) {
   const now = useNow(1000, live);
   const liveDuration = live && s.startedAt ? Math.max(0, (now - Date.parse(s.startedAt)) / 1000) : null;
@@ -159,7 +163,7 @@ function RunHeader({ id, summary: s, live, part }: {
           {waiting && (
             <Button size="sm" icon={<Icon icon={MessageCircleQuestion} size={14} />} onClick={focusQuestion}>Answer</Button>
           )}
-          {rerun && !live && !waiting && <Button size="sm" href={rerun} icon={<Icon icon={RotateCcw} size={14} />}>Re-run</Button>}
+          {rerun && !live && !waiting && !decisionOffersRerun && <Button size="sm" href={rerun} icon={<Icon icon={RotateCcw} size={14} />}>Re-run</Button>}
           <Menu
             label="Run details and actions"
             width={280}
@@ -174,7 +178,7 @@ function RunHeader({ id, summary: s, live, part }: {
               Copy run id
             </MenuItem>
             <MenuItem icon={<Icon icon={ExternalLink} />} href={`/api/runs/${id}`} external>Open run JSON</MenuItem>
-            {rerun && (live || waiting) && <MenuItem icon={<Icon icon={RotateCcw} />} href={rerun}>Re-run</MenuItem>}
+            {rerun && (live || waiting || decisionOffersRerun) && <MenuItem icon={<Icon icon={RotateCcw} />} href={rerun}>Re-run</MenuItem>}
           </Menu>
         </div>
       </div>

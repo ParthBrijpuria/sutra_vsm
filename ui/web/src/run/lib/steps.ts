@@ -79,6 +79,15 @@ const clip = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" :
 export function stepLine(ev: VsmEvent, result?: VsmEvent): string {
   const d = ev.data ?? {};
   switch (ev.type) {
+    // setup lines: plain words; the raw values stay one click away in the detail drawer
+    case "run_started":
+      return "The run started.";
+    case "unit_started":
+      return "The unit started.";
+    case "sandbox_created":
+      return "Set up its own work folder.";
+    case "limits_set":
+      return "Set its time and memory limits.";
     case "unit_finished":
       return d.status === "done" ? "Finished its work." : `Stopped: ${String(d.status ?? "unknown")}${d.detail ? `, ${d.detail}` : ""}.`;
     case "audit_verdict":
