@@ -78,8 +78,8 @@ export function App() {
         </ErrorBoundary>
       </div>
       {loc.route.name === "new" && (
-        <Dialog open onClose={closeNew} title="New run" hideTitle size="xl" className="sh-newrun-dialog">
-          <NewRunDialog key={loc.route.task} initialTask={loc.route.task} />
+        <Dialog open onClose={closeNew} title="New run" hideTitle size="lg" className="sh-newrun-dialog">
+          <NewRunDialog key={loc.route.task} initialTask={loc.route.task} onCancel={closeNew} />
         </Dialog>
       )}
     </AppShell>

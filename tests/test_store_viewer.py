@@ -48,6 +48,59 @@ def test_index_and_reindex_give_same_rows(tmp_path):
     assert con.execute("SELECT count(*) FROM events_index").fetchone()[0] == n_events
 
 
+def tree_run(logs, rid="ffffffff-0000-0000-0000-000000000001"):
+    """A Stage 3/4-shaped log: root unfolds into two children, one child unfolds again (a
+    grandchild), and one child restarts (a second unit_started for the same unit)."""
+    log = EventLog(logs / f"{rid}.events.jsonl", rid, "claude")
+    log.ours("run_started", "demo", header={"task": "demo-11", "role": "worker", "engine": "claude", "attempt": 1})
+    root = log.for_unit("u-root", None)
+    root.ours("unit_started", "u-root", unit_id="u-root", parent_unit_id=None, goal="g", budget={})
+    root.ours("work_mode_chosen", "unfold", mode="unfold", reason="too big", requested="auto", inputs={})
+    for cid in ("u-root.a", "u-root.b"):
+        log.for_unit(cid, "u-root").ours("unit_started", cid, unit_id=cid, parent_unit_id="u-root", depth=1, goal="c")
+        # a child's own work-mode decision must not change the run's (the root's) work mode
+        log.for_unit(cid, "u-root").ours("work_mode_chosen", "execute", mode="execute", reason="", requested="auto",
+                                         inputs={})
+    log.for_unit("u-root.a", "u-root").ours("unit_started", "again", unit_id="u-root.a", parent_unit_id="u-root",
+                                             depth=1, goal="c")
+    # an older log without `depth`: it is counted from the parent chain
+    log.for_unit("u-root.b.x", "u-root.b").ours("unit_started", "x", unit_id="u-root.b.x", parent_unit_id="u-root.b",
+                                                 goal="gc")
+    log.ours("run_closed", "ok")
+    return log.path
+
+
+def test_run_rows_carry_the_tree_shape_and_reindex_rebuilds_it(tmp_path):
+    path = tree_run(tmp_path)
+    plain = fake_run(tmp_path)
+    db = tmp_path / "index.sqlite"
+    con = store.connect(db)
+    store.index_run(con, path)
+    store.index_run(con, plain)
+    rows = {r["task"]: r for r in store.list_runs(con)}
+    con.close()
+    assert (rows["demo-11"]["work_mode"], rows["demo-11"]["units"], rows["demo-11"]["depth"]) == ("unfold", 4, 2)
+    assert rows["demo-01"]["units"] is None and rows["demo-01"]["depth"] is None  # plain run: no tree
+    assert store.reindex(db, tmp_path) == 2
+    con = store.connect(db)
+    again = {r["task"]: r for r in store.list_runs(con)}
+    con.close()
+    assert again == rows
+
+
+def test_an_older_index_gains_the_tree_columns(tmp_path):
+    db = tmp_path / "index.sqlite"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE runs (run_id TEXT PRIMARY KEY, task TEXT, status TEXT)")
+    con.execute("INSERT INTO runs VALUES ('r1', 'demo-01', 'ok')")
+    con.commit()
+    con.close()
+    con = store.connect(db)
+    row = dict(con.execute("SELECT * FROM runs").fetchone())
+    con.close()
+    assert row["status"] == "ok" and row["units"] is None and row["depth"] is None
+
+
 def test_render_fits_on_one_screen(tmp_path):
     lines = render(read_events(fake_run(tmp_path)))
     text = "\n".join(lines)

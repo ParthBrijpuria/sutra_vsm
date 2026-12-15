@@ -39,15 +39,12 @@ button.primary:disabled { opacity: .4; cursor: default; }
 button.sm { height: 24px; padding: 0 10px; }
 button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
 button.ghost:hover { background: var(--surface-hover); color: var(--fg); }
-input[type="search"] { width: 240px; }
 
 /* v1 page frame (RunsPage, TasksPage, SourcePage, ArchitecturePage until part B replaces them) */
 .stage, .actions kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line-2); border-radius: 20px; padding: 2px 6px; }
 .page { padding: 0 var(--gutter) var(--s-12); max-width: var(--content-max); margin: 0 auto; }
 .page-head, .bar { display:flex; align-items:center; gap:12px; min-height:56px; padding:10px 0; flex-wrap:wrap; }
 .page-head h1 { font-size: var(--text-20); letter-spacing: var(--tracking-tight); }
-.filters { display:flex; gap:8px; margin-left:auto; flex-wrap:wrap; }
-.crumbs { color:var(--muted); padding:16px 0; }
 .empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line-2); border-radius: 8px; }
 
 /* status badge: one colour per status */
@@ -70,16 +67,12 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; backgrou
 .grid .r { font:12px var(--mono); white-space:nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .grid.compact td { padding: 4px 8px; }
 
-/* Workspace */
-.workspace { display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,24vw,390px); height:100%; }
-.workspace > section, .workspace > aside { overflow:auto; }
 .bar { padding-inline:20px; border-bottom:1px solid var(--line); }
 .bar h1 { font-size:15px; }
 .bar a, .bar .switch { margin-left:auto; }
 .bar a { color:var(--muted); }
 .run { display:flex; flex-direction:column; }
 .run-content { overflow:auto; padding:24px clamp(16px,3vw,56px); }
-.workspace > aside { border-left:1px solid var(--line); overflow-wrap:anywhere; }
 aside h2, .panel-title { font-weight:500; font-size:13px; }
 aside > h2 { padding:18px 18px 0; }
 .panel-title { border-block:1px solid var(--line); padding:12px 18px; }
@@ -136,74 +129,29 @@ pre.code.diff-del { background: var(--del-bg); } pre.code.diff-add { background:
 .unit-head { display: flex; gap: 6px; align-items: baseline; padding: 4px 8px; font-size: 12px; }
 .unit-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; color: var(--muted); }
 
-/* tasks */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(460px,100%), 1fr)); gap: 12px; }
 .card { grid-template-columns:minmax(0,1fr); overflow:auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
-.card-head { display: flex; align-items: center; gap: 6px; }
-.card-head button { margin-left: auto; }
 .chip { font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 10px; padding: 0 7px; }
 .chip.warn { color: var(--st-bad_answer); }
 details summary { cursor: pointer; color: var(--muted); }
 details .prose { margin-top: 6px; padding: 8px 10px; background: var(--panel-2); border-radius: 6px; }
-.notes { color: var(--muted); }
 
-/* Task composer */
-.compose { display:flex; flex-direction:column; }
-.composer { width:min(80%,730px); margin:auto; padding:50px 0; }
-.composer h2 { font-size:24px; letter-spacing:-.65px; }
-.composer > p { color:var(--muted); max-width:56ch; margin:8px 0 40px; font-size:14px; line-height:1.55; }
-.composer-card { background:var(--panel); border:1px solid var(--line-2); border-radius:15px; padding:14px; }
-.composer-card > select { font:13px var(--mono); background:var(--panel); }
-.preview-text { margin:10px 3px 28px; color:var(--muted); }
-.options { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px; }
-.options label { display:grid; gap:5px; color:var(--muted); min-width:0; }
-.options input, .options select { min-width:0; }
 .actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .actions svg { vertical-align:middle; margin-right:4px; }
 .actions > button:not(.primary) { background:transparent; }
 .actions kbd { margin-left:auto; border-radius:5px; }
-/* Architecture page + source viewer */
-.arch { max-width: 1100px; padding-top:18px; }
-.arch-src { margin: 0 0 6px; }
-.md h1 { font-size: 20px; margin: 4px 0 10px; }
-.md h2 { font-size: 15px; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.md p, .md li { line-height: 1.55; max-width: 80ch; }
-.md code { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
-.md a code { color: var(--accent); }
-.md pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow: auto; }
-.md pre code { background: none; border: 0; padding: 0; }
-.md table { border-collapse: collapse; margin: 8px 0; background: var(--panel); }
-.md th, .md td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; vertical-align: top; }
-.md th { background: var(--panel-2); font-weight: 500; color: var(--muted); }
-.diagram { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 10px 0; overflow: auto; }
-.diagram svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
-.diagram a { cursor: pointer; }
-.src-list { list-style: none; padding: 0; margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.src-list li { padding: 5px 12px; border-bottom: 1px solid var(--line); }
-.src-list li:last-child { border-bottom: 0; }
-pre.src { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; overflow: auto; margin: 0; }
-pre.src > div { padding: 0 12px 0 0; white-space: pre; }
-pre.src .ln { display: inline-block; width: 44px; padding-right: 12px; text-align: right; color: var(--faint); user-select: none; }
-/* Mermaid uses class "label" for node text; don't let our .label (small caps headings) leak in. */
-.diagram .label { text-transform: none; letter-spacing: normal; font-size: inherit; color: inherit; margin: 0; }
 
 @media(max-width:1120px) {
-  .workspace { display:block; }
-  .workspace > section { min-height:65%; }
-  .workspace > aside { border:0; border-top:1px solid var(--line); }
   .run-content { overflow:visible; }
-  .composer { width:90%; }
 }
 @media(max-width:760px) {
   .page { padding-inline:12px; }
   .page-head { position:sticky; left:0; }
-  .bar .switch, .filters { margin-left:0; }
+  .bar .switch { margin-left:0; }
   .actions kbd { display:none; }
   .actions .primary { margin-left:auto; }
   .trow-head { grid-template-columns:12px 24px 35px 1fr auto auto auto; gap:5px; }
   .t-sum { grid-column:2/-1; grid-row:2; }
   .t-time { grid-row:1; }
-  .card-head { flex-wrap:wrap; }
   .page > .grid td, .grid.compact td { white-space:nowrap; }
 }
 @media(prefers-reduced-motion:reduce) { .pulse, .st-running .dot { animation:none; } }

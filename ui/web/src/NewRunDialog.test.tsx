@@ -9,7 +9,8 @@ let root: Root;
 const host = document.createElement("div");
 const post = vi.fn();
 const prompt = () => host.querySelector("textarea")!;
-const start = () => host.querySelector<HTMLButtonElement>(".primary")!;
+const start = () => host.querySelector<HTMLButtonElement>(".pg-newrun-start")!;
+const radio = (group: string, value: string) => host.querySelector<HTMLButtonElement>(`[role=radiogroup][aria-label="${group}"] [data-value="${value}"]`)!;
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -43,6 +44,7 @@ function typeGoal(value: string) {
 }
 
 function selectDemo() {
+  act(() => radio("Start from", "demo").click());
   act(() => {
     const select = host.querySelector("select")!;
     select.value = "demo-01";
@@ -52,7 +54,8 @@ function selectDemo() {
 
 test.each(["ctrlKey", "metaKey"])("%s + Enter sends the goal, engine and default mode", async key => {
   expect(host.textContent).not.toMatch(/plain|\brole\b/i);
-  expect(host.querySelectorAll("select")).toHaveLength(2);
+  expect(host.querySelectorAll("select")).toHaveLength(0); // demo task picker only in Demo mode
+  expect(host.querySelectorAll("input[name=mode]")).toHaveLength(4);
   typeGoal("   ");
   expect(start().disabled).toBe(true);
   typeGoal("Build a CSV reader\nInclude tests");
@@ -67,22 +70,17 @@ test.each(["ctrlKey", "metaKey"])("%s + Enter sends the goal, engine and default
 
 test("demo replaces the draft and enables the gap option", async () => {
   typeGoal("draft");
-  act(() => host.querySelector<HTMLButtonElement>("[aria-expanded]")!.click());
   expect(host.querySelector("[type=checkbox]")).toBeNull();
   selectDemo();
   act(() => host.querySelector<HTMLInputElement>("[type=checkbox]")!.click());
-  act(() => host.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
+  act(() => radio("Engine", "codex").click());
   await act(async () => start().click());
   expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "codex", mode: "auto", task: "demo-01", plant_gap: true });
 });
 
-test.each(["execute", "delegate"])("posts selected mode %s", async mode => {
+test.each(["execute", "delegate", "unfold"])("posts selected mode %s", async mode => {
   typeGoal("Build a reader");
-  const select = host.querySelector<HTMLSelectElement>("label select")!;
-  act(() => {
-    select.value = mode;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  act(() => host.querySelector<HTMLInputElement>(`input[name=mode][value=${mode}]`)!.click());
   await act(async () => start().click());
   expect(JSON.parse(post.mock.calls[0][1].body).mode).toBe(mode);
 });
@@ -93,7 +91,7 @@ test.each([400, 404, 409])("shows backend detail for %i and preserves the draft"
   selectDemo();
   await act(async () => start().click());
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("Cannot start run");
-  act(() => host.querySelector<HTMLButtonElement>(".composer-card > button")!.click());
+  act(() => radio("Start from", "goal").click());
   expect(prompt().value).toBe("draft");
   expect(start().disabled).toBe(false);
 });

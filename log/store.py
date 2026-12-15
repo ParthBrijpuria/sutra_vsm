@@ -18,7 +18,7 @@ from log.units import fold_unit
 # Columns added after Stage 0: an older index.sqlite gets them on connect (or run `vsm reindex`).
 _ADDED = {"runs": ["mode TEXT", "unit_id TEXT", "calls INTEGER", "budget_usd REAL", "rework_rounds INTEGER",
                    "audit_passed INTEGER", "title TEXT", "work_mode TEXT", "tasks INTEGER", "workers INTEGER",
-                   "parallel_gain REAL", "manager_ratio REAL", "load_json TEXT"],
+                   "parallel_gain REAL", "manager_ratio REAL", "load_json TEXT", "units INTEGER", "depth INTEGER"],
           "events_index": ["call_id TEXT", "unit_id TEXT", "task_id TEXT", "worker TEXT"]}
 
 SCHEMA = """
@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS runs (
     cli_version TEXT, attempt INTEGER, retry_of TEXT,
     raw_log TEXT, events_log TEXT, header TEXT,
     mode TEXT, unit_id TEXT, calls INTEGER, budget_usd REAL, rework_rounds INTEGER, audit_passed INTEGER,
-    title TEXT, work_mode TEXT, tasks INTEGER, workers INTEGER, parallel_gain REAL, manager_ratio REAL, load_json TEXT
+    title TEXT, work_mode TEXT, tasks INTEGER, workers INTEGER, parallel_gain REAL, manager_ratio REAL, load_json TEXT,
+    units INTEGER, depth INTEGER
 );
 CREATE TABLE IF NOT EXISTS calls (
     run_id TEXT, call_id TEXT, unit_id TEXT, purpose TEXT, round INTEGER, role TEXT, engine TEXT,
@@ -115,9 +116,38 @@ def summarize(events: list[Event]) -> dict:
             row.update(tasks=len(unit["tasks"]), workers=len({l["worker"] for l in unit["lanes"]}),
                        parallel_gain=load.get("parallel_gain"), manager_ratio=load.get("manager_ratio"),
                        load_json=json.dumps({k: v for k, v in load.items() if k != "series"}))
+        row.update(tree_shape(events))
         if unit["status"] == "running" and row.get("status"):
             row["status"] = None  # resumed after a needs_human pause: running again
     return row
+
+
+def tree_shape(events: list[Event]) -> dict:
+    """The run tree at a glance: how many distinct units started, and the deepest one
+    (the root is depth 0, its children 1, as in kernel/tree.py)."""
+    parents: dict[str, str | None] = {}
+    depths: dict[str, int] = {}
+    for ev in events:
+        if ev.type != "unit_started":
+            continue
+        uid = ev.data.get("unit_id") or ev.unit_id
+        if not uid:
+            continue
+        parents.setdefault(uid, ev.data.get("parent_unit_id") or ev.parent_unit_id)
+        if isinstance(ev.data.get("depth"), int):
+            depths[uid] = ev.data["depth"]
+
+    def depth(uid: str, seen: frozenset = frozenset()) -> int:
+        if uid in depths:
+            return depths[uid]
+        parent = parents.get(uid)
+        if not parent or parent in seen:
+            return 0
+        return depth(parent, seen | {uid}) + 1  # older logs: count the parent chain
+
+    if not parents:
+        return {"units": None, "depth": None}
+    return {"units": len(parents), "depth": max(depth(u) for u in parents)}
 
 
 def call_rows(events: list[Event]) -> list[tuple]:

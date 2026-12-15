@@ -52,6 +52,7 @@ def test_runs_list_detail_and_filters(client, env):
     (env / "runs" / RID / "tests.json").write_text(json.dumps({"total": 3, "passed": 3, "cases": []}))
     rows = client.get("/api/runs").json()
     assert len(rows) == 1 and rows[0]["status"] == "ok" and rows[0]["task"] == "demo-01"
+    assert {"work_mode", "units", "depth"} <= rows[0].keys() and rows[0]["units"] is None  # plain run: no tree
     assert client.get("/api/runs?status=ok").json() and not client.get("/api/runs?status=timed_out").json()
     assert client.get("/api/runs?task=demo-01").json() and not client.get("/api/runs?task=demo-02").json()
     assert client.get("/api/runs?q=sonnet").json() and not client.get("/api/runs?q=zzz").json()
@@ -65,6 +66,13 @@ def test_runs_list_detail_and_filters(client, env):
     assert client.get(f"/api/runs/{RID}/tests").json()["passed"] == 3
     raw = client.get(f"/api/runs/{RID}/raw").text.splitlines()
     assert json.loads(raw[0])["type"] == "system"  # engine's own format, only here
+
+
+def test_run_rows_carry_work_mode_units_and_depth(client, env):
+    from tests.test_store_viewer import tree_run
+    tree_run(env / "logs")
+    row = client.get("/api/runs").json()[0]
+    assert (row["work_mode"], row["units"], row["depth"]) == ("unfold", 4, 2)
 
 
 def test_bad_and_missing_run_ids(client):

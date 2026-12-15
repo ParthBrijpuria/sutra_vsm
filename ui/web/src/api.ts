@@ -27,6 +27,11 @@ export interface RunRow {
   budget_usd?: number;
   rework_rounds?: number;
   audit_passed?: boolean;
+  /** Tree shape (log/store.py): the root's work mode, distinct units started, deepest unit (root = 0).
+   *  Optional: older indexes and plain runs leave them out or null. */
+  work_mode?: string | null;
+  units?: number | null;
+  depth?: number | null;
   run_id: string;
   task: string | null;
   role: string | null;
