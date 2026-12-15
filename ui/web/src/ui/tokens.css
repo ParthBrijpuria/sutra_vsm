@@ -187,3 +187,37 @@
   --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6); --skeleton: #141414; --skeleton-hi: #1c1c1c;
   color-scheme: dark; background: var(--bg); color: var(--fg);
 }
+
+/* ---------- VSM systems (one mode): the S-tag colours, used by every tag, box and chart ---------- */
+:root, :root[data-theme="light"] {
+  --sys-s1: #0e7c86;  --sys-s1-bg: #e6f6f7;
+  --sys-s2: #7c3aed;  --sys-s2-bg: #f1ebfd;
+  --sys-s3: #0063d1;  --sys-s3-bg: #e7f0fc;
+  --sys-s3x: #a35200; --sys-s3x-bg: #fff4e5;
+  --sys-s4: #0a7c42;  --sys-s4-bg: #e8f7ee;
+  --sys-s5: #c2185b;  --sys-s5-bg: #fce8f0;
+  --sys-alarm: #d93036; --sys-alarm-bg: #fdecec;
+  --sys-none: #666666; --sys-none-bg: #f2f2f2;
+}
+:root[data-theme="dark"] {
+  --sys-s1: #2fb8c4;  --sys-s1-bg: #062a2d;
+  --sys-s2: #a78bfa;  --sys-s2-bg: #1d1433;
+  --sys-s3: #4ea1ff;  --sys-s3-bg: #0a1d33;
+  --sys-s3x: #f5a623; --sys-s3x-bg: #2b1d05;
+  --sys-s4: #3ecf8e;  --sys-s4-bg: #0b2a1a;
+  --sys-s5: #f06292;  --sys-s5-bg: #2e0d1a;
+  --sys-alarm: #ff6166; --sys-alarm-bg: #2d0e0f;
+  --sys-none: #a1a1a1; --sys-none-bg: #161616;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --sys-s1: #2fb8c4;  --sys-s1-bg: #062a2d;
+    --sys-s2: #a78bfa;  --sys-s2-bg: #1d1433;
+    --sys-s3: #4ea1ff;  --sys-s3-bg: #0a1d33;
+    --sys-s3x: #f5a623; --sys-s3x-bg: #2b1d05;
+    --sys-s4: #3ecf8e;  --sys-s4-bg: #0b2a1a;
+    --sys-s5: #f06292;  --sys-s5-bg: #2e0d1a;
+    --sys-alarm: #ff6166; --sys-alarm-bg: #2d0e0f;
+    --sys-none: #a1a1a1; --sys-none-bg: #161616;
+  }
+}
