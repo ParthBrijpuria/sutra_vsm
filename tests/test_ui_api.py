@@ -247,16 +247,16 @@ def test_unit_run_detail_raw_per_call_and_answer(client, env, monkeypatch):
     wait()
     d = client.get(f"/api/runs/{rid}").json()
     assert d["unit"]["status"] == "done" and [c["purpose"] for c in d["unit"]["calls"]] == [
-        "charter", "charter", "work", "review"]
+        "charter", "charter", "choose", "work", "review"]
     assert client.post(f"/api/runs/{rid}/answer", json={"answer": "again"}).status_code == 409
-    call = d["unit"]["calls"][2]["call_id"]
+    call = d["unit"]["calls"][3]["call_id"]
     raw = client.get(f"/api/runs/{rid}/raw", params={"call_id": call}).text
     assert raw.startswith("{") and call in raw
     assert client.get(f"/api/runs/{rid}/raw", params={"call_id": "nope"}).status_code == 404
-    assert client.get(f"/api/runs/{rid}/raw").text.count("# call ") == 4
+    assert client.get(f"/api/runs/{rid}/raw").text.count("# call ") == 5
     assert client.get(f"/api/runs/{rid}/report").json()["status"] == "done"
     row = client.get("/api/runs").json()[0]
-    assert row["mode"] == "unit" and row["status"] == "done" and row["calls"] == 4
+    assert row["mode"] == "unit" and row["status"] == "done" and row["calls"] == 5
 
 
 def test_stream_continues_past_a_paused_units_first_run_closed(client, env):

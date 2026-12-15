@@ -120,7 +120,7 @@ class FakeEngine:
     def __init__(self, log_dir: Path, handlers: dict[str, Callable], cost: dict | None = None):
         self.log_dir, self.handlers = log_dir, handlers
         self.cost = {"charter": 0.01, "plan": 0.03, "activities": 0.02, "driver_labels": 0.005, "task_result": 0.05, "interface_decision": 0.01,
-                     "worker_result": 0.05, "review": 0.01, **(cost or {})}
+                     "worker_result": 0.05, "review": 0.01, "choose": 0.005, **(cost or {})}
         self.specs: list = []
         self.counts: dict[str, int] = {}
         self.lock = threading.Lock()
@@ -179,9 +179,35 @@ def honest_task_worker(delay: float = 0.0):
     return handler
 
 
+def rule_chooser(spec, n, emit) -> dict:
+    """The default fake `choose` handler: picks what the kernel's rule of thumb picks (the old fixed
+    rule, a "RULE OF THUMB: <tool> -- <why>" line in every choose prompt), so scenario tests behave as
+    before the agent chose."""
+    from kernel.choice import RULE_OF_THUMB
+    line = next((l for l in spec.prompt.splitlines() if l.startswith(RULE_OF_THUMB)), None)
+    if line is None:
+        return {"tool": "work_myself", "reason": "no rule of thumb in the prompt"}
+    tool, _, why = line[len(RULE_OF_THUMB):].partition(" -- ")
+    return {"tool": tool.strip(), "reason": f"the rule of thumb: {why}"}
+
+
+def chooser(*answers):
+    """A scripted `choose` handler: the n-th choose call (first choice, then re-choices) gets answers[n].
+    An answer is a tool name or a full dict ({"tool", "reason", "grouping", "parts", "question", "alarm"});
+    past the script it follows the rule of thumb. E.g. chooser("divide", "work_myself"),
+    chooser({"tool": "ask_for_help", "reason": "r", "question": "Which currency?"})."""
+    def handler(spec, n, emit):
+        if n >= len(answers):
+            return rule_chooser(spec, n, emit)
+        a = answers[n]
+        return {"tool": a, "reason": f"scripted: {a}"} if isinstance(a, str) else {"reason": "scripted", **a}
+    return handler
+
+
 def default_handlers(**over) -> dict:
     h = {
         "charter": lambda spec, n, emit: CHARTER,
+        "choose": rule_chooser,  # one mode: the unit's own choice of tool (kernel/choice.py)
         "plan": lambda spec, n, emit: good_plan(),
         "task_result": honest_task_worker(),
         "interface_decision": lambda spec, n, emit: {"accept": True, "reason": "needed"},

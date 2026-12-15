@@ -66,7 +66,8 @@ class Script:
         self.work = kw.get("work", lambda spec, r: honest_work(Path(spec.workdir), ["dc1", "dc2"]))
         self.claim = kw.get("claim", lambda r: "done")
         self.review = kw.get("review", lambda r: [])
-        self.cost = kw.get("cost", {"charter": 0.01, "worker_result": 0.05, "review": 0.01})
+        # one mode: the choose call is free here, so the Stage 1 money numbers stay as they were
+        self.cost = {"choose": 0.0, **kw.get("cost", {"charter": 0.01, "worker_result": 0.05, "review": 0.01})}
         self.events = kw.get("events", lambda spec, r: [])
 
 
@@ -76,7 +77,7 @@ class ScriptedEngine:
     def __init__(self, script: Script, log_dir: Path):
         self.s, self.log_dir = script, log_dir
         self.specs = []
-        self.rounds = {"charter": 0, "worker_result": 0, "review": 0, "s4_proposal": 0}
+        self.rounds = {"charter": 0, "worker_result": 0, "review": 0, "s4_proposal": 0, "choose": 0}
 
     def version(self, executor, cwd):
         return "scripted-1.0"
@@ -110,6 +111,9 @@ class ScriptedEngine:
             out = {"status": self.s.claim(r), "summary": "Added split_equally and tests.", "claims": ["added it"]}
             if out["status"] == "need_help":
                 out["question"] = "Should the captain come first?"
+        elif kind == "choose":  # one mode: the unit's own choice; follows the kernel's rule of thumb
+            from tests.delegate_fakes import rule_chooser
+            out = rule_chooser(spec, r, emit)
         elif kind == "s4_proposal":
             out = {"action": "change_approach", "why": "Continue the current bounded recovery.", "details": {}}
         else:
@@ -188,10 +192,10 @@ def test_happy_path_charter_work_audit_report(happy):
     assert seq == ["run_started", "unit_started", "charter_set", "worker_result", "audit_verdict",
                    "unit_report", "unit_finished", "tests_checked", "run_finished", "run_closed"]
     unit = fold_unit(events)
-    assert [c["purpose"] for c in unit["calls"]] == ["charter", "work", "review"]
+    assert [c["purpose"] for c in unit["calls"]] == ["charter", "choose", "work", "review"]
     # each call: its own session and its own raw log
     ids = [c["call_id"] for c in unit["calls"]]
-    assert len(set(ids)) == 3
+    assert len(set(ids)) == 4
     for c in unit["calls"]:
         assert Path(c["raw_log"]).exists() and Path(c["raw_log"]).parent.name == out.run_id
     assert [s.call_id for s in eng.specs] == ids
@@ -228,14 +232,14 @@ def test_index_reindex_and_show_handle_several_calls(happy, tmp_path):
     shutil.copy2(happy.db, db)
     con = store.connect(db)
     row = dict(con.execute("SELECT * FROM runs").fetchone())
-    assert row["mode"] == "unit" and row["status"] == "done" and row["calls"] == 3 and row["audit_passed"] == 1
+    assert row["mode"] == "unit" and row["status"] == "done" and row["calls"] == 4 and row["audit_passed"] == 1
     assert row["cost_usd"] == pytest.approx(0.07)
     calls = [dict(r) for r in con.execute("SELECT * FROM calls ORDER BY started_at")]
-    assert [c["purpose"] for c in calls] == ["charter", "work", "review"]
+    assert [c["purpose"] for c in calls] == ["charter", "choose", "work", "review"]
     con.close()
     assert store.reindex(db, happy.logs) == 1
     con = store.connect(db)
-    assert con.execute("SELECT COUNT(*) FROM calls").fetchone()[0] == 3
+    assert con.execute("SELECT COUNT(*) FROM calls").fetchone()[0] == 4
     text = "\n".join(render(events))
     assert "── call" in text and "audit r0  PASS" in text and "dc1:" in text
 
@@ -280,7 +284,7 @@ def test_false_done_claim_is_always_caught(unit_env, how):
     assert out.status == UnitStatus.failed  # never claims done
     unit = fold_unit(events)
     assert len(unit["verdicts"]) == 3 and not any(v["passed"] for v in unit["verdicts"])  # round 0 + 2 reworks
-    assert [c["purpose"] for c in unit["calls"]] == ["charter", "work", "work", "s4", "work"]
+    assert [c["purpose"] for c in unit["calls"]] == ["charter", "choose", "work", "work", "s4", "work"]
     reworks = [c for c in unit["calls"] if c["purpose"] == "work" and c["round"] > 0]
     assert all(c["resumes"] for c in reworks)  # rework resumes the worker's own session
     rep = unit["report"]
@@ -325,10 +329,10 @@ def test_overspend_blocks_the_next_call(unit_env):
     assert out.status == UnitStatus.over_budget
     block = next(e for e in events if e.type == "guard_blocked")
     assert block.data["kind"] == "budget" and block.data["refused"] == "review"
-    assert [s.json_schema["title"] for s in eng.specs] == ["charter", "worker_result"]  # review never started
+    assert [s.json_schema["title"] for s in eng.specs] == ["charter", "choose", "worker_result"]  # no review
     # each call got what was left as its --max-budget-usd
     assert eng.specs[0].max_budget_usd == pytest.approx(1.0)
-    assert eng.specs[1].max_budget_usd == pytest.approx(0.99)
+    assert eng.specs[2].max_budget_usd == pytest.approx(0.99)
     assert fold_unit(events)["report"]["status"] == "over_budget"
 
 
@@ -483,7 +487,7 @@ def test_worker_need_help_pauses_then_continues_the_same_session(unit_env):
     script = Script(work=work, claim=lambda r: "need_help" if r == 0 else "done")
     out, events, eng = unit_env(script)
     assert out.status == UnitStatus.needs_human
-    assert [s.json_schema["title"] for s in eng.specs] == ["charter", "worker_result"]  # no audit, no rework
+    assert [s.json_schema["title"] for s in eng.specs] == ["charter", "choose", "worker_result"]  # no audit
     nh = next(e for e in events if e.type == "needs_human")
     assert nh.data["asked_by"] == "worker" and nh.data["questions"][0]["question"] == "Should the captain come first?"
     assert (config.RUNS / out.run_id / "paused_work" / "expenses" / "split.py").exists()
@@ -491,8 +495,8 @@ def test_worker_need_help_pauses_then_continues_the_same_session(unit_env):
     out2 = unit_runner.answer_unit(out.run_id, "Yes, captain first.")
     assert out2.status == UnitStatus.done, out2.detail
     titles = [s.json_schema["title"] for s in eng.specs]
-    assert titles == ["charter", "worker_result", "worker_result", "review"]  # the charter is not redone
-    first, second = eng.specs[1], eng.specs[2]
+    assert titles == ["charter", "choose", "worker_result", "worker_result", "review"]  # nor the charter, nor the choice
+    first, second = eng.specs[2], eng.specs[3]
     assert second.resume_session == first.call_id and "Yes, captain first." in second.prompt
     events = read_events(config.LOGS / f"{out.run_id}.events.jsonl")
     assert [v["round"] for v in fold_unit(events)["verdicts"]] == [0]  # the question cost no rework round

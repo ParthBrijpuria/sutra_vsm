@@ -20,7 +20,7 @@ def test_unit_roles_are_sonnet_worker_and_haiku_management():
     # only the latest stage's roles exist: the Stage 0 single-agent "quick" role is gone
     assert set(config.load_engines()["roles"]) == {"charter", "worker", "reviewer", "planner", "task_worker",
                                                    "decider", "activity_modeller", "driver_labeller",
-                                                   "contract_writer", "parent", "s4", "diagnosis"}
+                                                   "contract_writer", "parent", "s4", "diagnosis", "chooser"}
 
 
 def test_stage3_roles_sonnet_for_judgement_haiku_for_labels():

@@ -18,9 +18,11 @@ if TYPE_CHECKING:
 
 
 def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice, *,
-                     purpose: str | None = None) -> mode_mod.Decision:
+                     purpose: str | None = None, log: bool = True, prefetch: bool = True) -> mode_mod.Decision:
     """Execute, delegate or unfold, logged as unfold_decision with every candidate and number.
-    Small jobs (the Stage 2 rule says execute) and forced execute/delegate skip the model calls."""
+    Small jobs (the Stage 2 rule says execute) and forced execute/delegate skip the model calls.
+    One mode: kernel/choice.py calls it with log=False (the evidence for the unit's own choice) and
+    logs unfold_decision itself once the choice is settled; prefetch=False when no plan is wanted."""
     requested = choice.requested
     if requested in ("execute", "delegate") or (requested == "auto" and not choice.candidate):
         kind = requested if requested != "auto" else "execute"
@@ -30,10 +32,11 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice, *,
                                                       "passed": True, "detail": choice.reason}],
                                            "passed": True, "chosen": True}],
                               {**choice.inputs, "activity_model": False}, requested)
-        _log(ctx, d)
+        if log:
+            _log(ctx, d)
         return d
     budget = ctx.ledger.left_usd()  # before the speculative plan holds a share: the decision doesn't move
-    if requested == "auto":  # speed (Stage 5): the planner runs while the activity model and labels run
+    if requested == "auto" and prefetch:  # speed (Stage 5): the planner runs while the activity model and labels run
         from kernel import delegate as delegate_mod
         delegate_mod.start_prefetch(ctx, charter)
     ag, why = act_mod.model(ctx, charter, purpose=purpose or "activities")
@@ -41,7 +44,8 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice, *,
         kind = "delegate"  # a candidate without a usable activity model: Stage 2 decides (planner)
         d = mode_mod.Decision(kind, f"no valid activity model ({why}): the Stage 2 planner decides", [],
                               {**choice.inputs, "activity_model": False}, requested)
-        _log(ctx, d)
+        if log:
+            _log(ctx, d)
         return d
     rows, coupling = drv_mod.assess(ctx, ag, purpose=purpose or "drivers")
     from kernel.tree import tree_of
@@ -51,7 +55,8 @@ def decide_structure(ctx: "Ctx", charter: "Charter", choice: mode_mod.Choice, *,
                           units_left=tree.units_left(), owns=ctx.owns)
     d.inputs = {**choice.inputs, **d.inputs, "activity_model": True}
     d.ag, d.rows, d.coupling = ag, rows, coupling
-    _log(ctx, d)
+    if log:
+        _log(ctx, d)
     return d
 
 

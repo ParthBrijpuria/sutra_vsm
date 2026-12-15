@@ -1,5 +1,11 @@
 """Stage 2, step 1: execute or delegate. A plain rule, logged with its inputs (work_mode_chosen).
 
+One mode (docs/one_mode_plan.md): these rules and the evaluator below no longer pick the structure.
+They are the EVIDENCE kernel/choice.py shows the unit's agent, which chooses its own tool
+(work_myself = execute, hand_out = delegate, divide = unfold). Rules marked `hard` are limits the
+kernel enforces on that choice; the others are advice. `requested` other than auto is the hidden
+debug flag (--mode) that forces a tool.
+
     execute   one worker does the whole job (Stage 1)
     delegate  a planner splits the job into tasks; workers run them in parallel; the unit decides
 
@@ -318,8 +324,9 @@ def evaluate(ag, rows: list[dict], coupling: dict, charter: dict, budget_usd: fl
             children.append({"cid": cid, "activities": g, "owns": owns, "done_checks": dcs,
                              "title": " + ".join(acts[a].name for a in g), "budget_usd": per_child_usd})
             rules += [
-                {"rule": f"{cid} S1: checkable outcome", "passed": bool(dcs), "detail": f"done checks {dcs or 'none'}"},
-                {"rule": f"{cid} S1: own environment slice", "passed": not clash,
+                {"rule": f"{cid} S1: checkable outcome", "hard": True, "passed": bool(dcs),
+                 "detail": f"done checks {dcs or 'none'}"},
+                {"rule": f"{cid} S1: own environment slice", "hard": True, "passed": not clash,
                  "detail": "disjoint paths" if not clash else f"shares {', '.join(clash)}"},
                 {"rule": f"{cid} S1: decisions of its own", "passed": any(x in ("med", "high") for x in loads),
                  "detail": f"decision load {', '.join(loads)} (needs med+)"},

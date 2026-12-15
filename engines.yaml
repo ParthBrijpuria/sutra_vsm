@@ -90,6 +90,15 @@ roles:
     max_turns: 3
     tools: [Read]
 
+  # One mode (docs/one_mode_plan.md): each unit's agent chooses its tool from the kernel's evidence
+  # (work_myself, hand_out, divide, ask_for_help, raise_alarm). One cheap structured call; the kernel
+  # checks the choice against the hard limits. No tools: it judges the evidence in its prompt.
+  chooser:
+    engine: claude
+    model: haiku
+    max_turns: 4   # structured output needs at least 2 turns
+    tools: [Read]
+
   # --- Stage 3: one level of unfolding (docs/stage3_plan.md) ---------------------------------
   # S4 activity modeller: the charter as a graph of activities (coarser than tasks). Read-only.
   activity_modeller:
