@@ -1,5 +1,6 @@
 // Pure run-page helpers (no React): header summary and tab visibility (DESIGN.md §3, §4.3).
 import type { RunDetail, VsmEvent } from "../api";
+import { buildDecisions } from "./rc/decisions";
 import { runLabel } from "../components/common";
 import { RUN_TABS, RUN_TAB_LABELS, type RunTab } from "../lib/router";
 import { runOutcome } from "../lib/timeline";
@@ -70,7 +71,8 @@ export interface RunTabInfo {
  *  `seen` keeps a tab once shown, so tabs never disappear mid-session. */
 export function visibleRunTabs(detail: RunDetail, events: VsmEvent[], seen?: Set<RunTab>): RunTabInfo[] {
   const isUnit = !!detail.unit;
-  const decisions = events.filter((e) => DECISION_TYPES.has(e.type)).length;
+  // The count matches the cards the Decisions tab shows, not the raw decision events.
+  const decisions = buildDecisions(events).length;
   const alarms = events.filter((e) => ALARM_TYPES.has(e.type)).length;
   const show: Record<RunTab, boolean> = {
     overview: true,

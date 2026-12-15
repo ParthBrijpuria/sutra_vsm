@@ -87,7 +87,10 @@ def summarize(events: list[Event]) -> dict:
         elif ev.type == "session_started" and d.get("model"):
             row["model"] = d["model"]  # the full name the engine actually used
         elif ev.type == "run_finished":
-            row.update(status=d.get("status"), finished_at=ev.time, cost_usd=d.get("cost_usd"),
+            # A unit run's cost_usd counts the root's own calls; its ledger counts the whole tree.
+            spent = (d.get("ledger") or {}).get("spent_usd")
+            row.update(status=d.get("status"), finished_at=ev.time,
+                       cost_usd=spent if spent is not None else d.get("cost_usd"),
                        turns=d.get("turns"), duration_s=d.get("duration_s"))
             tok = d.get("tokens") or {}
             row.update(input_tokens=tok.get("input_tokens"), output_tokens=tok.get("output_tokens"))

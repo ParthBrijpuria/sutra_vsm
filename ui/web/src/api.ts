@@ -91,7 +91,7 @@ export interface TaskInfo {
 }
 
 export type Engine = "claude" | "codex";
-export type WorkMode = "auto" | "execute" | "delegate";
+export type WorkMode = "auto" | "execute" | "delegate" | "unfold";
 
 export interface Meta {
   unit_roles: Record<string, { engine: string; model: string }>;

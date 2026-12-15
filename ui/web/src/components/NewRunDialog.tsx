@@ -8,8 +8,7 @@ import { excerpt } from "../pages/Prose";
 import { runLabel } from "./common";
 import "../pages/pages.css";
 
-// The server accepts unfold (ui/server/app.py); api.ts's WorkMode predates it.
-type Mode = WorkMode | "unfold";
+type Mode = WorkMode;
 type Source = "goal" | "demo";
 
 const MODES: { value: Mode; label: string; hint: string }[] = [
@@ -67,7 +66,7 @@ export function NewRunDialog({ initialTask, onCancel }: { initialTask?: string; 
     try {
       const { run_id } = await api.startRun({
         engine,
-        mode: mode as WorkMode,
+        mode,
         model: model.trim() || undefined,
         ...(demo ? { task, plant_gap: gap } : { goal: goal.trim() }),
       });

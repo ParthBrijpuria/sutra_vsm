@@ -88,6 +88,20 @@ def test_run_rows_carry_the_tree_shape_and_reindex_rebuilds_it(tmp_path):
     assert again == rows
 
 
+def test_a_unit_run_costs_its_whole_tree_not_the_roots_calls(tmp_path):
+    rid = "ffffffff-0000-0000-0000-000000000002"
+    log = EventLog(tmp_path / f"{rid}.events.jsonl", rid, "claude")
+    log.ours("run_started", "demo", header={"task": "demo-11", "role": "worker", "engine": "claude", "attempt": 1})
+    log.ours("run_finished", "failed", status="failed", mode="unit", cost_usd=0.315,
+             ledger={"budget_usd": 12.0, "spent_usd": 0.74})
+    log.ours("run_closed", "ok")
+    con = store.connect(tmp_path / "index.sqlite")
+    store.index_run(con, log.path)
+    [row] = store.list_runs(con)
+    con.close()
+    assert row["cost_usd"] == 0.74
+
+
 def test_an_older_index_gains_the_tree_columns(tmp_path):
     db = tmp_path / "index.sqlite"
     con = sqlite3.connect(db)

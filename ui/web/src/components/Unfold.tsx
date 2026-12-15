@@ -211,14 +211,14 @@ function Oversight({ org, load, events, root }: { org: Organization; load?: Orga
       {audit("parent_fix").map((d, i) => <section key={i}>
         <b>Root · {root}</b>
         <p>{fixText(d)}</p>
-        <p className="muted">{d.problems.join(" · ")}</p>
+        <p className="muted">{(d.problems ?? []).join(" · ")}</p>
       </section>)}
       {org.integration.map(r => <section key={r.round}>
         <b>Integration round {r.round}</b>
-        {r.fix_units.map(f => {
-          const paths = f.paths ?? rounds.find(d => d.round === r.round)?.fix_units.find((u: {unit_id: string}) => u.unit_id === f.unit_id)?.paths;
+        {(r.fix_units ?? []).map(f => {
+          const paths = f.paths ?? rounds.find(d => d.round === r.round)?.fix_units?.find((u: {unit_id: string}) => u.unit_id === f.unit_id)?.paths;
           return <div key={f.unit_id}>Fix requested · {f.unit_id === root ? "Parent fix" : short(f.unit_id)}
-            {paths && " · Allowed paths · " + paths.join(", ")} · {f.problems.join(" · ")}</div>;
+            {paths && " · Allowed paths · " + paths.join(", ")} · {(f.problems ?? []).join(" · ")}</div>;
         })}
       </section>)}
       {Object.keys(org.children).map(id => events.filter(e => e.type === "child_report" && e.data.unit_id === id)
