@@ -1,21 +1,24 @@
-// Run · Overview (DESIGN.md §4.3, part C): what happened (built in code from events + report),
-// hidden tests, the audit result, the final report, the charter, questions & answers, invented
-// scope and mismatch warnings, plus a mini org tree that links to Organisation.
-// src/stage.test.tsx "resume…" renders this tab: the Questions form lives here, and the deliverable
-// card fetches api.deliverable again when the run closes (status / closedAt change).
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Download, ExternalLink, FileText, FlaskConical, ShieldAlert } from "lucide-react";
+// Run · Overview (DESIGN.md §4 "Run page"). v3: one thing first. When the run waits for the
+// person, the QuestionCard leads. Then one sentence of what happened (the outcome line of the
+// built-in summary) with the hidden tests and audit verdict, and how it got there one click below.
+// The evidence (hidden tests, deliverable, final report, charter) sits in quiet disclosures. The
+// mini org tree moved to the run side panel (Structure), which RunPage shows beside this tab.
+// src/stage.test.tsx "resume…" renders this tab: the QuestionCard lives here on Overview, and the
+// deliverable disclosure fetches api.deliverable again when the run closes (status / closedAt change).
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowRight, Download, ExternalLink } from "lucide-react";
 import { api, type Deliverable, type RunDetail } from "../../api";
 import { AUDIT_ONLY } from "../../components/common";
-import { go, runHref } from "../../lib/router";
+import { runHref } from "../../lib/router";
 import { runOutcome } from "../../lib/timeline";
-import { Badge, Button, Callout, EmptyState, Icon, Skeleton, TreeView, type TreeNode } from "../../ui";
-import { choiceTag } from "../../lib/choice";
-import { indexUnits, pauseState, shortUnit, testsFromEvents, unitMode, unitTasks, unitTitle, type HiddenTests } from "../rc/model";
-import { CharterView, ChecksList, Disclosure, Questions, RcCard, RemovedScope, ReportView, Verdict } from "../rc/parts";
+import { Button, Callout, Icon, Skeleton, statusLabel } from "../../ui";
+import { RunQuestions } from "../cards/RunQuestions";
+import { shortUnit, testsFromEvents, type HiddenTests } from "../rc/model";
+import { CharterView, ChecksList, Disclosure, Questions, RemovedScope, ReportView, Verdict } from "../rc/parts";
 import { whatHappened } from "../rc/summary";
 import type { RunTabProps } from "../types";
 import "../rc/rc.css";
+import "./overview.css";
 
 export function OverviewTab({ id, detail, events, resume }: RunTabProps) {
   const u = detail.unit;
@@ -26,68 +29,98 @@ export function OverviewTab({ id, detail, events, resume }: RunTabProps) {
   const report = u && u.status !== "running" ? u.report : null;
   const auditPassed = report?.audit?.passed ?? u?.verdicts.at(-1)?.passed ?? null;
   const reworks = report?.audit?.rework_rounds ?? Math.max(0, (u?.verdicts.length ?? 1) - 1);
+  const waiting = u?.status === "needs_human";
+  const outcome = lines.find((l) => l.key === "outcome");
+  const story = lines.filter((l) => l !== outcome);
+  const doneChecks = u?.charter?.done_checks?.length ?? 0;
 
   return (
-    <div className="rc-ov">
-      <div className="rc-ov-main">
-        <RcCard title="What happened" className="rc-what">
-          <ul className="rc-lines">
-            {lines.map((l, i) => (
-              <li key={i} className={`rc-line rc-line-${l.key}`} data-tone={l.tone ?? "neutral"}>{l.text}</li>
-            ))}
-          </ul>
-          <div className="rc-facts">
-            <span className="rc-fact">
-              <Icon icon={FlaskConical} size={14} />
-              {tests === undefined ? <Skeleton width={64} /> : tests ? (
-                <span className="ui-inline">Hidden tests <b className="ui-mono">{tests.passed}/{tests.total}</b>
-                  <Verdict passed={tests.failed === 0 && !tests.errors} /></span>
-              ) : <span className="rc-muted">{AUDIT_ONLY}</span>}
+    <div className="rc-ov ov3">
+      {waiting && <RunQuestions id={id} unit={u} resume={resume} />}
+
+      <section className="rc-what ov-what" aria-label="What happened">
+        <p className="ov-lead" data-tone={outcome?.tone ?? "neutral"}>
+          {outcome ? <OutcomeText text={outcome.text} /> : story[0]?.text}
+        </p>
+        <div className="ov-facts">
+          <span className="ov-fact">
+            {tests === undefined ? <Skeleton width={64} /> : tests ? (
+              <>Hidden tests <b className="ui-mono">{tests.passed}/{tests.total}</b> <Verdict passed={tests.failed === 0 && !tests.errors} /></>
+            ) : <span className="ov-muted">{AUDIT_ONLY}</span>}
+          </span>
+          {u && (
+            <span className="ov-fact">
+              Audit <Verdict passed={auditPassed} />
+              {auditPassed != null && <span className="ov-muted">{reworks ? `${reworks} rework ${reworks === 1 ? "round" : "rounds"}` : "first round"}</span>}
             </span>
-            {u && (
-              <span className="rc-fact">
-                <Icon icon={ShieldAlert} size={14} />
-                <span className="ui-inline">Audit <Verdict passed={auditPassed} />
-                  {auditPassed != null && <span className="rc-muted">{reworks ? `${reworks} rework ${reworks === 1 ? "round" : "rounds"}` : "first round"}</span>}</span>
-              </span>
-            )}
-          </div>
-        </RcCard>
-
-        {u && <Questions unit={u} id={id} resume={resume} />}
-        {groupMismatches(u?.mismatches ?? []).map(({ m, n, unit }, i) => (
-          <Callout key={i} tone="err" title={`${m.kind === "acceptance" ? "Hidden acceptance mismatch" : "Report mismatch"}${unit ? ` · ${shortUnit(unit, u!.unit_id)}` : ""}${n > 1 ? ` · ${n}×` : ""}`}>
-            The worker said {String(m.claimed)}; the checks say {String(m.actual)}. The checks win.
-          </Callout>
-        ))}
-        {u?.guard_blocks.map((g) => (
-          <Callout key={g.seq} tone="err" title={`Blocked by S3 · ${g.kind}`}>{g.reason}</Callout>
-        ))}
-
-        {u ? (
-          <RcCard title="Final report" right={report ? <Badge tone={report.status === "done" ? "ok" : "err"} dot>{report.status.replaceAll("_", " ")}</Badge> : undefined}>
-            {report ? <ReportView report={report} /> : <p className="rc-muted">The report appears when the unit finishes.</p>}
-          </RcCard>
-        ) : (
-          <RcCard title="Result">
-            <p className="rc-p">{runOutcome(events).status ?? "Running"} · plain run</p>
-          </RcCard>
+          )}
+        </div>
+        {!!story.length && (
+          <details className="ov-more">
+            <summary>How it got there <span className="ov-count">{story.length} {story.length === 1 ? "step" : "steps"}</span></summary>
+            <ul className="rc-lines ov-lines">
+              {lines.map((l, i) => (
+                <li key={i} className={`rc-line rc-line-${l.key}`} data-tone={l.tone ?? "neutral"}>{l.text}</li>
+              ))}
+            </ul>
+          </details>
         )}
+      </section>
 
+      {groupMismatches(u?.mismatches ?? []).map(({ m, n, unit }, i) => (
+        <Callout key={i} tone="err" title={`${m.kind === "acceptance" ? "Hidden acceptance mismatch" : "Report mismatch"}${unit ? ` · ${shortUnit(unit, u!.unit_id)}` : ""}${n > 1 ? ` · ${n}×` : ""}`}>
+          The worker said {String(m.claimed)}; the checks say {String(m.actual)}. The checks win.
+        </Callout>
+      ))}
+      {u?.guard_blocks.map((g) => (
+        <Callout key={g.seq} tone="err" title={`Blocked by S3 · ${g.kind}`}>{g.reason}</Callout>
+      ))}
+
+      {u && !waiting && <Questions unit={u} id={id} resume={resume} />}
+
+      <div className="ov-evidence">
+        <TestsEvidence tests={tests} />
+        <DeliverableEvidence id={id} status={status} closedAt={closed} />
+        {u ? (
+          <Evidence title="Final report" meta={report ? statusLabel(report.status) : "when the unit finishes"}>
+            {report ? <ReportView report={report} /> : <p className="ov-muted">The report appears when the unit finishes.</p>}
+          </Evidence>
+        ) : (
+          <Evidence title="Result" meta="plain run" open>
+            <p className="rc-p">{runOutcome(events).status ?? "Running"} · plain run</p>
+          </Evidence>
+        )}
         {u && (
-          <RcCard title="Charter" right={u.charter ? <span className="rc-muted rc-small">S5 identity · written from your words</span> : undefined}>
+          <Evidence title="Charter" meta={doneChecks ? `${doneChecks} done ${doneChecks === 1 ? "check" : "checks"}` : undefined}>
             {u.charter ? <CharterView charter={u.charter} /> : <p className="rc-p">{u.goal}</p>}
             {!!u.invented_scope.length && <RemovedScope items={u.invented_scope} />}
-          </RcCard>
+          </Evidence>
         )}
       </div>
-
-      <aside className="rc-ov-side">
-        {u && <MiniOrg id={id} detail={detail} events={events} />}
-        <TestsCard tests={tests} />
-        <DeliverableCard id={id} status={status} closedAt={closed} />
-      </aside>
     </div>
+  );
+}
+
+/** "Outcome: Failed: …": the word "Outcome" stays (it is part of the summary text) but quiet. */
+function OutcomeText({ text }: { text: string }) {
+  const m = /^Outcome:\s*/.exec(text);
+  if (!m) return <>{text}</>;
+  return <><span className="ov-lead-k">Outcome: </span>{text.slice(m[0].length)}</>;
+}
+
+/** One quiet disclosure row of evidence. A native <details>, so the content stays in the page
+ *  (find in page, tests) while it is closed. */
+function Evidence({ title, meta, open, label, children }: {
+  title: string; meta?: ReactNode; open?: boolean; label?: string; children: ReactNode;
+}) {
+  return (
+    <details className="ov-ev" open={open} aria-label={label ?? title}>
+      <summary>
+        <span className="ov-ev-title">{title}</span>
+        {meta != null && <span className="ov-ev-meta">{meta}</span>}
+      </summary>
+      <div className="ov-ev-body">{children}</div>
+    </details>
   );
 }
 
@@ -123,21 +156,18 @@ function useHiddenTests(id: string, detail: RunDetail, events: RunTabProps["even
   return fetched;
 }
 
-function TestsCard({ tests }: { tests: HiddenTests | null | undefined }) {
+function TestsEvidence({ tests }: { tests: HiddenTests | null | undefined }) {
   const failing = tests?.cases?.filter((c) => c.outcome !== "passed") ?? [];
+  const meta = tests === undefined ? "loading" : tests ? <span className="ui-mono">{tests.passed}/{tests.total}</span> : "none";
   return (
-    <RcCard title="Hidden tests" label="Hidden tests">
+    <Evidence title="Hidden tests" meta={meta}>
       {tests === undefined ? <Skeleton height={16} /> : !tests ? (
-        <p className="rc-muted rc-small">{AUDIT_ONLY}</p>
+        <p className="ov-muted">{AUDIT_ONLY}</p>
       ) : (
-        <div className="rc-stack-sm">
-          <div className="rc-tests-head">
-            <span className="rc-big ui-mono">{tests.passed}<span className="rc-muted">/{tests.total}</span></span>
+        <div className="ov-stack">
+          <div className="ov-tests-head">
+            <span className="ui-mono">{tests.passed}<span className="ov-muted">/{tests.total}</span></span>
             <Verdict passed={tests.failed === 0 && !tests.errors} />
-          </div>
-          <div className="rc-bar" role="meter" aria-label="Hidden tests passed" aria-valuemin={0} aria-valuemax={tests.total} aria-valuenow={tests.passed}>
-            <span className="rc-bar-ok" style={{ width: `${(100 * tests.passed) / (tests.total || 1)}%` }} />
-            <span className="rc-bar-err" style={{ width: `${(100 * (tests.total - tests.passed)) / (tests.total || 1)}%` }} />
           </div>
           {!!failing.length && (
             <ChecksList checks={failing.map((c) => ({ name: c.name.split("::").at(-1) ?? c.name, passed: false, detail: c.message || c.outcome }))} />
@@ -149,42 +179,11 @@ function TestsCard({ tests }: { tests: HiddenTests | null | undefined }) {
           )}
         </div>
       )}
-    </RcCard>
+    </Evidence>
   );
 }
 
-function MiniOrg({ id, detail, events }: { id: string; detail: RunDetail; events: RunTabProps["events"] }) {
-  const idx = useMemo(() => indexUnits(detail.unit), [detail.unit]);
-  const { paused } = pauseState(events);
-  const root = idx.root!.unit_id;
-  const build = (uid: string): TreeNode => {
-    const u = idx.byId.get(uid)!;
-    const tasks = unitMode(u) === "delegate" ? unitTasks(u).length : 0;
-    return {
-      id: uid,
-      label: <span className="rc-node"><span className="rc-node-id ui-mono">{shortUnit(uid, root)}</span><span className="rc-node-title">{unitTitle(idx, uid)}</span></span>,
-      status: u.status === "running" ? null : u.status,
-      mode: choiceTag(unitMode(u)),
-      meta: paused.has(uid) ? <Badge tone="warn">Paused</Badge> : tasks ? <span className="rc-muted rc-small ui-mono">{tasks} tasks</span> : undefined,
-      children: (u.children ?? []).map((c) => build(c.unit_id)),
-    };
-  };
-  const nodes = [build(root)];
-  return (
-    <RcCard
-      title="Organisation"
-      label="Organisation"
-      right={<span className="rc-muted rc-small ui-mono">{idx.list.length} {idx.list.length === 1 ? "unit" : "units"}{idx.version ? ` · v${idx.version}` : ""}</span>}
-    >
-      <TreeView nodes={nodes} label="Units" className="rc-mini-tree" onSelect={(uid) => go(`/runs/${encodeURIComponent(id)}/organisation`, { unit: uid })} />
-      <div className="rc-card-foot">
-        <Button size="sm" variant="ghost" href={runHref(id, "organisation")} iconRight={<Icon icon={ArrowRight} size={14} />}>Open organisation</Button>
-      </div>
-    </RcCard>
-  );
-}
-
-function DeliverableCard({ id, status, closedAt }: { id: string; status?: string | null; closedAt?: number }) {
+function DeliverableEvidence({ id, status, closedAt }: { id: string; status?: string | null; closedAt?: number }) {
   const [data, setData] = useState<Deliverable>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -195,33 +194,34 @@ function DeliverableCard({ id, status, closedAt }: { id: string; status?: string
   }, [id, status, closedAt]);
   const files = data?.files.filter((f) => !f.test) ?? [];
   const tests = data?.files.filter((f) => f.test) ?? [];
+  const meta = failed ? "couldn’t load" : !data ? "loading" : !data.available ? "not yet"
+    : `${files.length} ${files.length === 1 ? "file" : "files"}${data.kind === "web" ? " · web app" : ""}`;
   return (
-    <RcCard title="Deliverable" label="Deliverable summary">
-      {failed ? <p className="rc-muted rc-small">Couldn’t load the files.</p>
+    <Evidence title="Deliverable" label="Deliverable summary" meta={meta}>
+      {failed ? <p className="ov-muted">Couldn’t load the files.</p>
         : !data ? <Skeleton height={16} />
         : !data.available ? (
-          <EmptyState compact icon={FileText} title="The deliverable appears here when the unit finishes." />
+          <p className="ov-muted">The deliverable appears here when the unit finishes.</p>
         ) : (
-          <div className="rc-stack-sm">
-            <div className="rc-small">
-              <b className="ui-mono">{files.length}</b> {files.length === 1 ? "file" : "files"}
-              {!!tests.length && <span className="rc-muted"> · {tests.length} test {tests.length === 1 ? "file" : "files"}</span>}
-              {data.kind === "web" && <span className="rc-muted"> · web app</span>}
+          <div className="ov-stack">
+            <div className="ov-small">
+              {files.length} {files.length === 1 ? "file" : "files"}
+              {!!tests.length && <span className="ov-muted"> · {tests.length} test {tests.length === 1 ? "file" : "files"}</span>}
+              {data.kind === "web" && <span className="ov-muted"> · web app</span>}
             </div>
-            <ul className="rc-files">
+            <ul className="ov-files">
               {files.slice(0, 6).map((f) => <li key={f.path} className="ui-mono">{f.path}</li>)}
-              {files.length > 6 && <li className="rc-muted">+{files.length - 6} more</li>}
+              {files.length > 6 && <li className="ov-muted">{files.length - 6} more</li>}
             </ul>
-            <div className="ui-inline rc-wrap">
+            <div className="ov-actions">
               {data.kind === "web" && data.url && (
-                <Button size="sm" variant="primary" href={data.url} iconRight={<Icon icon={ExternalLink} size={14} />}>Open app</Button>
+                <Button size="sm" href={data.url} iconRight={<Icon icon={ExternalLink} size={14} />}>Open app</Button>
               )}
               <Button size="sm" href={data.zip_url} icon={<Icon icon={Download} size={14} />}>Download .zip</Button>
               <Button size="sm" variant="ghost" href={runHref(id, "deliverable")} iconRight={<Icon icon={ArrowRight} size={14} />}>Files</Button>
             </div>
           </div>
         )}
-    </RcCard>
+    </Evidence>
   );
 }
-
