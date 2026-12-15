@@ -33,6 +33,10 @@ Events (exactly the contract in docs/one_mode_plan.md, plus a few extra keys):
                          refused (str | None), next (proceed | re_choose | fallback), parts, tasks
 A kernel fallback after the last refusal is one more unit_choice (by "kernel", attempt MAX_ATTEMPTS + 1,
 fallback: true) and its unit_choice_checked (accepted, next "proceed").
+
+Mid-work (kernel/midwork.py): a worker or task worker that ends with status need_divide is one more choice,
+logged with when "mid_work" (by the unit, or "<unit>/<task>" for a task) and checked here with the same
+hard rules (`check_divide` for a unit's own work, `check_promote` for one task becoming a child unit).
 """
 
 from __future__ import annotations
@@ -351,15 +355,22 @@ def _ensure_model(ctx: "Ctx", charter: "Charter", ev: Evidence) -> None:
         ev.decision = d
 
 
-def check_divide(ctx: "Ctx", charter: "Charter", ev: Evidence, out: dict) -> Verdict:
+def _child_rights(ctx: "Ctx") -> list[dict]:
+    """The hard rules every way of making a child starts with: the depth limit and the functions table."""
     from kernel.functions import table_of
     from kernel.tree import tree_of
     tree = tree_of(ctx)
-    rules = [_rule("depth: may divide", ctx.may_unfold, f"depth {ctx.depth}, max depth {tree.max_depth}" +
-                   ("" if ctx.may_unfold else ": a unit at the depth limit can't create children")),
-             _rule("right to create children", table_of(ctx).right(ctx.unit_id, "creating_children") == "decide",
-                   f"functions table: creating_children = {table_of(ctx).right(ctx.unit_id, 'creating_children')}")]
-    rules += _rights(ctx)
+    right = table_of(ctx).right(ctx.unit_id, "creating_children")
+    return [_rule("depth: may divide", ctx.may_unfold, f"depth {ctx.depth}, max depth {tree.max_depth}" +
+                  ("" if ctx.may_unfold else ": a unit at the depth limit can't create children")),
+            _rule("right to create children", right == "decide", f"functions table: creating_children = {right}"),
+            *_rights(ctx)]
+
+
+def check_divide(ctx: "Ctx", charter: "Charter", ev: Evidence, out: dict) -> Verdict:
+    from kernel.tree import tree_of
+    tree = tree_of(ctx)
+    rules = _child_rights(ctx)
     if not all(r["passed"] for r in rules):
         return Verdict(False, rules)
     _ensure_model(ctx, charter, ev)
@@ -403,6 +414,36 @@ def check_divide(ctx: "Ctx", charter: "Charter", ev: Evidence, out: dict) -> Ver
     for c in d.candidates:
         c["chosen"] = c is pick
     return Verdict(True, rules, d, parts=parts)
+
+
+def check_promote(ctx: "Ctx", spec, task_id: str) -> Verdict:
+    """Mid-work divide of ONE task of a hand_out unit: the task becomes a child unit (kernel/midwork.py).
+    The same hard limits as divide (depth, rights, units made and live, the minimum budget per child) and
+    the child limits the kernel checks before any child runs (kernel/child.limit_problems)."""
+    from kernel.child import limit_problems
+    from kernel.tree import tree_of
+    tree = tree_of(ctx)
+    cfg = {"min_child_usd": 0.5, **mode_mod.unfold_config()}
+    rules = _child_rights(ctx)
+    if not all(r["passed"] for r in rules):
+        return Verdict(False, rules, tasks=1)
+    left = tree.units_left()
+    live_max = int(tree.cfg["max_live_units"])
+    usd = spec.usd
+    problems = [p for p in limit_problems(ctx, spec, {}) if not p.startswith("budget $")]
+    rules += [_rule("units left", left >= 1, f"{left} more unit(s) may be made in this run (max "
+                                             f"{tree.cfg['max_units']})"),
+              _rule("live units", len(tree.live) + 1 <= live_max, f"{len(tree.live)} running + 1 new (max {live_max})"),
+              _rule("min budget per child", usd is None or usd >= cfg["min_child_usd"] - 1e-9,
+                    f"task {task_id}'s share ${usd if usd is not None else 'unlimited'} as the child's carve "
+                    f"(min ${cfg['min_child_usd']})"),
+              _rule("a strictly smaller part", not problems, "; ".join(problems) or
+                    "its done checks are a proper part of the unit's, its sources quote the goal, its paths are "
+                    "the task's")]
+    ok = all(r["passed"] for r in rules if r["hard"])
+    part = {"cid": spec.cid, "title": spec.title, "owns": spec.owns,
+            "done_checks": [d.id for d in spec.charter.done_checks], "budget_usd": usd, "task": task_id}
+    return Verdict(ok, rules, spec if ok else None, parts=[part], tasks=1)
 
 
 def check_help(out: dict) -> Verdict:
@@ -509,23 +550,28 @@ def _loop(ctx: "Ctx", charter: "Charter", ev: Evidence, forced_old: str | None) 
     return _finish(ctx, ev, "work_myself", reason, "kernel", verdict, refused)
 
 
-def _log_choice(ctx, ev, refused, tool, reason, attempt, by, forced, out, fallback=False) -> None:
+def _log_choice(ctx, ev, refused, tool, reason, attempt, by, forced, out, fallback=False, when="start",
+                evidence=None) -> None:
     parts = out.get("parts") if isinstance(out.get("parts"), list) else None
     extra = {"fallback": True} if fallback else {}
+    if when != "start":
+        extra["midwork"] = out.get("midwork") or {}
     ctx.log.ours("unit_choice", f"{tool}{' (forced)' if forced else ''}{' (kernel)' if by == 'kernel' else ''}: "
                                 f"{reason}"[:120],
-                 s="S3", unit_id=ctx.unit_id, tool=tool, reason=reason, when="start", attempt=attempt, by=by,
+                 s="S3", unit_id=ctx.unit_id, tool=tool, reason=reason, when=when, attempt=attempt, by=by,
                  forced=forced, parts=parts, grouping=out.get("grouping") or None, tasks=None,
                  question=out.get("question") or None, alarm=out.get("alarm") or None,
-                 evidence=ev.as_event(refused), **extra)
+                 evidence=evidence if evidence is not None else ev.as_event(refused), **extra)
 
 
-def _log_checked(ctx, tool, verdict: Verdict, attempt: int, nxt: str) -> None:
+def _log_checked(ctx, tool, verdict: Verdict, attempt: int, nxt: str, when: str = "start",
+                 by: str | None = None) -> None:
     ctx.log.ours("unit_choice_checked", f"{tool}: {'accepted' if verdict.accepted else 'REFUSED'}"
                                         f"{'' if verdict.accepted else ' · ' + (verdict.refused or '')}"
                                         f" · next {nxt}"[:120],
                  s="S5", unit_id=ctx.unit_id, tool=tool, accepted=verdict.accepted, attempt=attempt,
-                 rules=verdict.rules, refused=verdict.refused, next=nxt, parts=verdict.parts, tasks=verdict.tasks)
+                 rules=verdict.rules, refused=verdict.refused, next=nxt, parts=verdict.parts, tasks=verdict.tasks,
+                 when=when, by=by or ctx.unit_id)
 
 
 def _finish(ctx: "Ctx", ev: Evidence, tool: str, reason: str, by: str, verdict: Verdict, refused: dict) -> tuple:

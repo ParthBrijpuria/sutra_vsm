@@ -50,6 +50,8 @@ OUR_EVENTS = {
     "restructure_rolled_back", "unit_paused", "unit_resumed",
     # One mode (docs/one_mode_plan.md): the unit's own choice of tool (S3) and the kernel's check (S5)
     "unit_choice", "unit_choice_checked",
+    # One mode, divide mid-work (kernel/midwork.py): a hand_out unit's task became a child unit
+    "task_promoted",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -75,7 +77,7 @@ VSM_OF = {
     "budget_moved": "S3", "s4_action_failed": "S5",
     "health_signal": "S3", "diagnosis": "S4", "restructure_proposed": "S4", "restructure_checked": "S5",
     "restructure_applied": "S3", "restructure_rolled_back": "S3", "unit_paused": "S3", "unit_resumed": "S3",
-    "unit_choice": "S3", "unit_choice_checked": "S5",
+    "unit_choice": "S3", "unit_choice_checked": "S5", "task_promoted": "S3",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
                "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3",

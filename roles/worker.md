@@ -8,3 +8,5 @@ Ground rules:
 - Don't create agent configuration files (CLAUDE.md, AGENTS.md, .claude/, .codex/, .mcp.json).
 - Committing is optional; your working tree is collected when you finish.
 - End with a short plain-text summary: what you changed, and how you checked it.
+
+Dividing mid-work: if you find the job is clearly bigger than one worker can finish within its budget and turns, and it splits into parts that each have their own files, stop and return status need_divide with `divide` (`reason`, and optionally `parts`, each with a title, the files it owns and its done checks). Keep the files you already wrote; they seed the parts. The kernel decides: if it refuses, you are told why in this same session and you finish the job yourself. Never use it for a small job.

@@ -7,6 +7,8 @@ code that applies a plan (`apply_to_graph` is its org-graph part).
   recharter(unit, ch)    the unit's charter is replaced (S5 checks it against the original goal)
   reassign(item, a, b)   one task/activity, with its file ownership, moves from a to b
   adjust_rights(u, f, l) a functions-table row changes (decide | propose | never)
+  promote(unit, task)    one-mode mid-work divide: a task of the unit's delegation becomes a child unit
+                         (the task's owns, done checks and remaining share; its partial files seed it)
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from uuid import uuid4
 
 from kernel.plan import covers, overlap
 
-OPS = ("split", "merge", "recharter", "reassign", "adjust_rights")
+OPS = ("split", "merge", "recharter", "reassign", "adjust_rights", "promote")
 LEVELS = ("decide", "propose", "never")
 
 
@@ -185,15 +187,54 @@ def adjust_rights(rows: dict, unit: str, function: str, level: str, reason: str 
                 affected=[unit])
 
 
+def promote(graph: dict, unit: str, task_id: str, *, title: str, owns: list[str], done_checks: list[str],
+            budget_usd: float | None, turns: int | None = None, charter: dict | None = None,
+            sources: list[str] | None = None, seed_files: list[str] | None = None, reason: str = "") -> Plan:
+    """A running task of `unit`'s delegation becomes the child unit `<unit>.<task id, lower case>`: the task's
+    owned paths, its done checks and what is left of its money share (its carve; None in a run without a money limit). The delegation keeps the
+    task running until the child reports; the child's result merges back as the task's (kernel/delegate.py).
+    `seed_files` names the task's partial files that seed the child (the bytes stay with the kernel)."""
+    units = _units(graph)
+    _need(units, unit)
+    cid = task_id.lower()
+    uid = f"{unit}.{cid}"
+    if uid in units:
+        raise PlanError(f"{uid} already exists")
+    if not owns:
+        raise PlanError(f"task {task_id} owns no files")
+    owned = units[unit]["owns"]
+    stray = [p for p in owns if owned and not any(covers(scope, p) for scope in owned)]
+    if stray:
+        raise PlanError(f"{uid} would own {stray[0]}, which {unit} doesn't own")
+    if budget_usd is not None and (not math.isfinite(budget_usd) or budget_usd <= 0):
+        raise PlanError(f"{uid} needs a positive budget")
+    if budget_usd is not None and budget_usd > _left(units[unit]) + 1e-9:
+        raise PlanError(f"{uid} needs ${budget_usd:.4f}; {unit} has ${_left(units[unit]):.4f} left")
+    plan = Plan("promote", unit, reason, affected=[unit])
+    plan.add.append({"unit_id": uid, "parent": unit, "depth": units[unit]["depth"] + 1, "title": title,
+                     "owns": list(owns), "activities": [], "done_checks": list(done_checks), "budget_usd": budget_usd,
+                     "turns": turns, "task": task_id, "seed_files": sorted(seed_files or []),
+                     **({"charter": copy.deepcopy(charter)} if charter is not None else {}),
+                     **({"sources": list(sources)} if sources is not None else {})})
+    plan.moves.append({"kind": "task", "item": task_id, "from": unit, "to": uid})
+    plan.moves += [{"kind": "owns", "item": p, "from": unit, "to": uid} for p in owns]
+    plan.moves += [{"kind": "done_check", "item": d, "from": unit, "to": uid} for d in done_checks]
+    if budget_usd is not None:  # a run without a money limit carves nothing
+        plan.moves.append({"kind": "budget", "item": budget_usd, "from": unit, "to": uid})
+    return plan
+
+
 def apply_to_graph(og, plan: Plan, approved_by: str, *, registries=(), budgets=None) -> dict:
     """The org-graph part of applying a plan (called only by the safe change protocol)."""
     def mutate(g) -> None:
-        if plan.add:
+        if plan.add and plan.op == "split":
             g.units[plan.unit]["mode"] = "unfold"
         for n in plan.add:
             g.add(n["unit_id"], parent=n["parent"], depth=n["depth"], title=n["title"], owns=n["owns"],
                   done_checks=n["done_checks"], activities=n["activities"],
                   budget={"carved_usd": n["budget_usd"]})
+            if plan.op == "promote":  # the UI draws it as the task it grew from
+                g.units[n["unit_id"]].update(promoted_from=n["task"], mode="auto")
         for m in plan.moves:
             src, dst = g.units.get(m["from"]), g.units.get(m["to"])
             key = {"owns": "owns", "activity": "activities", "done_check": "done_checks", "task": "tasks"}.get(m["kind"])
@@ -205,7 +246,7 @@ def apply_to_graph(og, plan: Plan, approved_by: str, *, registries=(), budgets=N
             elif m["kind"] == "budget" and src is not None and dst is not None and plan.op in ("merge", "reassign"):
                 dst["budget"]["carved_usd"] = round((dst["budget"].get("carved_usd") or 0.0) + m["item"], 6)
                 src["budget"]["carved_usd"] = round((src["budget"].get("carved_usd") or 0.0) - m["item"], 6)
-            elif m["kind"] == "budget" and src is not None and plan.op == "split":
+            elif m["kind"] == "budget" and src is not None and plan.op in ("split", "promote"):
                 src["budget"]["carved_usd"] = round((src["budget"].get("carved_usd") or 0.0) - m["item"], 6)
         for uid in plan.remove:
             g.units[uid]["status"] = "merged"

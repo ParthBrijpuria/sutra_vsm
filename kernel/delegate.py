@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from kernel import alarms, charter as charter_mod, config, diagnosis, loadmeter, mode as mode_mod, plan as plan_mod, s2, s4
 from kernel.checkpoint import at_safe_point, safe_point
+from kernel.midwork import DIVIDE_SCHEMA
 from kernel.guard import EscapeWatch, ownership_violations
 from kernel.scheduler import Scheduler
 from kernel.unit import UnitStatus
@@ -139,7 +140,7 @@ TASK_SCHEMA = {
     "title": "task_result",
     "type": "object",
     "properties": {
-        "status": {"type": "string", "enum": ["done", "failed", "need_help", "need_change"]},
+        "status": {"type": "string", "enum": ["done", "failed", "need_help", "need_change", "need_divide"]},
         "summary": {"type": "string", "description": "2-3 lines: what you did and how you checked it"},
         "failure_cause": {"type": "string", "enum": CAUSES, "description": "why it failed ('none' when done)"},
         "extra_reads": {"type": "array", "items": {"type": "string"},
@@ -148,6 +149,7 @@ TASK_SCHEMA = {
                      "properties": {"interface": {"type": "string"}, "change": {"type": "string"},
                                     "why": {"type": "string"}}},
         "question": {"type": "string", "description": "only with need_help"},
+        "divide": DIVIDE_SCHEMA,
         "alarm": alarms.SCHEMA,
     },
     "required": ["status", "summary"],
@@ -213,7 +215,7 @@ def rework_note(tid: str, checks: list[dict]) -> str:
 class TaskRun:
     tid: str
     lane: str
-    status: str  # done | failed | need_help | need_change
+    status: str  # done | failed | need_help | need_change; a promoted task: paused | requeue (kernel/midwork.py)
     cause: str | None = None
     summary: str = ""
     proposal: dict | None = None
@@ -259,6 +261,11 @@ class Delegation:
         self._log_pos = 0
         self.started = time.monotonic()
         self.base_tools = config.role_config("task_worker").tools or []
+        # One mode, mid-work divide: tasks promoted to child units (kernel/midwork.py, protocol `promote`).
+        from kernel import protocol
+        self.children: dict = {}  # cid -> the promoted child's Ctx while it runs
+        self.promote_seeds: dict[str, dict] = {}  # tid -> its partial files, while the protocol applies
+        self.relaunch: dict = protocol.promoted_specs(ctx)  # resumed after a human pause: tid -> ChildSpec
         self._watch(tg)
         saved = ctx.checkpoint.get("delegate", {})
         if saved:
@@ -384,20 +391,23 @@ class Delegation:
         log.ours("task_started", f"{tid} on {lane} · {kind} #{n} · {t.title}"[:120], kind=kind, attempt=n,
                  reserve_usd=share[0], reserve_turns=share[1], workspace=str(ws), packet=prompt, **tag)
         call, checks, said_failed, worker_cause = None, [], False, None
-        for round_ in range(ctx.task.limits.task_rework + 1):
+        rounds, divide_tried, override = _Rounds(ctx.task.limits.task_rework), False, None
+        for round_ in rounds:
             events: list = []
             said_failed = False  # this round's claim
             token = self.watch.enter(label)
             try:
-                call, res = ctx.call("task", "task_worker", prompt if round_ == 0 else rework_note(tid, checks),
+                text, override = override or (prompt if round_ == 0 else rework_note(tid, checks)), None
+                call, res = ctx.call("task", "task_worker", text,
                                      schema=TASK_SCHEMA, workdir=ws, tools=s2.worker_tools(t, self.base_tools),
                                      reserve_usd=share[0], reserve_turns=share[1], task_id=tid, worker=lane,
-                                     capture=events, round_=round_, resume=call if round_ else None)
+                                     capture=events, round_=round_, resume=call)
             finally:
                 alongside = self.watch.leave(token)
             self._verify(f"after {tid}'s call", tag)
             r = res.structured if isinstance(res.structured, dict) else {}
-            status = r.get("status") if r.get("status") in ("done", "failed", "need_help", "need_change") else "failed"
+            status = r.get("status") if r.get("status") in ("done", "failed", "need_help", "need_change",
+                                                            "need_divide") else "failed"
             cause = r.get("failure_cause") if r.get("failure_cause") in CAUSES else None
             if not r:
                 cause = "tool_problem"
@@ -419,6 +429,17 @@ class Delegation:
                          problems=viol, running=[label, *others], call_id=call.call_id, **tag)
                 alarms.signal(ctx, "unsafe_action", viol[0], action="changes discarded")
                 return TaskRun(tid, lane, "failed", "other", f"changed files it doesn't own: {', '.join(viol)[:200]}")
+            if status == "need_divide":  # one mode: the task is bigger than planned (kernel/midwork.py)
+                if not divide_tried:
+                    divide_tried = True
+                    outcome = self._mid_work_divide(tid, lane, share, s2.owned_changes(t, synced, after), r, call,
+                                                    round_)
+                    if isinstance(outcome, TaskRun):
+                        return outcome
+                    override = outcome  # refused: the same session goes on, told to finish the task itself
+                    rounds.again()
+                    continue
+                status, cause = "failed", cause or "too_big"  # asked twice: its files are checked like a claim
             if status == "failed":
                 # A claim of failure is checked like a claim of success: our check decides
                 # (live: a worker whose pytest call was denied reported failure on working code).
@@ -472,6 +493,96 @@ class Delegation:
                 self.tg.set(tid, "rework", worker=lane)
                 before = after
         return TaskRun(tid, lane, "failed", worker_cause or "other", "its own check still fails after rework")
+
+    # -- one mode: a task divided mid-work becomes a child unit (kernel/midwork.py) ---------------------
+    def _mid_work_divide(self, tid: str, lane: str, share: tuple, partial: dict, result: dict, call, round_: int):
+        """In the task's thread: the TaskRun of the child unit it became, or the refusal for its worker."""
+        from kernel import midwork
+        sp, refusal = midwork.promote_task(self, tid, share, partial, result, call, round_)
+        if sp is None:
+            return midwork.refusal_note(refusal)
+        self.promised.pop(tid, None)  # its share is now the child's carve, held in the ledger
+        return self._run_promoted(tid, lane, sp)
+
+    def run_promoted(self, tid: str, lane: str, sp) -> TaskRun:
+        try:
+            return self._run_promoted(tid, lane, sp)
+        except UnitStopType() as stop:
+            return TaskRun(tid, lane, "failed", "other", str(stop), stop=stop)
+        except BaseException as e:  # noqa: BLE001
+            return TaskRun(tid, lane, "failed", "tool_problem", repr(e), error=e)
+
+    def _run_promoted(self, tid: str, lane: str, sp) -> TaskRun:
+        """Run the child unit a task became, in the task's thread; then check and merge its result the way a
+        task's is (the task's check on a candidate copy, then the copy-back under the merge lock)."""
+        from kernel import protocol, report as report_mod
+        from kernel.child import run_child
+        from kernel.tree import tree_of
+        ctx, t, log = self.ctx, self.tg.tasks[tid], self.ctx.log
+        tag = {"_task_id": tid, "_worker": lane}
+        uid = f"{ctx.unit_id}.{sp.cid}"
+        tree = tree_of(ctx)
+        protocol.watch_children(ctx, self.watch)
+        log.ours("task_promoted", f"{tid} → {uid}: the task runs as a child unit · ${sp.usd}"[:120], child=uid,
+                 carve_usd=sp.usd, carve_turns=sp.turns, seed=sorted(sp.seed), **tag)
+        self.tg.set(tid, "running", worker=lane, detail=f"promoted to {uid}")
+        cr = run_child(ctx, sp, None, self.children)
+        self.children.pop(sp.cid, None)
+        if tree.og is not None and uid in tree.og.units:
+            tree.og.update(uid, status=cr.status.value, attempts=sp.attempt,
+                           budget={"spent_usd": round(cr.spent_usd, 6)})
+        log.ours("child_report", f"{uid}: {cr.status.value} · ${cr.spent_usd:.4f}" +
+                 (f" · {cr.detail}" if cr.detail else "")[:100], unit_id=uid, status=cr.status.value,
+                 detail=cr.detail, over_usd=cr.over_usd, report=report_mod.compact(cr.report), **tag)
+        if cr.status == UnitStatus.needs_human and alarms.pending(ctx):
+            # paused with the run: the promotion is saved with the checkpoint, with what is left of its carve
+            sp.usd = sp.share_usd = sp.charter.budget.usd = (round(max(0.0, sp.usd - cr.spent_usd), 6)
+                                                             if sp.usd is not None else None)
+            return TaskRun(tid, lane, "paused", None, "paused with the run")
+        protocol.promotion_done(ctx, tid)
+        if uid in tree.extra.get("retired_units", ()):
+            return TaskRun(tid, lane, "requeue", None, f"the promotion to {uid} was rolled back")
+        if cr.status != UnitStatus.done:
+            return TaskRun(tid, lane, "failed", "other", f"its child unit {uid} ended {cr.status.value}: "
+                                                         f"{cr.detail or ''}"[:300])
+        changes = {p: b for p, b in cr.changes.items() if s2.owned(t, p)}
+        stray = sorted(set(cr.changes) - set(changes))
+        if stray:
+            return TaskRun(tid, lane, "failed", "other", f"its child unit changed files the task doesn't own: "
+                                                         f"{', '.join(stray)[:200]}")
+        name = f"check-{tid}-{sp.cid}-{sp.attempt}"
+        with self.merge_lock:
+            self._verify(f"before {tid}'s check", tag)
+            cand = ctx.sandbox.copy_work(name)
+        s2.apply(cand, changes)
+        self.tg.set(tid, "checking", worker=lane)
+        mine = sorted(p for p in snapshot_files(cand) if s2.owned(t, p))
+        ctoken = self.watch.enter(f"check {tid}")
+        try:
+            checks = s2.check_task(cand, ctx.sandbox.base / f"{name}-scratch", t, mine)
+        finally:
+            self.watch.leave(ctoken)
+        self._verify(f"after {tid}'s check", tag)
+        ok = all(c["passed"] for c in checks)
+        log.ours("task_check", f"{tid}: {'pass' if ok else 'FAIL'} · " +
+                 "; ".join(f"{c['name']} {c['detail']}" for c in checks if not c["passed"])[:100],
+                 passed=ok, checks=checks, round=0, child=uid, **tag)
+        if not ok:
+            return TaskRun(tid, lane, "failed", "other", f"its child unit {uid}'s result fails the task's check: " +
+                           "; ".join(c["detail"] for c in checks if not c["passed"])[:250])
+        with safe_point(ctx, finishing=True), self.merge_lock:
+            self._verify(f"before {tid}'s copy-back", tag)
+            now = snapshot_files(ctx.sandbox.work)
+            conflicts = [p for p in changes if now.get(p) != cr.start.get(p)]
+            if conflicts:
+                log.ours("merge_conflict", f"BUG: {tid}'s files changed while {uid} ran: {conflicts[0]}"[:120],
+                         files=conflicts, unit_id=uid, **tag)
+                return TaskRun(tid, lane, "failed", "other", f"merge conflict on {', '.join(conflicts)}")
+            s2.apply(ctx.sandbox.work, changes)
+            self.watch.merged(changes)
+        log.ours("merge_done", f"{tid}: {len(changes)} file(s) from {uid} copied back", files=sorted(changes),
+                 unit_id=uid, **tag)
+        return TaskRun(tid, lane, "done", None, (cr.report.get("summary") or f"done by {uid}")[:300])
 
     # -- the decision loop (step 5) --------------------------------------------------------
     def _handle_alarm(self, alarm: alarms.Alarm) -> bool:
@@ -545,7 +656,19 @@ class Delegation:
     def _start_ready(self, pool, futures):
         if self.stop is not None:
             return
+        for tid, sp in list(self.relaunch.items()):  # promoted tasks whose child units resume after a pause
+            if tid not in self.tg.tasks or self.tg.status[tid] == "done":
+                self.relaunch.pop(tid)
+                continue
+            if self.sched.free() <= 0:
+                break
+            self.relaunch.pop(tid)
+            lane = self.sched.start(tid)
+            self.tg.set(tid, "running", worker=lane)
+            futures[pool.submit(self.run_promoted, tid, lane, sp)] = tid
         for tid in self.sched.ready():
+            if tid in self.relaunch:
+                continue
             if self.sched.free() <= 0:
                 break
             share = self._share()
@@ -581,6 +704,15 @@ class Delegation:
         if r.status == "done":
             self.sched.finish(r.tid, True)
             tg.set(r.tid, "done", worker=r.lane)
+            return
+        if r.status in ("requeue", "paused"):  # a promoted task: rolled back, or paused with the run
+            self.sched.finish(r.tid, True)
+            self.kinds[r.tid] = "requeue"
+            if r.status == "requeue":
+                self.notes[r.tid] = f"{r.summary}. Do the task yourself; its earlier files are in the merged folder."
+            tg.set(r.tid, "pending")
+            log.ours("task_requeued", f"{r.tid} requeued: {r.summary}"[:120], reason=f"promotion_{r.status}",
+                     _task_id=r.tid, _worker=r.lane)
             return
         if r.status == "need_change" and self.proposed.get(r.tid, 0) < 2 and r.proposal:
             self.sched.finish(r.tid, True)
@@ -805,3 +937,22 @@ class Delegation:
 def UnitStopType():
     from kernel.unit_runner import UnitStop
     return UnitStop
+
+
+class _Rounds:
+    """A task's rounds (its first call and its reworks). again(): the next pass has the same round number
+    (a refused mid-work divide resumes the worker without using up a rework round)."""
+
+    def __init__(self, last: int):
+        self.n, self.last, self.repeat = 0, last, False
+
+    def again(self) -> None:
+        self.repeat = True
+
+    def __iter__(self):
+        while self.n <= self.last:
+            yield self.n
+            if self.repeat:
+                self.repeat = False
+            else:
+                self.n += 1

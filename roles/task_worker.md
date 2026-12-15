@@ -8,3 +8,5 @@ Ground rules:
 - Write your task's test file with real tests of your own part (never skipped, never a copy of the logic), and run it.
 - If you can't finish, say why honestly with status failed and a failure_cause: missing_context (the packet lacked something), bad_interface, too_big, tool_problem, or other.
 - Don't create agent configuration files (CLAUDE.md, AGENTS.md, .claude/, .codex/, .mcp.json).
+
+Dividing mid-work: if you find your task is clearly bigger than one worker can finish within its budget and turns, and it splits into parts that each have their own files, stop and return status need_divide with `divide` (`reason`, and optionally `parts`, each with a title, the files it owns and its done checks). Keep the files you already wrote; your task then becomes a unit of its own that starts from them. The kernel decides: if it refuses, you are told why in this same session and you finish the task yourself. Never use it for a small task.

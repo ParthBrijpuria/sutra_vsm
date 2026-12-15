@@ -27,6 +27,7 @@ from kernel import alarms, audit, charter as charter_mod, checkpoint, config, de
 from kernel.gate import UsageGate
 from kernel.guard import Guard
 from kernel.ledger import Ledger
+from kernel.midwork import DIVIDE_SCHEMA
 from kernel.runner import _config_guard, make_engine
 from kernel.tasks import GOAL_TASK_ID, Task, goal_task, load_task, load_task_dir
 from kernel.tree import CancelScope, tree_of
@@ -39,7 +40,7 @@ WORKER_SCHEMA = {
     "title": "worker_result",
     "type": "object",
     "properties": {
-        "status": {"type": "string", "enum": ["done", "failed", "need_help", "need_change"]},
+        "status": {"type": "string", "enum": ["done", "failed", "need_help", "need_change", "need_divide"]},
         "summary": {"type": "string", "description": "2-3 lines: what you did and how you checked it"},
         "claims": {"type": "array", "items": {"type": "string"}, "description": "things you claim to have done"},
         "alarm": alarms.SCHEMA,
@@ -49,6 +50,7 @@ WORKER_SCHEMA = {
                                                       "interface you need changed",
                      "properties": {"interface": {"type": "string"}, "change": {"type": "string"},
                                     "why": {"type": "string"}}},
+        "divide": DIVIDE_SCHEMA,
     },
     "required": ["status", "summary", "claims"],
 }
@@ -414,6 +416,11 @@ def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call
                f"The parent unit REJECTED the interface change: {reason}. Keep the registry's interface and "
                "finish your part with it.")
         call, worker = _work(ctx, msg, round_, call)
+    if (worker or {}).get("status") == "need_divide":  # one mode: divide mid-work (kernel/midwork.py)
+        from kernel import midwork
+        resumed = midwork.divide_unit(ctx, worker, call, round_)
+        if resumed is not None:  # refused: the same worker finished the job itself
+            call, worker = resumed
     return call, worker
 
 
