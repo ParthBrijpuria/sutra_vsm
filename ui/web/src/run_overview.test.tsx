@@ -7,6 +7,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { api, type Deliverable, type RunDetail } from "./api";
 import { OverviewTab } from "./run/tabs/OverviewTab";
 import { whatHappened } from "./run/rc/summary";
+import { RunSidePanel } from "./run/side/RunSidePanel";
+import { renderToStaticMarkup } from "react-dom/server";
 import unfold from "./fixtures/v2/stage4_unfold_830da318.json";
 import unfoldTests from "./fixtures/v2/stage4_unfold_830da318_tests.json";
 import unfoldFiles from "./fixtures/v2/stage4_unfold_830da318_deliverable.json";
@@ -33,6 +35,12 @@ async function render(run: RunDetail, files: unknown, tests: unknown) {
   return { el, unmount: () => act(() => root.unmount()), deliverable, fetchMock };
 }
 
+function renderSide(run: RunDetail) {
+  const el = document.createElement("div");
+  el.innerHTML = renderToStaticMarkup(<RunSidePanel id={run.run_id} detail={run} events={run.events} live={false} />);
+  return el;
+}
+
 test("unfold run: what happened, hidden tests, failed audit, report, charter and mini org", async () => {
   const run = unfold as unknown as RunDetail;
   const { el, unmount, deliverable, fetchMock } = await render(run, unfoldFiles, unfoldTests);
@@ -55,9 +63,11 @@ test("unfold run: what happened, hidden tests, failed audit, report, charter and
     const charter = el.querySelector('[aria-label="Charter"]')!.textContent!;
     expect(charter).toContain("Done checks60");
     expect(charter).toContain("Invented scope removed · 1");
-    const tree = el.querySelectorAll('[aria-label="Organisation"] [role="treeitem"]');
-    expect(tree).toHaveLength(4);
-    expect(el.querySelector('a[href$="/organisation"]')).toBeTruthy();
+    // v3: the mini org tree moved from this tab to the run side panel (Structure), beside it.
+    const side = renderSide(run);
+    expect(side.querySelectorAll('[aria-label="Units"] > li')).toHaveLength(4);
+    expect(side.querySelector('a[href$="/organisation"]')).toBeTruthy();
+    expect(side.querySelector('a[href$="/vsm"]')).toBeTruthy();
   } finally {
     unmount();
   }
@@ -73,7 +83,7 @@ test("execute run: one worker, 17/17 hidden tests, passed audit", async () => {
     expect(what).toContain("Outcome: Finished");
     expect(el.querySelector('[aria-label="Hidden tests"]')!.textContent).toContain("17/17");
     expect(el.querySelector('[aria-label="Final report"]')!.textContent).toContain("split_equally");
-    expect(el.querySelectorAll('[aria-label="Organisation"] [role="treeitem"]')).toHaveLength(1);
+    expect(renderSide(run).querySelectorAll('[aria-label="Units"] > li')).toHaveLength(1);
   } finally {
     unmount();
   }
@@ -98,7 +108,8 @@ test("a waiting unit shows the answer form; an answered one shows the Q&A", asyn
   const a = await render(waiting, { available: false, kind: null, entry: null, url: null, zip_url: "", files: [] }, null);
   try {
     expect(a.el.querySelector("form textarea")).toBeTruthy();
-    expect(a.el.textContent).toContain("Your answer is needed");
+    // v3: the QuestionCard (one question at a time) replaced the "Your answer is needed" form.
+    expect(a.el.textContent).toContain("Question 1 of 2");
     expect(a.el.textContent).toContain("shirt number");
   } finally {
     a.unmount();

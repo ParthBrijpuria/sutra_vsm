@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-// Live bar (part D): shown only while live or waiting; Answer, Add requirement and Cancel (with a
-// confirm dialog) call the API and toast; the checkpoint pause badge follows unit_paused/resumed.
+// Live bar (part D): shown only while live or waiting; Add requirement and Cancel (with a confirm
+// dialog) call the API and toast; v3 moved Answer into the QuestionCard; the checkpoint pause badge follows unit_paused/resumed.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type RunDetail } from "./api";
 import { LiveBar, pausedUnits } from "./run/LiveBar";
+import { RunQuestions } from "./run/cards/RunQuestions";
+import { joinAnswers } from "./run/cards/QuestionCard";
 import { Toaster } from "./ui";
 import stage5Fixture from "./fixtures/stage5_restructure_run.json";
 import answeredFixture from "./fixtures/stage1_needs_human_answered.json";
@@ -85,22 +87,34 @@ test("cancel asks first, then posts with the reason; errors toast", async () => 
   expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test("answer when the run needs a human: shows the question, posts, then follows the run again", async () => {
+test("answer when the run needs a human: the bar says so, the question card posts, then follows the run again", async () => {
   const detail = answeredFixture as unknown as RunDetail;
   const waiting = { ...detail, unit: { ...detail.unit!, status: "needs_human", answers: [] } };
   const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
   const resume = vi.fn();
   await render(waiting, false, detail.events, resume);
   expect(host.textContent).toContain("Waiting for your answer");
-  expect(host.textContent).toContain(detail.unit!.questions[0].question.slice(0, 20));
+  // v3: answering moved from the bar into the QuestionCard (src/run/cards); the bar keeps no Answer.
+  expect(button("Answer")).toBeUndefined();
   expect(button("Add requirement")).toBeUndefined();
   expect(button("Cancel")).toBeUndefined();
-  await act(async () => button("Answer").click());
-  act(() => type(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your answer"]')!, "Number 10"));
-  await act(async () => button("Send answer").click());
-  expect(answer).toHaveBeenCalledWith(detail.run_id, "Number 10");
+  await act(async () => root.render(<><RunQuestions id={detail.run_id} unit={waiting.unit} resume={resume} /><Toaster /></>));
+  expect(host.textContent).toContain(detail.unit!.questions[0].question.slice(0, 20));
+  act(() => type(host.querySelector<HTMLTextAreaElement>("textarea")!, "Number 10"));
+  await act(async () => button("Next question").click());
+  act(() => type(host.querySelector<HTMLTextAreaElement>("textarea")!, "An error"));
+  await act(async () => button("Send answers").click());
+  expect(answer).toHaveBeenCalledWith(detail.run_id, joinAnswers(detail.unit!.questions, ["Number 10", "An error"]));
+  expect(answer.mock.calls[0][1]).toContain("Number 10");
   expect(resume).toHaveBeenCalledTimes(1);
   expect(document.body.textContent).toContain("Answer sent");
+});
+
+test("a decision card opens the bar's requirement form and cancel dialog", async () => {
+  await act(async () => root.render(<><LiveBar id={stage5.run_id} detail={stage5} events={stage5.events} live resume={() => {}} request={{ mode: "require", n: 1 }} /><Toaster /></>));
+  expect(host.querySelector('textarea[aria-label="New requirement"]')).toBeTruthy();
+  await act(async () => root.render(<><LiveBar id={stage5.run_id} detail={stage5} events={stage5.events} live resume={() => {}} request={{ mode: "cancel", n: 2 }} /><Toaster /></>));
+  expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain("Cancel this run?");
 });
 
 test("api.require and api.cancel hit the run endpoints", async () => {

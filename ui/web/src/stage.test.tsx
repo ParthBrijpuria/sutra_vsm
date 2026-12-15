@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { api } from "./api";
 import { RunPage } from "./pages/RunPage";
+import { joinAnswers } from "./run/cards/QuestionCard";
 import { expect, test, vi } from "vitest";
 import run from "./fixtures/stage1_run.json";
 import answered from "./fixtures/stage1_needs_human_answered.json";
@@ -123,18 +124,21 @@ test("resume reconnects after the first close and recovers when SSE ends early",
   const root = createRoot(el);
   try {
     await act(async () => root.render(<RunPage id={final.run_id} tab="overview" />));
-    const field = el.querySelector("textarea")!;
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-        field,
-        final.unit!.answers[0],
-      );
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
-    expect(submit).toHaveBeenCalledWith(final.run_id, final.unit!.answers[0]);
+    // v3: the QuestionCard asks the 2 questions one at a time and sends them as one answer text.
+    const answerNext = async (text: string) => {
+      const field = el.querySelector("textarea")!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    };
+    await answerNext(final.unit!.answers[0]);
+    expect(submit).not.toHaveBeenCalled();
+    await answerNext("As above.");
+    expect(submit).toHaveBeenCalledWith(final.run_id, joinAnswers(final.unit!.questions, [final.unit!.answers[0], "As above."]));
     expect(url).toBe(api.streamUrl(final.run_id, paused.events.at(-1)!.seq));
     await act(async () => {
       stream!.dispatchEvent(new Event("end"));

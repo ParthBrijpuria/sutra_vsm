@@ -1,9 +1,10 @@
-// Live bar (DESIGN.md §3 "Live runs"): shown while the run is live or needs an answer, in the
-// sticky slot above the run tabs. Answer (needs_human), Add requirement (`vsm require`), Cancel
-// (confirm → POST /cancel), toasts, and a "paused at checkpoint" badge from unit_paused /
-// unit_resumed. The kernel has no human pause/resume, so there is no such control here.
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ListPlus, MessageCircleQuestion, OctagonX, PauseCircle } from "lucide-react";
+// Live bar (DESIGN.md §3 "Live runs", §4 "Live bar"): shown while the run is live or needs an
+// answer, in the sticky slot above the run tabs. v3: answering moved to the QuestionCard at the top
+// of the run page (./cards/RunQuestions); the bar keeps Add requirement (`vsm require`) and Cancel
+// (confirm → POST /cancel), both outlined, toasts, and a "paused at checkpoint" badge from
+// unit_paused / unit_resumed. The kernel has no human pause/resume, so there is no such control.
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ListPlus, OctagonX, PauseCircle } from "lucide-react";
 import { api, type VsmEvent } from "../api";
 import { Badge, Button, Dialog, Dot, Icon, Kbd, Textarea, toast, Tooltip } from "../ui";
 import { shortUnit } from "./lib/events";
@@ -22,11 +23,13 @@ export function pausedUnits(events: VsmEvent[]): { unit: string; reason: string;
   return [...paused.values()];
 }
 
-type Mode = null | "answer" | "require";
+/** Another part of the page (the DecisionCard) asks the bar to open its form or its dialog.
+ *  `n` changes on every request, so the same request twice opens it twice. */
+export interface LiveBarRequest { mode: "require" | "cancel"; n: number }
 
-export function LiveBar({ id, detail, events, live, resume }: RunTabProps) {
+export function LiveBar({ id, detail, events, live, request }: RunTabProps & { request?: LiveBarRequest | null }) {
   const waiting = detail.unit?.status === "needs_human";
-  const [mode, setMode] = useState<Mode>(null);
+  const [requiring, setRequiring] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -34,12 +37,17 @@ export function LiveBar({ id, detail, events, live, resume }: RunTabProps) {
   const [cancelling, setCancelling] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const paused = useMemo(() => pausedUnits(events), [events]);
+
+  useEffect(() => {
+    if (!request || !live) return;
+    if (request.mode === "cancel") setConfirm(true);
+    else { setRequiring(true); requestAnimationFrame(() => field.current?.focus()); }
+  }, [request?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!live && !waiting) return null;
 
-  const answered = detail.unit?.answers?.length ?? 0;
-  const question = detail.unit?.questions?.[answered]?.question ?? detail.unit?.questions?.at(-1)?.question;
-  const open = (m: Mode) => {
-    setMode(mode === m ? null : m);
+  const toggleRequire = () => {
+    setRequiring(!requiring);
     setText("");
     requestAnimationFrame(() => field.current?.focus());
   };
@@ -50,18 +58,12 @@ export function LiveBar({ id, detail, events, live, resume }: RunTabProps) {
     if (!value || busy) return;
     setBusy(true);
     try {
-      if (mode === "answer") {
-        await api.answer(id, value);
-        toast({ title: "Answer sent", description: "The run continues from where it stopped.", tone: "ok" });
-        resume();
-      } else {
-        await api.require(id, value);
-        toast({ title: "Requirement added", description: "The kernel reads it at its next check (S4).", tone: "ok" });
-      }
-      setMode(null);
+      await api.require(id, value);
+      toast({ title: "Requirement added", description: "The run reads it at its next check.", tone: "ok" });
+      setRequiring(false);
       setText("");
     } catch (err) {
-      toast({ title: mode === "answer" ? "Couldn’t send the answer" : "Couldn’t add the requirement", description: String((err as Error).message ?? err), tone: "err" });
+      toast({ title: "Couldn’t add the requirement", description: String((err as Error).message ?? err), tone: "err" });
     } finally {
       setBusy(false);
     }
@@ -83,55 +85,49 @@ export function LiveBar({ id, detail, events, live, resume }: RunTabProps) {
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
-    if (e.key === "Escape") { e.stopPropagation(); setMode(null); }
+    if (e.key === "Escape") { e.stopPropagation(); setRequiring(false); }
   };
 
   return (
     <div className="rd-live" role="region" aria-label="Live run controls">
       <div className="rd-live-row">
         <div className="rd-live-state" role="status">
-          <Dot tone={waiting ? "warn" : "live"} />
+          <Dot tone={waiting ? "warn" : "live"} attention={waiting} />
           {waiting ? (
-            <span className="rd-live-text"><b>Waiting for your answer</b>{question && <span className="rd-live-q" title={question}> · {question}</span>}</span>
+            <span className="rd-live-text"><b>Waiting for your answer</b><span className="rd-live-q"> · the question is below</span></span>
           ) : (
-            <span className="rd-live-text"><b>Running</b><span className="ui-faint"> · new events stream in as they happen</span></span>
+            <span className="rd-live-text"><b>Running</b><span className="rd-live-q"> · new steps show up as they happen</span></span>
           )}
           {paused.length > 0 && (
             <Tooltip content={paused.map((p) => `${p.unit}: ${p.reason}`).join("\n")}>
-              <Badge tone="warn" className="rd-live-paused">
+              <Badge className="rd-live-paused">
                 <Icon icon={PauseCircle} size={12} /> Paused at checkpoint · {paused.map((p) => shortUnit(p.unit)).join(", ")}
               </Badge>
             </Tooltip>
           )}
         </div>
         <div className="rd-live-actions">
-          {waiting && (
-            <Button size="sm" variant={mode === "answer" ? "secondary" : "primary"} icon={<Icon icon={MessageCircleQuestion} size={14} />}
-              aria-expanded={mode === "answer"} onClick={() => open("answer")}>Answer</Button>
-          )}
           {live && (
-            <Button size="sm" icon={<Icon icon={ListPlus} size={14} />} aria-expanded={mode === "require"} onClick={() => open("require")}>
+            <Button size="sm" icon={<Icon icon={ListPlus} size={14} />} aria-expanded={requiring} onClick={toggleRequire}>
               Add requirement
             </Button>
           )}
           {live && (
-            <Button size="sm" variant="ghost" className="rd-live-cancel" icon={<Icon icon={OctagonX} size={14} />} onClick={() => setConfirm(true)}>
+            <Button size="sm" icon={<Icon icon={OctagonX} size={14} />} onClick={() => setConfirm(true)}>
               Cancel
             </Button>
           )}
         </div>
       </div>
-      {mode && (
+      {requiring && (
         <form className="rd-live-form" onSubmit={submit}>
-          <Textarea ref={field} rows={3} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} maxLength={mode === "require" ? 2000 : undefined}
-            aria-label={mode === "answer" ? "Your answer" : "New requirement"}
-            placeholder={mode === "answer" ? "Answer the question above. The unit resumes with it." : "A requirement the run must also meet, e.g. “Amounts must round half up.”"} />
+          <Textarea ref={field} rows={3} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} maxLength={2000}
+            aria-label="New requirement"
+            placeholder="A requirement the run must also meet, e.g. “Amounts must round half up.”" />
           <div className="rd-live-formbar">
-            <span className="ui-faint rd-live-hint"><Kbd keys={["Mod", "Enter"]} /> to send · <Kbd>Esc</Kbd> to close</span>
-            <Button size="sm" variant="ghost" onClick={() => setMode(null)}>Close</Button>
-            <Button size="sm" variant="primary" type="submit" loading={busy} disabled={!text.trim()}>
-              {mode === "answer" ? "Send answer" : "Add requirement"}
-            </Button>
+            <span className="rd-live-hint"><Kbd keys={["Mod", "Enter"]} /> to send · <Kbd>Esc</Kbd> to close</span>
+            <Button size="sm" variant="ghost" onClick={() => setRequiring(false)}>Close</Button>
+            <Button size="sm" variant="primary" type="submit" loading={busy} disabled={!text.trim()}>Add requirement</Button>
           </div>
         </form>
       )}
