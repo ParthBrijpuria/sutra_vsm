@@ -65,7 +65,7 @@
 .org-scroll th { font-weight: 500; color: var(--muted); }
 .org-scroll td:first-child { max-width: 220px; }
 .org-scroll td:last-child { min-width: 175px; }
-.st-absorbed { color: var(--accent); }
+.st-absorbed { color: var(--muted); }
 .org-fixes {
   max-height: 94px;
   overflow: auto;
@@ -73,7 +73,7 @@
   padding: 6px 12px;
   box-sizing: border-box;
   background: var(--panel);
-  border-left: 2px solid var(--accent);
+  border-left: 1px solid var(--line-2);
 }
 .org-node {
   width: 270px;
@@ -95,8 +95,8 @@
   text-align: left;
 }
 .org-node button:is(:hover, [aria-expanded=true]), .org-grid .chosen {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
 }
 .org-node code {
   display: block;
@@ -124,7 +124,7 @@
 .org-limit { margin-left: 6px; border: 1px solid; border-radius: 4px; padding: 1px 4px; }
 .org-grid svg { display: block; width: 100%; }
 .org-grid text { fill: var(--muted); font-size: 10px; }
-.org-progress { color: var(--accent); }
+.org-progress { color: var(--text); }
 .unit-card .reg-tree, .reg-tree ul {
   list-style: none;
   margin: 0;
@@ -196,7 +196,7 @@
 }
 .unit-card small,
 .flow-card small {
-  color: var(--accent);
+  color: var(--muted);
   font: 12px var(--mono);
 }
 .unit-card summary {
@@ -205,7 +205,7 @@
   font-weight: 500;
 }
 .unit-card summary:hover {
-  color: var(--accent);
+  color: var(--text);
 }
 .unit-card details {
   border-top: 1px solid var(--line);
@@ -221,7 +221,7 @@
 }
 .source-copy mark {
   color: inherit;
-  background: color-mix(in srgb, var(--accent) 23%, transparent);
+  background: var(--chip);
 }
 .attention {
   border-color: var(--st-bad_answer);
@@ -276,7 +276,7 @@
   position: relative;
 }
 .ledger div {
-  background: var(--accent);
+  background: var(--fg-muted);
   border-radius: 4px;
   height: 100%;
 }
@@ -358,8 +358,8 @@
 }
 .systems button[aria-pressed="true"],
 .systems button:enabled:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .systems button:disabled {
   opacity: 0.65;
@@ -390,7 +390,7 @@
 }
 .flow-area .react-flow__node-stage:is(.picked, :hover),
 .flow-area .react-flow__node-stage:has(.guard) {
-  border-color: var(--accent);
+  border-color: var(--fg-muted);
 }
 .flow-area .react-flow__node-stage:has(.guard) {
   border-color: var(--del);
@@ -526,8 +526,8 @@
   border-radius: 4px;
   font-size: 12px;
 }
-.task-tags span { margin: 0 5px 0 0; color: var(--accent); }
-.task-detail summary { cursor: pointer; color: var(--accent); }
+.task-tags span { margin: 0 5px 0 0; color: var(--muted); }
+.task-detail summary { cursor: pointer; color: var(--text); }
 .task-detail h2 { margin: 16px 0 6px; }
 .task-detail pre {
   white-space: pre-wrap;
@@ -584,7 +584,7 @@
 }
 .load-stats b { display: block; font-size: 18px; color: var(--text); }
 .load-chart { margin: 14px 0; }
-.load-chart > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; margin-top: 6px; color: var(--accent); font-size: 12px; }
+.load-chart > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .load-chart > div + div { color: var(--add); }
 .load-chart svg { width: 100%; height: 46px; overflow: visible; }
 .load-chart footer { margin-left: 110px; }

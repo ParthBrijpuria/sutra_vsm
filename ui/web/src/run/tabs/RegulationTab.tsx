@@ -18,6 +18,8 @@ import {
 } from "../lib/regulation";
 import { Legend, MiniChart } from "../MiniChart";
 import type { RunTabProps } from "../types";
+import { Disclosure } from "../rc/parts";
+import "../rc/rc.css";
 import "./rd-regulation.css";
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -51,6 +53,7 @@ export function RegulationTab({ id, detail, events }: RunTabProps) {
 
   return (
     <div className="rd-reg">
+      <p className="rd-reg-lead">{regulationLead(open, health.total, health.units, versions.rollbacks)}</p>
       <div className="ui-stat-grid" role="group" aria-label="Regulation summary">
         <Stat label="Management : work" value={<span className="ui-mono">{fmtRatio(ratio)}</span>}
           sub={ratio == null ? "no work calls yet" : "management tokens per work token"} />
@@ -85,7 +88,7 @@ export function RegulationTab({ id, detail, events }: RunTabProps) {
       </Section>
 
       <Section title={<PanelTitle panel="functions">Functions table</PanelTitle>} description="Who may decide, propose or never touch each function, per unit and version.">
-        <FunctionsTable events={events} />
+        <FunctionsPanel events={events} />
       </Section>
 
       <Section title={<PanelTitle panel="versions">Org-graph versions</PanelTitle>} description="Every version of the org graph, with diffs for structural changes and rollbacks.">
@@ -101,6 +104,15 @@ export function RegulationTab({ id, detail, events }: RunTabProps) {
       </Sheet>
     </div>
   );
+}
+
+/** One plain sentence first: what needs attention, if anything. */
+export function regulationLead(open: number, signals: number, units: number, rollbacks: number): string {
+  const parts: string[] = [];
+  if (open) parts.push(open === 1 ? "One alarm is still open." : `${open} alarms are still open.`);
+  if (signals) parts.push(`${signals} health ${signals === 1 ? "signal" : "signals"} on ${units} ${units === 1 ? "unit" : "units"}.`);
+  if (rollbacks) parts.push(rollbacks === 1 ? "One change of structure was rolled back." : `${rollbacks} changes of structure were rolled back.`);
+  return parts.length ? parts.join(" ") : "Nothing needs attention: no open alarms, no health signals, no rollbacks.";
 }
 
 // --- alarms ---------------------------------------------------------------------------------------
@@ -365,6 +377,22 @@ function SpotChecks({ events, rootId, onOpen }: { events: VsmEvent[]; rootId?: s
 // --- functions table ------------------------------------------------------------------------------
 
 const RIGHT_TONE: Record<string, "ok" | "neutral" | "warn"> = { decide: "ok", propose: "neutral", never: "neutral" };
+
+/** The functions table is long: one sentence first, the table one click away. */
+function FunctionsPanel({ events }: { events: VsmEvent[] }) {
+  const tables = useMemo(() => functionTables(events), [events]);
+  if (!tables.length) return <EmptyState title="No functions table: this run made no child units." compact />;
+  const last = tables.at(-1)!;
+  const n = last.rows.length;
+  return (
+    <div className="rd-reg-stack">
+      <p className="rd-reg-help">{n} {n === 1 ? "unit has" : "units have"} rights in the latest table{tables.length > 1 ? `, after ${tables.length} versions` : ""}.</p>
+      <Disclosure summary="Show the table" className="rd-reg-disc">
+        <FunctionsTable events={events} />
+      </Disclosure>
+    </div>
+  );
+}
 
 function FunctionsTable({ events }: { events: VsmEvent[] }) {
   const tables = useMemo(() => functionTables(events), [events]);

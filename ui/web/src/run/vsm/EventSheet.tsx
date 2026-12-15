@@ -1,8 +1,7 @@
 // The side sheet behind a clicked box: the events it stands for (up to the replay step), each with
-// its S-tag colour, time and summary. Clicking one shows its data (EventDetail).
+// its S-tag chip, time and summary. Clicking one shows its data (EventDetail).
 import { useMemo, useState } from "react";
-import { STAG_NAME, stagVar } from "../../lib/stag";
-import { Sheet } from "../../ui";
+import { Sheet, STag } from "../../ui";
 import { EventDetail } from "../EventDetail";
 import { eventSummary } from "../lib/events";
 import { shortId } from "./Diagram";
@@ -41,13 +40,11 @@ export function EventSheet({ runId, events, cut, model, target, onClose }: {
       <ol className="vsm-evlist">
         {list.map((e) => {
           const tag = boxTag(e);
-          const v = stagVar(tag);
           const isOpen = open === e.seq;
           return (
             <li key={e.seq} className={isOpen ? "is-open" : ""}>
               <button type="button" className="vsm-ev" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : e.seq)}>
-                <span className="vsm-ev-bar" style={{ background: v.fg }} aria-hidden />
-                <span className="vsm-ev-tag" style={{ color: v.fg, background: v.bg }} title={STAG_NAME[tag]}>{tag === "none" ? "·" : tag}</span>
+                <STag tag={tag} className="vsm-ev-tag" />
                 <span className="vsm-ev-time ui-mono">{e.time.slice(11, 19)}</span>
                 <span className="vsm-ev-type ui-mono">{e.type}</span>
                 <span className="vsm-ev-sum">{safeSummary(e)}</span>

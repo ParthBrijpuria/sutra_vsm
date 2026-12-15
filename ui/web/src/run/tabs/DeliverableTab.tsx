@@ -1,18 +1,38 @@
-// Deliverable tab (DESIGN.md §4.8): Files (tree, tests tagged, viewer), Diff, Tests and Preview
-// (web deliverables, sandboxed), plus Open app and Download zip. Restyles the v1 DeliverablePane.
+// Deliverable tab (DESIGN.md §4, Run page): leads with the closing summary, the files the run made
+// as chips (a click opens the file viewer), and "How it was made" one click away (timeline, VSM,
+// tests, diff). Below: Files (tree, tests tagged, viewer), Diff, Tests and Preview (web deliverables,
+// sandboxed), plus Open app and Download zip.
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, File, FileDiff, Folder, FlaskConical, Maximize2, Minimize2, Package, RefreshCw } from "lucide-react";
-import { api, type Deliverable } from "../../api";
+import { api, type Deliverable, type RunDetail, type VsmEvent } from "../../api";
 import { runOutcome } from "../../lib/timeline";
-import { useQuery } from "../../lib/router";
+import { runHref, useQuery } from "../../lib/router";
 import {
-  Badge, Button, Callout, CodeBlock, copyText, DiffView, Duration, EmptyState, Icon, IconButton, Input, Segmented, Skeleton, Stat, Table, toast, type Column,
+  Badge, Button, Callout, CodeBlock, copyText, DiffView, Dot, Duration, EmptyState, Icon, IconButton, Input, Segmented, Skeleton, Stat, statusTone, Table, toast, type Column,
 } from "../../ui";
+import { Disclosure } from "../rc/parts";
 import type { RunTabProps } from "../types";
 import "./rd-deliverable.css";
 
 type DFile = Deliverable["files"][number];
 type View = "files" | "diff" | "tests" | "preview";
+
+/** The closing line and summary of a run: the root report's summary, else the run_finished detail. */
+export function closingSummary(detail: RunDetail, events: VsmEvent[]): { status: string | null; headline: string; text: string | null } {
+  const status = detail.unit?.status ?? runOutcome(events).status;
+  const rootReport = [...events].reverse().find((e) => e.type === "unit_report" && !e.parent_unit_id)?.data?.report;
+  const fin = [...events].reverse().find((e) => e.type === "run_finished");
+  const raw = detail.unit?.report?.summary || rootReport?.summary || fin?.data?.detail || null;
+  const text = typeof raw === "string" && raw.trim() ? raw.trim()[0].toUpperCase() + raw.trim().slice(1) : null;
+  const headline = status == null || status === "running" ? "The run is still working. What it has made so far is below."
+    : status === "done" ? "The run finished."
+    : status === "needs_human" ? "The run is waiting for your answer."
+    : status === "failed" ? "The run failed."
+    : `The run stopped: ${status.replaceAll("_", " ")}.`;
+  return { status, headline, text };
+}
+
+const CHIPS = 12;
 
 export function DeliverableTab({ id, detail, events }: RunTabProps) {
   const closed = events.at(-1)?.type === "run_closed" ? events.at(-1)?.seq : undefined;
@@ -20,6 +40,7 @@ export function DeliverableTab({ id, detail, events }: RunTabProps) {
   const [data, setData] = useState<Deliverable>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -40,13 +61,48 @@ export function DeliverableTab({ id, detail, events }: RunTabProps) {
   ];
   const requested = query.get("view") as View | null;
   const view: View = views.some((v) => v.value === requested) ? requested! : web ? "preview" : "files";
+  const show = (v: View) => setQuery({ view: v === (web ? "preview" : "files") ? null : v });
   const link = web ? window.location.origin + data!.url! : "";
+  const summary = useMemo(() => closingSummary(detail, events), [detail, events]);
+  const made = useMemo(() => (data?.available ? [...data.files.filter((f) => !f.test), ...data.files.filter((f) => f.test)] : []), [data]);
+  const openFile = (f: DFile) => { setPicked(f.path); show("files"); };
 
   return (
     <section className="rd-dl" aria-label="Deliverable">
+      <div className="rd-dl-head">
+        <p className="rd-dl-headline">
+          <Dot tone={statusTone(summary.status)} attention={summary.status === "needs_human"} />
+          {summary.headline}
+        </p>
+        {summary.text && <p className="rd-dl-summary">{summary.text}</p>}
+        {made.length > 0 && (
+          <div className="rd-dl-chips" role="list" aria-label="Files made">
+            {made.slice(0, CHIPS).map((f) => (
+              <span role="listitem" key={f.path}>
+                <button type="button" className="rd-dl-chip" title={f.path} onClick={() => openFile(f)}>
+                  <Icon icon={f.test ? FlaskConical : File} size={14} />
+                  <span>{f.path.split("/").at(-1)}</span>
+                </button>
+              </span>
+            ))}
+            {made.length > CHIPS && (
+              <span role="listitem">
+                <button type="button" className="rd-dl-chip rd-dl-chip-more" onClick={() => show("files")}>{made.length - CHIPS} more</button>
+              </span>
+            )}
+          </div>
+        )}
+        <Disclosure summary="How it was made" className="rd-dl-how">
+          <ul className="rd-dl-howlist">
+            <li><a href={runHref(id, "timeline")}>Every step, in order</a> <span className="ui-faint">on the Timeline</span></li>
+            <li><a href={runHref(id, "vsm")}>Who did what</a> <span className="ui-faint">in the VSM view</span></li>
+            <li><button type="button" className="rd-link" onClick={() => show("tests")}>The hidden tests</button></li>
+            <li><button type="button" className="rd-link" onClick={() => show("diff")}>What changed in the code</button> <span className="ui-faint">(the diff)</span></li>
+          </ul>
+        </Disclosure>
+      </div>
       <div className="rd-dl-bar">
-        <Segmented label="Deliverable view" value={view} onChange={(v) => setQuery({ view: v === (web ? "preview" : "files") ? null : v })}
-          options={views} />
+        <Segmented label="Deliverable view" value={view} onChange={show} options={views} />
         <div className="rd-dl-actions">
           {web && (
             <Button variant="primary" size="sm" href={link} target="_blank" rel="noopener noreferrer" data-action="open-app"
@@ -68,7 +124,7 @@ export function DeliverableTab({ id, detail, events }: RunTabProps) {
         ) : view === "preview" && web ? (
           <Preview url={data.url!} entry={data.entry} link={link} />
         ) : (
-          <FilesPanel files={data.files} web={web} />
+          <FilesPanel files={data.files} web={web} picked={picked} onPick={setPicked} />
         )}
     </section>
   );
@@ -98,9 +154,10 @@ export function fileTree(files: DFile[]): DirNode {
 
 const size = (n: number) => (n < 1024 ? n + " B" : (n / 1024).toFixed(1) + " KiB");
 
-function FilesPanel({ files, web }: { files: DFile[]; web: boolean }) {
+function FilesPanel({ files, web, picked, onPick }: { files: DFile[]; web: boolean; picked: string | null; onPick: (path: string) => void }) {
   const tree = useMemo(() => fileTree(files), [files]);
-  const [selected, setSelected] = useState<DFile | null>(null);
+  const selected = files.find((f) => f.path === picked) ?? null;
+  const setSelected = (f: DFile) => onPick(f.path);
   const tests = files.filter((f) => f.test).length;
   return (
     <div className="rd-dl-files">
@@ -135,7 +192,7 @@ function TreeDir({ node, depth, selected, onSelect }: { node: DirNode; depth: nu
           <a key={f.path} role="treeitem" aria-selected={selected?.path === f.path} href={f.url} target="_blank" rel="noopener noreferrer"
             className={"rd-dl-file" + (selected?.path === f.path ? " is-selected" : "")} style={{ ["--rd-depth" as string]: depth }} onClick={click}>
             <Icon icon={f.test ? FlaskConical : File} size={14} className="rd-dl-ficon" />
-            <span className="rd-dl-fname ui-mono">{name}</span>
+            <span className="rd-dl-fname">{name}</span>
             {f.test && <Badge>test</Badge>}
             <span className="rd-dl-fsize ui-mono">{size(f.size)}</span>
           </a>
@@ -152,7 +209,7 @@ function TreeFolder({ node, depth, selected, onSelect }: { node: DirNode; depth:
       <button type="button" role="treeitem" aria-expanded={open} className="rd-dl-dir" style={{ ["--rd-depth" as string]: depth }} onClick={() => setOpen(!open)}>
         <Icon icon={open ? ChevronDown : ChevronRight} size={14} className="rd-dl-ficon" />
         <Icon icon={Folder} size={14} className="rd-dl-ficon" />
-        <span className="ui-mono">{node.name}</span>
+        <span>{node.name}</span>
       </button>
       {open && <TreeDir node={node} depth={depth + 1} selected={selected} onSelect={onSelect} />}
     </div>
@@ -253,7 +310,7 @@ function TestsPanel({ id, closed, goal }: { id: string; closed?: number; goal: b
   if (!report) return <EmptyState icon={FlaskConical} title={goal ? "No hidden tests: goal runs are checked by the unit audit only." : "No hidden test results yet."} compact />;
   const cases = report.cases ?? [];
   const cols: Column<TestCase>[] = [
-    { key: "outcome", header: "Result", width: 112, cell: (c) => <Badge tone={c.outcome === "passed" ? "ok" : c.outcome === "skipped" ? "neutral" : "err"} dot>{c.outcome}</Badge>, sortValue: (c) => c.outcome },
+    { key: "outcome", header: "Result", width: 112, cell: (c) => <span className="rd-dl-outcome"><Dot tone={c.outcome === "passed" ? "ok" : c.outcome === "skipped" ? "neutral" : "err"} />{c.outcome}</span>, sortValue: (c) => c.outcome },
     { key: "name", header: "Test", cell: (c) => <span className="rd-dl-case"><span className="ui-mono">{c.name.split("::").at(-1)}</span><span className="ui-faint ui-mono">{c.name.split("::").slice(0, -1).join("::")}</span></span>, sortValue: (c) => c.name },
     { key: "msg", header: "Message", hideOnMobile: true, cell: (c) => <span className="rd-dl-msg">{c.message || ""}</span> },
   ];

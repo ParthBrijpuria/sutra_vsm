@@ -153,3 +153,31 @@ test("Canvas view mounts from the query (legacy #/canvas lands here) for unfold 
   await until(() => host.querySelector(".rd-cv-task"));
   expect(host.querySelectorAll(".rd-cv-task").length).toBe(d.unit!.taskgraph!.graph.nodes.length);
 });
+
+test("v3: a finished call is one line with a tick; only the newest running line sweeps; live rows rise", async () => {
+  at();
+  await render();
+  const charter = [...host.querySelectorAll(".rd-tl-row")].find((r) => r.textContent!.includes("Wrote down what the unit must do"))!;
+  expect(charter).toBeTruthy();
+  expect(charter.querySelector(".rd-tl-tick")).toBeTruthy();
+  expect(host.querySelector(".mo-sweep")).toBeNull(); // not live
+  expect(host.querySelector(".mo-rise")).toBeNull();
+  // The inner steps of a call are one click away.
+  const expand = charter.parentElement!.querySelector<HTMLButtonElement>(".rd-tl-expand")!;
+  await act(async () => expand.click());
+  expect(charter.closest(".rd-tl-step")!.querySelectorAll(".rd-tl-inner .rd-tl-row").length).toBeGreaterThan(1);
+
+  // Live, cut before the first call finishes: one running line sweeps; a new row rises in.
+  const cut = run.events.findIndex((e) => e.type === "call_finished");
+  const head = run.events.slice(0, cut);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<TimelineTab id={run.run_id} detail={run} events={head} live={true} resume={() => {}} />));
+  expect(host.querySelectorAll(".mo-sweep")).toHaveLength(1);
+  expect(host.querySelector(".mo-sweep")!.textContent).toContain("Writing down what the unit must do");
+  expect(host.querySelector(".mo-rise")).toBeNull();
+  const more = run.events.slice(0, run.events.findIndex((e, i) => i > cut && e.meaningful && !e.call_id) + 1);
+  await act(async () => root.render(<TimelineTab id={run.run_id} detail={run} events={more} live={true} resume={() => {}} />));
+  expect(host.querySelectorAll(".mo-rise").length).toBeGreaterThan(0);
+  expect(host.querySelectorAll(".mo-tick").length).toBeGreaterThan(0); // the charter call finished live
+});

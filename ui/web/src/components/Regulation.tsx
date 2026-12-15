@@ -153,8 +153,8 @@ function Context({ samples }: { samples: VsmEvent[] }) {
             <text x="36" textAnchor="end" y={109 - f * 88}>{top * f}</text>
             <path d={"M42 " + (105 - f * 88) + "h248"} stroke="var(--line-2)" />
           </g>)}
-          <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={points.map(p => p.x + "," + p.y).join(" ")} />
-          {points.map(p => <circle key={p.seq} cx={p.x} cy={p.y} r="3" fill="var(--accent)">
+          <polyline fill="none" stroke="var(--fg-muted)" strokeWidth="2" points={points.map(p => p.x + "," + p.y).join(" ")} />
+          {points.map(p => <circle key={p.seq} cx={p.x} cy={p.y} r="3" fill="var(--fg-muted)">
             <title>#{p.seq} · {p.d.purpose} · {p.d.children} children · {p.tokens} tokens</title>
           </circle>)}
           <text x="42" y="122">#{first}</text>
