@@ -175,7 +175,16 @@ class LocalProc:
 
     def is_alive(self) -> bool:
         if IS_WINDOWS:
-            return self.job.active_processes() > 0
+            if self.popen.poll() is None:
+                return True
+            # The job's count of live processes can trail the last exit by a moment (seen on CI's
+            # venv launcher): give it a short settle before calling the tree alive.
+            end = time.monotonic() + 0.5
+            while self.job.active_processes() > 0:
+                if time.monotonic() >= end:
+                    return True
+                time.sleep(0.02)
+            return False
         try:
             os.killpg(self.popen.pid, 0)
             return True
@@ -592,7 +601,7 @@ def safe_node_test(copy_dir: Path, files: list[str], scratch: Path, *, timeout_s
     if exit_code is None:
         output = f"{name} timed out\n" + output
     try:
-        counts = _parse_node_junit(junit, Path(copy_dir))
+        counts = _parse_node_junit(junit, Path(copy_dir), only_file=files[0] if len(files) == 1 else "")
     except ET.ParseError:
         counts = {k: v for k, v in empty.items() if k not in ("exit_code", "duration_s")}
     r = {"exit_code": exit_code, "duration_s": round(time.monotonic() - started, 2), **counts,
@@ -600,10 +609,11 @@ def safe_node_test(copy_dir: Path, files: list[str], scratch: Path, *, timeout_s
     return consistent(r) if r["total"] or exit_code != 0 else r
 
 
-def _parse_node_junit(path: Path, root: Path) -> dict:
+def _parse_node_junit(path: Path, root: Path, only_file: str = "") -> dict:
     """node's junit: <testcase name classname file> nested in <testsuite>s (a describe block). A case
     is named "<file relative to the copy>::<suite> > <test name>", so a done check's id in the test
-    name (dc3) is matched like pytest's test_dc3_..."""
+    name (dc3) is matched like pytest's test_dc3_... node 22 writes no `file` attribute: with one
+    test file named, every case is from it (`only_file`)."""
     counts = {"total": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "cases": []}
     if not path.exists():
         return counts
@@ -623,6 +633,8 @@ def _parse_node_junit(path: Path, root: Path) -> dict:
                 if outcome == "passed" and child.get("failure"):
                     outcome, message = "failed", child.get("failure")[:300]
                 f = child.get("file") or ""
+                if not f and only_file:
+                    f = str(root / only_file)
                 try:
                     f = Path(f).resolve().relative_to(root.resolve()).as_posix()
                 except (ValueError, OSError):

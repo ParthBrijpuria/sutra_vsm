@@ -176,8 +176,14 @@ def test_1_a_task_that_grows_is_split_and_the_run_finishes(root, fast):
     i = next(i for i, h in enumerate(og.history) if h["op"] == "split")
     after = og.history[i]["snapshot"]["units_by_id"]
     children = sum(u["budget"]["carved_usd"] for u in after.values() if u["parent"] == box["c2"])
-    # audit M3: the source's carve is what it had less what its new children reserved (spent kept apart)
-    assert after[box["c2"]]["budget"]["carved_usd"] + children == pytest.approx(ctx.org.specs["c2"].usd)
+    # audit M3: the source's carve is what it had less what its new children reserved (spent kept apart).
+    # Money the parent moved to c2 after the split (a slow machine's later top-up) wasn't there at the split.
+    events = read_events(ctx.log.path)
+    at = next(k for k, e in enumerate(events) if e.type == "restructure_applied"
+              and e.data.get("plan_id") == applied.data["plan_id"])
+    later = sum(e.data.get("usd") or 0.0 for e in events[at + 1:]
+                if e.type == "budget_moved" and e.data.get("unit_id") == box["c2"])
+    assert after[box["c2"]]["budget"]["carved_usd"] + children == pytest.approx(ctx.org.specs["c2"].usd - later)
 
 
 PKG = {"words/__init__.py": "from words.text import slug\nfrom words.count import count\n",

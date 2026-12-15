@@ -255,8 +255,9 @@ def test_the_cli_hides_mode_and_the_api_ignores_it(tmp_path, monkeypatch):
 
     import cli
     from ui.server import app as ui_app
-    help_text = CliRunner().invoke(cli.app, ["run", "--help"]).output
     import re
+    # rich may colour the help (CI runners force it): read the plain text
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", CliRunner().invoke(cli.app, ["run", "--help"]).output)
     assert not re.search(r"--mode(?!l)", help_text) and "--engine" in help_text
     monkeypatch.setattr(config, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
