@@ -18,7 +18,8 @@ from log.units import fold_unit
 # Columns added after Stage 0: an older index.sqlite gets them on connect (or run `vsm reindex`).
 _ADDED = {"runs": ["mode TEXT", "unit_id TEXT", "calls INTEGER", "budget_usd REAL", "rework_rounds INTEGER",
                    "audit_passed INTEGER", "title TEXT", "work_mode TEXT", "tasks INTEGER", "workers INTEGER",
-                   "parallel_gain REAL", "manager_ratio REAL", "load_json TEXT", "units INTEGER", "depth INTEGER"],
+                   "parallel_gain REAL", "manager_ratio REAL", "load_json TEXT", "units INTEGER", "depth INTEGER",
+                   "systems TEXT"],
           "events_index": ["call_id TEXT", "unit_id TEXT", "task_id TEXT", "worker TEXT"]}
 
 SCHEMA = """
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS runs (
     raw_log TEXT, events_log TEXT, header TEXT,
     mode TEXT, unit_id TEXT, calls INTEGER, budget_usd REAL, rework_rounds INTEGER, audit_passed INTEGER,
     title TEXT, work_mode TEXT, tasks INTEGER, workers INTEGER, parallel_gain REAL, manager_ratio REAL, load_json TEXT,
-    units INTEGER, depth INTEGER
+    units INTEGER, depth INTEGER, systems TEXT
 );
 CREATE TABLE IF NOT EXISTS calls (
     run_id TEXT, call_id TEXT, unit_id TEXT, purpose TEXT, round INTEGER, role TEXT, engine TEXT,
@@ -120,9 +121,28 @@ def summarize(events: list[Event]) -> dict:
                        parallel_gain=load.get("parallel_gain"), manager_ratio=load.get("manager_ratio"),
                        load_json=json.dumps({k: v for k, v in load.items() if k != "series"}))
         row.update(tree_shape(events))
+        row["systems"] = json.dumps(systems_seen(events))
         if unit["status"] == "running" and row.get("status"):
             row["status"] = None  # resumed after a needs_human pause: running again
     return row
+
+
+SYSTEMS = ("S5", "S4", "S3", "S3*", "S2", "S1", "alarm")
+
+
+def systems_seen(events: list[Event]) -> list[str]:
+    """One mode: the VSM systems active in a run (the run card's glyph). Same mapping as the UI's
+    lib/stag.ts: an event's own data.s, else its type, else its call's purpose."""
+    from log.events import PURPOSE_VSM, VSM_OF
+    seen = set()
+    for ev in events:
+        if ev.src != "ours":
+            continue
+        s = ev.data.get("s") if isinstance(ev.data.get("s"), str) else None
+        s = s or VSM_OF.get(ev.type) or (PURPOSE_VSM.get(ev.data.get("purpose")) if ev.type == "call_started" else None)
+        if s:
+            seen.add("alarm" if s == "algedonic" else s)
+    return [s for s in SYSTEMS if s in seen]
 
 
 def tree_shape(events: list[Event]) -> dict:
@@ -205,7 +225,10 @@ def list_runs(con: sqlite3.Connection, *, task: str | None = None, status: str |
         args += [f"%{q}%"] * 6
     sql = "SELECT * FROM runs" + (" WHERE " + " AND ".join(where) if where else "")
     sql += " ORDER BY started_at DESC LIMIT ?"
-    return [dict(r) for r in con.execute(sql, [*args, limit])]
+    rows = [dict(r) for r in con.execute(sql, [*args, limit])]
+    for r in rows:  # stored as JSON text; the API gives the list
+        r["systems"] = json.loads(r["systems"]) if r.get("systems") else None
+    return rows
 
 
 def reindex(db_path: Path, logs_dir: Path) -> int:

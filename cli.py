@@ -36,6 +36,7 @@ def run(goal: str = typer.Argument(None, help="what you want built, in plain wor
         model: str = typer.Option(None, help="override the worker's model"),
         timeout: int = typer.Option(None, help="wall-clock limit per call in seconds"),
         keep: bool = typer.Option(False, help="keep the temp run folder for inspection"),
+        budget: float = typer.Option(None, help="the whole run's money budget in USD (default $2 for a goal)"),
         no_check: bool = typer.Option(False, "--no-check", help="skip hidden acceptance tests (demo tasks)"),
         quiet: bool = typer.Option(False, help="don't stream steps while running"),
         mode: str = typer.Option("auto", hidden=True,  # debug/tests only: forces the root's tool (logged forced)
@@ -69,7 +70,7 @@ def run(goal: str = typer.Argument(None, help="what you want built, in plain wor
             typer.echo(line)
 
     outcomes = run_unit_with_retries(task, goal=goal, engine=engine, model=model, timeout_s=timeout,
-                                     keep=keep, check=not no_check, listener=live, plant_gap=plant_gap, mode=mode)
+                                     keep=keep, check=not no_check, listener=live, plant_gap=plant_gap, mode=mode, budget_usd=budget)
     _finish(outcomes[-1])
 
 

@@ -530,10 +530,14 @@ def _goal(task: Task) -> str:
     return goal
 
 
+MIN_RUN_USD, MAX_RUN_USD = 0.1, 20.0  # a run budget outside this is a typo, not a plan
+
+
 def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str | None = None,
              model: str | None = None, timeout_s: int | None = None, keep: bool = False, check: bool = True,
              listener: Callable[[Event], None] | None = None, attempt: int = 1, retry_of: str | None = None,
-             run_id: str | None = None, plant_gap: bool = False, mode: str = "auto") -> Outcome:
+             run_id: str | None = None, plant_gap: bool = False, mode: str = "auto",
+             budget_usd: float | None = None) -> Outcome:
     """Run one unit, either on a demo task (`task_id`) or on someone's own words (`goal`):
     a goal starts from an empty folder and has no hidden acceptance tests. There are no modes: the
     unit's agent chooses its tool (kernel/choice.py). `mode` other than "auto" is the hidden debug/test
@@ -547,6 +551,10 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
     run_dir = config.RUNS / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     task = goal_task(goal, run_dir / "task") if goal is not None else load_task(task_id)
+    if budget_usd is not None:  # the user's money budget for the whole run (New run / --budget)
+        if not (MIN_RUN_USD <= budget_usd <= MAX_RUN_USD):
+            raise ValueError(f"budget must be between ${MIN_RUN_USD} and ${MAX_RUN_USD}")
+        task.limits.max_budget_usd = float(budget_usd)
     worker_rc = config.role_config("worker", engine=engine, model=model)
     log = EventLog(config.LOGS / f"{run_id}.events.jsonl", run_id, worker_rc.engine)
     log.unit_id = unit_id

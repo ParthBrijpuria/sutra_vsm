@@ -232,7 +232,7 @@ describe("S-tags: one mapping, on every row, card and panel", () => {
     const titles = [...host.querySelectorAll(".ui-section-title")];
     expect(titles).toHaveLength(7);
     expect(titles.map((t) => [t.textContent!.replace(/^(S\d\*?|alarm)/, ""), t.querySelector(".ui-stag")!.getAttribute("data-stag")])).toEqual([
-      ["Alarms", "alarm"], ["Health", "S4"], ["Load", "S3"], ["Commitments", "S3"], ["Spot checks and integration", "S3*"],
+      ["Alarms", "alarm"], ["Health", "S3"], ["Load", "S3"], ["Commitments", "S3"], ["Spot checks and integration", "S3*"],
       ["Functions table", "S5"], ["Org-graph versions", "S3"],
     ]);
     expect(PANEL_TAG.functions).toBe(stagOf({ type: "functions_table", data: {} }));

@@ -51,24 +51,25 @@ OUR_EVENTS = {
     # One mode (docs/one_mode_plan.md): the unit's own choice of tool (S3) and the kernel's check (S5)
     "unit_choice", "unit_choice_checked",
 }
-# The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
+# The VSM system each kernel event belongs to. The UI's twin is ui/web/src/lib/stag.ts ("algedonic" there is
+# "alarm"); tests/test_stag_mapping.py keeps the two equal.
 VSM_OF = {
     "charter_set": "S5", "invented_scope": "S5", "needs_human": "S5", "human_answer": "S5",
     "charter_repair": "S5", "uncovered_goal": "S5",
     "unit_report": "S5", "worker_result": "S1", "guard_blocked": "S3", "check_result": "S3*",
     "review_findings": "S3*", "audit_verdict": "S3*", "rework_sent": "S4",
-    "work_mode_chosen": "S3", "plan_proposed": "S3", "plan_accepted": "S3", "replan": "S3",
-    "task_started": "S1", "task_finished": "S1", "task_check": "S3*", "task_rework": "S4", "task_blocked": "S3",
+    "work_mode_chosen": "S3", "plan_proposed": "S2", "plan_accepted": "S2", "replan": "S4",
+    "task_started": "S1", "task_finished": "S1", "task_check": "S3*", "task_rework": "S1", "task_blocked": "S1",
     "task_waiting": "S3", "read_outside_packet": "S3", "merge_done": "S2", "merge_conflict": "S2",
-    "interface_proposed": "S2", "interface_decided": "S2", "integration_round": "S3*", "load_sample": "S3",
-    "task_status": "S3",
-    "report_mismatch": "S3",
+    "interface_proposed": "S2", "interface_decided": "S2", "integration_round": "S4", "load_sample": "S3",
+    "task_status": "S1",
+    "report_mismatch": "S3*",
     "task_requeued": "S2",
-    "unit_created": "S3", "unit_status": "S3", "budget_carved": "S3", "budget_returned": "S3",
+    "unit_created": "S1", "unit_status": "S3", "budget_carved": "S3", "budget_returned": "S3",
     "orggraph_version": "S3", "activities_proposed": "S4", "activities_accepted": "S4", "drivers_set": "S4",
     "unfold_decision": "S3", "registry_version": "S2", "interface_notified": "S2", "commitment_sample": "S3",
     "renegotiation": "S3", "child_report": "S1", "spot_check": "S3*",
-    "child_decision": "S3", "over_carve": "S3", "parent_fix": "S3*",
+    "child_decision": "S3", "over_carve": "S3", "parent_fix": "S1",
     "cancel_propagated": "S3", "parent_context": "S3", "alarm_raised": "algedonic", "alarm_routed": "algedonic",
     "alarm_resolved": "algedonic", "s4_triggered": "S4", "s4_proposal": "S4", "s5_decision": "S5",
     "functions_table": "S5", "requirement_received": "S4", "function_routed": "S5",
@@ -76,9 +77,10 @@ VSM_OF = {
     "health_signal": "S3", "diagnosis": "S4", "restructure_proposed": "S4", "restructure_checked": "S5",
     "restructure_applied": "S3", "restructure_rolled_back": "S3", "unit_paused": "S3", "unit_resumed": "S3",
     "unit_choice": "S3", "unit_choice_checked": "S5",
+    # kept equal to ui/web/src/lib/stag.ts by tests/test_stag_mapping.py
 }
-PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
-               "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3",
+PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S2", "task": "S1", "decide": "S2",
+               "activities": "S4", "drivers": "S4", "contract": "S2", "registry": "S2", "renegotiate": "S3",
                "s4": "S4", "s5": "S5", "alarm": "algedonic", "choose": "S3"}
 # Agent event types produced by the adapters' translators.
 AGENT_EVENTS = {"session_started", "message", "thinking", "tool_call", "tool_result",

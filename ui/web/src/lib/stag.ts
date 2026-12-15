@@ -25,11 +25,11 @@ const BY_TYPE: Record<string, STag> = {
   // S4: outside and future: proposals, diagnoses, requirement changes, models of the work
   activities_proposed: "S4", activities_accepted: "S4", drivers_set: "S4", diagnosis: "S4",
   requirement_received: "S4", restructure_proposed: "S4", replan: "S4", rework_sent: "S4",
-  integration_round: "S4", health_signal: "S4",
+  integration_round: "S4",
   // S3: inside and now: resources, carves, commitments, structure choices, guards
   unit_choice: "S3", unfold_decision: "S3", work_mode_chosen: "S3", budget_carved: "S3", budget_moved: "S3",
   budget_returned: "S3", over_carve: "S3", commitment_sample: "S3", renegotiation: "S3", child_decision: "S3",
-  load_sample: "S3", guard_blocked: "S3", limits_set: "S3", restructure_applied: "S3",
+  load_sample: "S3", guard_blocked: "S3", health_signal: "S3", limits_set: "S3", restructure_applied: "S3",
   restructure_rolled_back: "S3", unit_paused: "S3", unit_resumed: "S3", parent_context: "S3", task_waiting: "S3",
   cancel_propagated: "S3", read_outside_packet: "S3", config_file_written: "S3",
   // S3*: audit: code checks, reviewer, spot checks, mismatches
@@ -65,10 +65,10 @@ export function stagOf(e: Pick<VsmEvent, "type" | "data"> & { task_id?: string |
 // --- B2 additions (kept in one block so other parts can extend the tables above without clashing) ---
 
 Object.assign(BY_TYPE, {
-  s4_triggered: "S4", s4_proposal: "S4", s5_decision: "S5", orggraph_version: "S3", permission_denied: "S3",
+  s4_triggered: "S4", s4_proposal: "S4", s5_decision: "S5", s4_action_failed: "S5", unit_status: "S3", orggraph_version: "S3", permission_denied: "S3",
 } satisfies Record<string, STag>);
 Object.assign(CALL_ROLE, {
-  registry: "S2", contract: "S2", chooser: "S3",
+  registry: "S2", contract: "S2", chooser: "S3", s5: "S5", alarm: "alarm",
 } satisfies Record<string, STag>);
 
 /** The tag of the call an event belongs to, from its call_started purpose: agent events (tool calls,

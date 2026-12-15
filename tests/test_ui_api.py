@@ -162,8 +162,10 @@ def test_new_run_from_a_fresh_goal_goes_through_the_kernel(client, env, monkeypa
     assert client.post("/api/runs", json={"goal": GOAL, "task": "demo-01"}).status_code == 400
     assert client.post("/api/runs", json={"goal": GOAL, "plant_gap": True}).status_code == 400
     assert "modes" not in client.get("/api/meta").json()
+    assert client.post("/api/runs", json={"goal": GOAL, "budget_usd": 0}).status_code == 400
+    assert client.post("/api/runs", json={"goal": GOAL, "budget_usd": 500}).status_code == 400
 
-    r = client.post("/api/runs", json={"goal": GOAL, "engine": "claude"})
+    r = client.post("/api/runs", json={"goal": GOAL, "engine": "claude", "budget_usd": 1.5})
     assert r.status_code == 202
     rid = r.json()["run_id"]
     assert client.post("/api/runs", json={"goal": "another"}).status_code == 409  # one at a time
@@ -175,6 +177,9 @@ def test_new_run_from_a_fresh_goal_goes_through_the_kernel(client, env, monkeypa
     assert d["closed"] and d["unit"]["status"] == "done"
     row = client.get("/api/runs").json()[0]
     assert row["run_id"] == rid and row["task"] == "goal" and row["title"].startswith("Add expenses/split.py")
+    started = [json.loads(l) for l in (config.LOGS / f"{rid}.events.jsonl").read_text(encoding="utf-8").splitlines()
+               if '"unit_started"' in l]
+    assert started[0]["data"]["budget"]["budget_usd"] == 1.5  # the New run budget is the run's budget
 
 
 def test_spa_fallback_never_shadows_api(client):
