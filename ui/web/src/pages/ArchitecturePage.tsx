@@ -138,7 +138,6 @@ function Diagram({ id, code, theme }: { id: string; code: string; theme: string 
         // "loose" is needed for click/link hrefs; the diagrams come from our own doc.
         mermaid.initialize({
           startOnLoad: false, securityLevel: "loose", theme: theme === "light" ? "neutral" : "dark",
-          fontFamily: "Geist, system-ui, sans-serif",
           // SVG text labels: measured and drawn with the same font, so our page CSS can't clip them.
           htmlLabels: false, flowchart: { htmlLabels: false },
         });

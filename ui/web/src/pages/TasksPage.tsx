@@ -1,7 +1,7 @@
 // Tasks (#/tasks), DESIGN.md §4.10: the demo gallery. A card opens a sheet (kept in the hash
 // query, #/tasks?task=demo-01) with the prompt, notes, follow-up, limits, latest runs and
 // "Run this task" (#/new/<task>).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Play } from "lucide-react";
 import { api, type TaskInfo } from "../api";
 import { href, runHref, useQuery } from "../lib/router";
@@ -29,6 +29,7 @@ export function TasksPage({ onRun }: { onRun?: (task: string) => void }) {
 
   const openId = query.get("task");
   const open = tasks?.find((t) => t.id === openId) ?? null;
+  const runRef = useRef<HTMLButtonElement>(null); // focus the action, so the sheet opens at the top
   const run = (id: string) => (onRun ? onRun(id) : (window.location.hash = `/new/${encodeURIComponent(id)}`));
 
   return (
@@ -57,11 +58,11 @@ export function TasksPage({ onRun }: { onRun?: (task: string) => void }) {
           {tasks.map((t) => <TaskCard key={t.id} task={t} />)}
         </div>
       )}
-      <Sheet open={!!open} onClose={() => setQuery({ task: null })} title={open?.id ?? ""} width={600} className="pg-tasksheet"
+      <Sheet open={!!open} onClose={() => setQuery({ task: null })} title={open?.id ?? ""} width={600} className="pg-tasksheet" initialFocus={runRef}
         footer={open && (
           <>
             <Button variant="ghost" onClick={() => setQuery({ task: null })}>Close</Button>
-            <Button variant="primary" icon={<Icon icon={Play} size={14} />} onClick={() => run(open.id)}>Run this task</Button>
+            <Button ref={runRef} variant="primary" icon={<Icon icon={Play} size={14} />} onClick={() => run(open.id)}>Run this task</Button>
           </>
         )}>
         {open && <TaskDetail task={open} />}
