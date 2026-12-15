@@ -114,3 +114,31 @@ events and `unit_runner`. Then I:
 
 The evaluator's thresholds (breaking point 14, coupling 0.34, ...), the two doors, subscriptions only,
 permissions and hidden tests.
+
+## Addendum: the VSM view is a graphical, zoomable Beer diagram
+
+These are Parth's follow-up instructions. The reference images are `docs/refs/vsm_beer_diagram.png` and `docs/refs/vsm_recursive_zoom.png`.
+
+**Colours** (`--sys-*` tokens, light + dark): S1 green, S2 yellow, S3 blue, S3* teal, S4 orange, S5 pink, alarm red.
+
+**One level is one unit:**
+- S5 identity: the goal, with TASCOI shown on hover.
+- S4: proposals and diagnoses, linked to an "outside & future environment" oval. The oval is greyed out, marked "not monitored yet".
+- S3: budget and health.
+- S3*: a dashed teal channel to each S1.
+- S2: a yellow rail with an arrow into each local management box.
+- S1: one circle per task or child unit, each with its environment oval (owned files) and local management box. A child unit's circle holds a live miniature of its own VSM.
+- Algedonic loop: a red dashed loop from the S1s to S5. Raised alarms pulse.
+
+**Zoom:**
+- Semantic zoom into a child, under 400 ms.
+- Breadcrumbs; "Level n of N", with a caption built from the run's data.
+- Free pan and zoom, fit to screen, and a minimap for deep trees.
+- Up to 7 S1s, then a "+n more" stack. Miniatures go down to 2 levels, then a dot.
+
+**Clicks and replay:**
+- Clicking a system opens a side sheet with the events behind it.
+- Replay controls: "Previous / Play / Next · Step k of K".
+- The view updates live while a run is going.
+
+**Fixtures:** 830da318, 62fd9a8d, a contract sample, and later the fake-engine recording and the live calendar run. This is part **B1**, which replaces the earlier B1 brief.
