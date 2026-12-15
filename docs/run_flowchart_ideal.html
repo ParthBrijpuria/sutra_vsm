@@ -111,6 +111,12 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padd
 .t-nl{font-size:11.5px;font-weight:600;fill:var(--warn);font-family:"Geist Mono",ui-monospace,monospace}
 .box.nl .frame{stroke:var(--warn);stroke-dasharray:6 4}
 .nlk{display:inline-block;width:22px;height:13px;border:1.5px dashed var(--warn);border-radius:4px;vertical-align:-2px;margin-right:6px}
+.cw p,.cw li{max-width:100ch}
+.cw ol,.cw ul{padding-left:22px;margin:8px 0}
+.cw li{margin:4px 0}
+.cw pre{white-space:pre-wrap;word-break:break-word;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font:13px/1.55 "Geist Mono",ui-monospace,monospace;color:var(--body);margin:10px 0;overflow:auto}
+.cw h3{color:var(--fg);font-size:17px;font-weight:600;letter-spacing:-0.01em;margin:22px 0 6px}
+.cw .tag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;border:1px solid var(--muted);color:var(--muted);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -137,6 +143,97 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padd
 <p class="sub">Code references are to main at 3037bea (the kernel is unchanged since efd6f5e). Models are today's defaults from <code>engines.yaml</code>: Sonnet for workers, planner, activity modeller, decider, contract writer, parent, S4 and diagnosis; Haiku for charter, chooser, reviewer and driver labeller. Arrows inside a lane are the order within that unit; the three lanes run in parallel.</p>
 <div class="tools" data-for="cA"><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="0">Fit width</button><span class="hint">Drag to pan. Click any box for detail.</span></div>
 <div class="canvas" id="wA"><svg id="cA" role="img" aria-label="Flowchart of a hypothetical run in which every kernel feature fires, grouped into VSM phases, with a deliverable lane on the right."></svg></div>
+
+<section class="cw" aria-labelledby="cw-h">
+<h2 id="cw-h">The charter writer up close, with a made-up charter</h2>
+<p class="sub">The first box of phase 1, opened up. The field names, rules and code steps are read from main; the charter itself is <b>hypothetical</b>, written for the example prompt above. Its quotes are copied word for word from that prompt, as grounding requires.</p>
+
+<h3>Is it a separate agent? Yes</h3>
+<ul>
+<li><b>Its own model call:</b> <code>claude -p</code> with role <code>charter</code>: Haiku, at most 6 turns, read-only tools Read, Glob and Grep (<code>engines.yaml:40-44</code>). System prompt: <code>roles/charter.md</code>. Its answer must match the <code>CharterDraft</code> JSON schema (<code>kernel/charter.py:70-81</code>). Called at <code>kernel/unit_runner.py:342</code>.</li>
+<li><b>It writes the contract and does no work.</b> The prompt's first line: “You write the charter… You do not do the work.”</li>
+<li><b>At most two calls per unit</b>, each a new session: the draft, plus one repair if grounding fails (<code>unit_runner.py:355</code>, no resume).</li>
+<li><b>Only the root unit calls it.</b> A child's charter is built by code, the contract writer words its title and customer, and the child goes straight to <code>after_charter</code> (<code>kernel/child.py:318</code>).</li>
+<li><b>Live:</b> it runs in every real unit run; grounding and repair fired in 91edaebd and 830da318.</li>
+</ul>
+
+<h3>The fields, in plain words</h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Filled by</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><b>transformation</b> (T)</td><td><span class="tag">model</span></td><td>What will exist at the end that doesn't exist now: files and functions</td></tr>
+<tr><td><b>customer</b> (C)</td><td><span class="tag">model</span></td><td>Who the result is for</td></tr>
+<tr><td><b>done_checks</b></td><td><span class="tag">model</span>, ids by code</td><td>Short test ideas, each with <code>source_trace</code>: the exact goal words it comes from. Code numbers them dc1, dc2…</td></tr>
+<tr><td><b>constraints</b></td><td><span class="tag">model</span></td><td>Rules the result must follow, each with its source words</td></tr>
+<tr><td><b>out_of_scope</b></td><td><span class="tag">model</span></td><td>What this unit will not do. Code removes any item about tests: a test per done check is always required</td></tr>
+<tr><td><b>decision_rights</b></td><td><span class="tag">model</span> + code</td><td>Model: <code>may_decide</code> (alone) and <code>must_ask</code> (a human). Code adds 5 fixed <code>never</code> rules (<code>charter.py:26-32</code>)</td></tr>
+<tr><td><b>open_questions</b></td><td><span class="tag">model</span></td><td>Real blockers only: a contradiction, or a choice that could be the opposite of what the user wants. Any question pauses the run</td></tr>
+<tr><td>goal, clarifications, budget</td><td><span class="tag">code</span></td><td>The user's words unchanged, the human's answers, and the money, turns, time and rework limits</td></tr>
+<tr><td>actors (A), suppliers (S), owners (O), interveners (I)</td><td><span class="tag">code</span></td><td>The rest of TASCOI, filled mechanically (<code>charter.py:178-189</code>). Nothing later reads them back</td></tr>
+</tbody></table></div>
+<p class="sub">TASCOI is VIPLAN's identity checklist: Transformation, Actors, Suppliers, Customer, Owners, Interveners. The model writes only T and C.</p>
+
+<h3>What the charter writer returns for the example prompt (hypothetical)</h3>
+<pre>transformation: "Four standard-library Python packages and a static page, each with tests:
+  ledger/ (in-memory expense book with category budgets), importers/bank/ and
+  importers/receipts/ (each a parser plus a CLI), reports/ (monthly summary, category
+  breakdown, JSON export), and web/index.html + web/app.js that render that export."
+customer: "The user, who tracks their personal money with these tools."
+
+done_checks:
+  - "Adding an expense to the ledger and reading it back returns the same amount and category"
+      source: "ledger/ (expense book, budgets)"
+  - "A category budget can be set and read back from the ledger"
+      source: "ledger/ (expense book, budgets)"
+  - "The bank CLI reads a sample statement file and prints its rows"
+      source: "importers/bank/ and importers/receipts/ (each with a CLI)"
+  - "The receipts CLI reads a sample receipt file and prints its lines"
+      source: "importers/bank/ and importers/receipts/ (each with a CLI)"
+  - "monthly summary returns one total per month"
+      source: "reports/ (monthly summary, category breakdown)"
+  - "category breakdown returns one total per category"
+      source: "reports/ (monthly summary, category breakdown)"
+  - "app.js turns a reports JSON export into table rows (run with node --test)"
+      source: "web/app.js, tested with node --test) that renders a reports JSON export"
+  - "No package imports another; they pass dicts and lists only"
+      source: "The packages share only plain data."
+
+constraints:
+  - "Use only the Python standard library"   source: "Python, standard library only"
+  - "No network access"                       source: "standard library only, no network"
+  - "Packages exchange only plain data"       source: "The packages share only plain data."
+
+out_of_scope:
+  - "A server for the dashboard; it is a static page"
+  - "Downloading statements from a bank"
+
+decision_rights:
+  may_decide: ["Internal module layout inside each package",
+               "How amounts and dates are parsed",
+               "The interface between reports and web, as long as both use the same JSON"]
+  must_ask:   ["Keeping any data on disk",
+               "Adding features the goal does not list"]
+
+open_questions:
+  - question: "Should the ledger keep a history file on disk, or stay in memory only?"
+    source:   "Should the ledger also keep a history file on disk?"</pre>
+
+<h3>What code then does to that draft</h3>
+<ol>
+<li><b>Grounding</b> (<code>charter.py:254-282</code>). Every quote must appear in the goal at an 85% word match, with negations, numbers and words like “only” or “no” matching exactly. Example: an item “export to CSV” with source “export as CSV” is not in the prompt, so it gets one repair call, then is dropped as <code>invented_scope</code>.</li>
+<li><b>Coverage</b> (<code>charter.py:235-251</code>). Every goal sentence that states a requirement (it contains a word like should, must or only) must be quoted somewhere. The history-file sentence contains “should”; it is covered here only because the open question quotes it.</li>
+<li><b>Code adds</b> the ids dc1–dc8, the budget ($20, turns, time, <code>max_rework: 2</code>, <code>cost_is_estimate</code>) and the five fixed <code>never</code> rights: stay in the run folder, never look for hidden tests, no network or installs, never spend past the budget, never change the goal.</li>
+<li><b>TASCOI</b> (<code>charter.py:178-189</code>):
+<pre>actors:      ["u-xxxxxxxx:worker"]
+suppliers:   [every done-check source quote: "ledger/ (expense book, budgets)", ...]
+owners:      ["human"]
+interveners: ["local sandbox", "Python, standard library only",
+              "standard library only, no network", "The packages share only plain data."]</pre>
+Honest note: the features end up listed as suppliers (real run 91edaebd shows the same), and nothing later reads these fields.</li>
+<li><b>Functions table</b> (<code>kernel/functions.py:26-108</code>). The rights text is mapped to 7 functions by keyword: “The interface between reports and web” contains “interface”, so <code>interface_changes = decide</code>. “Keeping any data on disk” matches no keyword, so it is stored as <i>unmapped</i> and has no effect.</li>
+<li><b>Open question, so the run pauses</b> as <code>needs_human</code> (<code>unit_runner.py:387-388</code>). After the answer (“no, in memory only”) the charter writer is <b>called again from scratch</b> with the answer under “ANSWERS”; the first draft is not patched. A charter question is saved without <code>paused</code> or <code>use_charter</code> (<code>unit_runner.py:776, 800-801</code>).</li>
+</ol>
+</section>
 
 <h2>Features that cannot all fire in one run, and why</h2>
 <div class="notes">
@@ -262,8 +359,10 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padd
 "why": "Turns free text into a checkable contract. Without it there is nothing to audit against, and “done” would be whatever the worker says.",
 "meta": "illustrative: 60 s · $0.01",
 "d": {
-"role": "roles/charter.md (engines.yaml:40-43, haiku, 6 turns)",
-"code": "kernel/unit_runner.py:338-389"
+"role": "roles/charter.md (engines.yaml:40-44, haiku, 6 turns, Read/Glob/Grep)",
+"code": "kernel/unit_runner.py:338-389; schema kernel/charter.py:70-81 (CharterDraft)",
+"outEx": "transformation: four stdlib packages + a static web page, each with tests\ncustomer: the user, who tracks their personal money\ndone_checks: 8 test ideas, each with a word-for-word source quote\nconstraints: stdlib only · no network · plain data only\nout_of_scope: a dashboard server · downloading statements\nmay_decide: module layout · parsing · reports/web interface\nmust_ask: keeping data on disk · features not in the goal\nopen_questions: keep a history file on disk?\n\n(hypothetical; the full draft is in the section “The charter writer up close” below the chart)",
+"note": "A separate agent: its own claude -p call that only writes the contract and does no work. Only the root calls it; children get charters built by code (child.py:318). After the human answers the open question, it is called again from scratch."
 }
 }
 },

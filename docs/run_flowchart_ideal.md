@@ -48,8 +48,9 @@ Deliverable: Nothing built. A draft of what is being made and for whom.
   - Gave: draft → grounding
   - Why: Turns free text into a checkable contract. Without it there is nothing to audit against, and “done” would be whatever the worker says.
   - Time, cost: illustrative: 60 s · $0.01
-  - Prompt file: roles/charter.md (engines.yaml:40-43, haiku, 6 turns)
-  - Code: kernel/unit_runner.py:338-389
+  - Prompt file: roles/charter.md (engines.yaml:40-44, haiku, 6 turns, Read/Glob/Grep)
+  - Code: kernel/unit_runner.py:338-389; schema kernel/charter.py:70-81 (CharterDraft)
+  - Note: A separate agent: its own claude -p call that only writes the contract and does no work. Only the root calls it; children get charters built by code (child.py:318). The full made-up draft is in "The charter writer up close" below.
 - **S5 grounding + repair request (code)**
   - Got: draft + goal
   - Did: keeps items whose source quote matches the goal (85%, numbers and negations exact); 3 have no real source → one repair call; then removes what is still invented
@@ -80,6 +81,89 @@ Deliverable: Nothing built. A draft of what is being made and for whom.
   - Time, cost: illustrative: paused until answered
   - Code: kernel/unit_runner.py:804-841 (pause), 623-660 answer_unit (resume)
   - Note: Live: 5 runs paused, 2 were answered.
+
+## The charter writer up close, with a made-up charter
+
+The field names, rules and code steps are read from main; the charter itself is **hypothetical**, written for the example prompt. Its quotes are copied word for word from that prompt, as grounding requires.
+
+**Is it a separate agent? Yes.**
+- Its own model call: `claude -p` with role `charter` (Haiku, at most 6 turns, read-only Read/Glob/Grep; `engines.yaml:40-44`), system prompt `roles/charter.md`, output forced to the `CharterDraft` schema (`kernel/charter.py:70-81`). Called at `kernel/unit_runner.py:342`.
+- It writes the contract and does no work ("You write the charter… You do not do the work.").
+- At most two calls per unit, each a new session: the draft, plus one repair (`unit_runner.py:355`, no resume).
+- Only the root unit calls it. Children get charters built by code, with the contract writer wording title and customer (`kernel/child.py:318`).
+- Live: it runs in every real unit run; grounding and repair fired in 91edaebd and 830da318.
+
+**The fields.**
+
+| Field | Filled by | Meaning |
+|---|---|---|
+| transformation (T) | model | What will exist at the end that doesn't exist now: files and functions |
+| customer (C) | model | Who the result is for |
+| done_checks | model, ids by code | Short test ideas, each with `source_trace`: the exact goal words. Code numbers them dc1, dc2… |
+| constraints | model | Rules the result must follow, each with its source words |
+| out_of_scope | model | What the unit will not do. Code removes any item about tests |
+| decision_rights | model + code | Model: `may_decide`, `must_ask`. Code adds 5 fixed `never` rules (`charter.py:26-32`) |
+| open_questions | model | Real blockers only; any question pauses the run |
+| goal, clarifications, budget | code | The user's words unchanged, the human's answers, the limits |
+| actors (A), suppliers (S), owners (O), interveners (I) | code | The rest of TASCOI, filled mechanically (`charter.py:178-189`); nothing reads them back |
+
+TASCOI is VIPLAN's identity checklist: Transformation, Actors, Suppliers, Customer, Owners, Interveners. The model writes only T and C.
+
+**What the charter writer returns for the example prompt (hypothetical).**
+
+```
+transformation: "Four standard-library Python packages and a static page, each with tests:
+  ledger/ (in-memory expense book with category budgets), importers/bank/ and
+  importers/receipts/ (each a parser plus a CLI), reports/ (monthly summary, category
+  breakdown, JSON export), and web/index.html + web/app.js that render that export."
+customer: "The user, who tracks their personal money with these tools."
+
+done_checks:
+  - "Adding an expense to the ledger and reading it back returns the same amount and category"
+      source: "ledger/ (expense book, budgets)"
+  - "A category budget can be set and read back from the ledger"
+      source: "ledger/ (expense book, budgets)"
+  - "The bank CLI reads a sample statement file and prints its rows"
+      source: "importers/bank/ and importers/receipts/ (each with a CLI)"
+  - "The receipts CLI reads a sample receipt file and prints its lines"
+      source: "importers/bank/ and importers/receipts/ (each with a CLI)"
+  - "monthly summary returns one total per month"
+      source: "reports/ (monthly summary, category breakdown)"
+  - "category breakdown returns one total per category"
+      source: "reports/ (monthly summary, category breakdown)"
+  - "app.js turns a reports JSON export into table rows (run with node --test)"
+      source: "web/app.js, tested with node --test) that renders a reports JSON export"
+  - "No package imports another; they pass dicts and lists only"
+      source: "The packages share only plain data."
+
+constraints:
+  - "Use only the Python standard library"   source: "Python, standard library only"
+  - "No network access"                       source: "standard library only, no network"
+  - "Packages exchange only plain data"       source: "The packages share only plain data."
+
+out_of_scope:
+  - "A server for the dashboard; it is a static page"
+  - "Downloading statements from a bank"
+
+decision_rights:
+  may_decide: ["Internal module layout inside each package",
+               "How amounts and dates are parsed",
+               "The interface between reports and web, as long as both use the same JSON"]
+  must_ask:   ["Keeping any data on disk",
+               "Adding features the goal does not list"]
+
+open_questions:
+  - question: "Should the ledger keep a history file on disk, or stay in memory only?"
+    source:   "Should the ledger also keep a history file on disk?"
+```
+
+**What code then does to that draft.**
+1. Grounding (`charter.py:254-282`): every quote must appear in the goal at an 85% word match, negations, numbers and words like "only" or "no" exact. An item "export to CSV" sourced "export as CSV" gets one repair call, then is dropped as `invented_scope`.
+2. Coverage (`charter.py:235-251`): every goal sentence stating a requirement (should, must, only…) must be quoted somewhere. The history-file sentence contains "should"; the open question's source covers it.
+3. Code adds ids dc1–dc8, the budget ($20, turns, time, `max_rework: 2`, `cost_is_estimate`) and the five fixed `never` rights.
+4. TASCOI (`charter.py:178-189`): actors `["u-xxxxxxxx:worker"]`; suppliers = every done-check source quote; owners `["human"]`; interveners `"local sandbox"` plus the constraint quotes. Honest note: features end up listed as suppliers (91edaebd shows the same), and nothing reads these fields back.
+5. Functions table (`kernel/functions.py:26-108`): rights text mapped by keyword. "The interface between reports and web" → `interface_changes = decide`. "Keeping any data on disk" matches no keyword → stored as unmapped, no effect.
+6. The open question pauses the run as `needs_human` (`unit_runner.py:387-388`). After the answer the charter writer is called again from scratch with the answer under "ANSWERS"; the first draft is not patched (`unit_runner.py:776, 800-801`).
 
 ## The charter
 *phase 3 · S5 policy*
