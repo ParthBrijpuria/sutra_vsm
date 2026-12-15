@@ -59,6 +59,8 @@ test("?task= opens the sheet with prompt, notes, limits and latest runs; Run thi
   expect(latest[0].getAttribute("href")).toBe(`#/runs/${TASKS[0].latest_runs[0].run_id}`);
   expect(text(latest[0])).toContain("17/17");
 
+  // v3: "Run this task" is the sheet's one blue button.
+  expect([...s.querySelectorAll(".ui-btn-primary")].map((b) => text(b))).toEqual(["Run this task"]);
   const run = [...s.querySelectorAll("button")].find((b) => b.textContent === "Run this task")!;
   await act(async () => run.click());
   expect(onRun).toHaveBeenCalledWith("demo-01");

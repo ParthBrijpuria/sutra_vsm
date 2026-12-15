@@ -12,7 +12,8 @@ import { RunPage } from "./run/RunPage";
 import { Button, Dialog, EmptyState, ErrorBoundary, Page, useTheme } from "./ui";
 import { AppShell } from "./ui/shell";
 
-// Top-bar sections. Disabled entries are future stages: listed here, not rendered, until the
+// Sidebar page links (icons at the sidebar's foot; named links in the narrow-screen menu).
+// Disabled entries are future stages: listed here, not rendered, until the
 // kernel has them (Stage 6 "Learning" stays hidden). Organisation and Health from v1 are now run
 // tabs (Organisation, Regulation).
 export const NAV = [
@@ -71,7 +72,7 @@ export function App() {
   const pageKey = shown.route.name === "run" ? `run-${shown.route.id}` : shown.route.name;
 
   return (
-    <AppShell nav={SHOWN} active={activeSection(shown)}>
+    <AppShell nav={SHOWN} active={activeSection(shown)} runId={shown.route.name === "run" ? shown.route.id : null}>
       <div key={pageKey} className="sh-page">
         <ErrorBoundary title="This page failed to render">
           <PageFor loc={shown.route.name === "new" ? loc : shown} />

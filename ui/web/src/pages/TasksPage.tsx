@@ -1,4 +1,4 @@
-// Tasks (#/tasks), DESIGN.md §4.10: the demo gallery. A card opens a sheet (kept in the hash
+// Tasks (#/tasks), DESIGN.md §4 (v3: neutral tags; "Run this task" is the sheet's one blue button): the demo gallery. A card opens a sheet (kept in the hash
 // query, #/tasks?task=demo-01) with the prompt, notes, follow-up, limits, latest runs and
 // "Run this task" (#/new/<task>).
 import { useEffect, useRef, useState } from "react";
@@ -52,7 +52,10 @@ export function TasksPage({ onRun }: { onRun?: (task: string) => void }) {
           </div>
         </Loading>
       )}
-      {tasks?.length === 0 && <EmptyState icon={FolderOpen} title="No tasks in tasks/." />}
+      {tasks?.length === 0 && (
+        <EmptyState icon={FolderOpen} title="No demo tasks in tasks/ yet."
+          action={<Button href="#/new" icon={<Icon icon={Play} size={14} />}>New run from a goal</Button>} />
+      )}
       {tasks && tasks.length > 0 && (
         <div className="pg-card-grid">
           {tasks.map((t) => <TaskCard key={t.id} task={t} />)}
@@ -76,9 +79,10 @@ function TaskBadges({ task }: { task: TaskInfo }) {
     <span className="pg-badges">
       <Badge>{task.size}</Badge>
       <Badge>{task.language}</Badge>
+      {/* v3: tags are neutral chips; state colour is only for run state (the dots below). */}
       {task.has_acceptance
-        ? <Badge tone="ok" title="Hidden acceptance tests grade every run">Hidden tests</Badge>
-        : <Badge tone="warn" title="No acceptance tests yet">Tests TODO</Badge>}
+        ? <Badge title="Hidden acceptance tests grade every run">Hidden tests</Badge>
+        : <Badge title="No acceptance tests yet">Tests TODO</Badge>}
       {task.change && <Badge title="change.md: a follow-up request">Follow-up</Badge>}
     </span>
   );
