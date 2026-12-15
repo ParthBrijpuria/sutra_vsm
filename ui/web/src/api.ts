@@ -160,6 +160,15 @@ export const api = {
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
   },
+  /** Continue a stopped run (budget_short, cancelled, ...) from where it left off; `add_usd` adds money. */
+  continueRun: async (id: string, add_usd = 0) => {
+    const r = await fetch(`/api/runs/${id}/continue`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ add_usd }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
+  },
   /** Start a run. No mode: each unit chooses to work itself, hand out tasks or divide.
    *  `budget_usd` is the whole run's money budget (omitted = the task's default). */
   startRun: async (body: { engine: Engine; model?: string; budget_usd?: number } & (

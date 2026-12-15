@@ -180,6 +180,7 @@ def test_new_run_from_a_fresh_goal_goes_through_the_kernel(client, env, monkeypa
     started = [json.loads(l) for l in (config.LOGS / f"{rid}.events.jsonl").read_text(encoding="utf-8").splitlines()
                if '"unit_started"' in l]
     assert started[0]["data"]["budget"]["budget_usd"] == 1.5  # the New run budget is the run's budget
+    assert client.post(f"/api/runs/{rid}/continue", json={}).status_code == 409  # a done run can't be continued
 
 
 def test_spa_fallback_never_shadows_api(client):

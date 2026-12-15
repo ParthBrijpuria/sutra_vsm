@@ -6,6 +6,7 @@
 There are no modes: every unit's agent chooses for itself (work_myself, hand_out, divide,
 ask_for_help, raise_alarm) and the kernel enforces the hard limits (kernel/choice.py).
   vsm answer <run_id|prefix|last> "your answer"     (a unit waiting with needs_human)
+  vsm continue <run_id|prefix|last> [--add 2.0]     (a stopped run: budget_short, cancelled, ...)
   vsm require <run_id|prefix|last> "new requirement"
   vsm show <run_id|prefix|last> [--follow] [--full] [--diff] [--raw] [--call <call_id prefix>]
   vsm reindex
@@ -107,6 +108,32 @@ def answer(run_id: str = typer.Argument(..., help="run id, unique prefix, or 'la
                 typer.echo(line)
     try:
         out = answer_unit(rid, text, listener=live)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2)
+    _finish(out)
+
+
+@app.command("continue")
+def continue_(run_id: str = typer.Argument(..., help="run id, unique prefix, or 'last'"),
+              add: float = typer.Option(0.0, "--add", help="more money for the run, in USD"),
+              quiet: bool = typer.Option(False, help="don't stream steps while running")):
+    """Continue a stopped run (out of budget, stopped by you, timed out) from where it left off."""
+    from kernel.runner import resolve_run_id
+    from kernel.unit_runner import continue_unit
+    from viewer.show import step_line
+
+    rid = resolve_run_id(run_id)
+    t0: dict = {}
+
+    def live(ev):
+        if not quiet:
+            t0.setdefault("t", datetime.fromisoformat(ev.time))
+            line = step_line(ev, t0["t"])
+            if line:
+                typer.echo(line)
+    try:
+        out = continue_unit(rid, add_usd=add, listener=live)
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2)

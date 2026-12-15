@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import shutil
 import threading
 import traceback
 import uuid
@@ -34,7 +35,7 @@ from kernel.tasks import GOAL_TASK_ID, Task, goal_task, load_task, load_task_dir
 from kernel.tree import CancelScope, tree_of
 from kernel.unit import Call, UnitStatus
 from log import store
-from log.events import Event, EventLog
+from log.events import Event, EventLog, read_events
 from sandbox.manager import Limits, LocalSandbox, snapshot_files
 
 WORKER_SCHEMA = {
@@ -674,6 +675,91 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
     return _drive(ctx)
 
 
+# A run that stopped for a resource or by a human's Stop keeps a resume point (its plan, finished
+# tasks or children, and work folder) and can be continued, with more money if it ran short.
+RESUMABLE = (UnitStatus.budget_short, UnitStatus.over_budget, UnitStatus.timed_out, UnitStatus.cancelled)
+
+
+def continue_unit(run_id: str, *, add_usd: float = 0.0,
+                  listener: Callable[[Event], None] | None = None) -> Outcome:
+    """Continue a stopped run from where it left off: the same run id, its charter, its finished
+    tasks (or children) and files; only what wasn't finished runs again. `add_usd` raises the
+    money budget; turns grow with it (run_caps) and the clock gets a fresh MAX_RUN_S."""
+    state_path = config.RUNS / run_id / "unit.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    if state["status"] not in {s.value for s in RESUMABLE}:
+        raise ValueError(f"run {run_id[:8]} is {state['status']}: only a stopped run "
+                         f"({', '.join(s.value for s in RESUMABLE)}) can be continued")
+    if add_usd < 0:
+        raise ValueError("add_usd can't be negative")
+    checkpoint_ = state.get("checkpoint") or {}
+    if not checkpoint_.get("use_charter"):
+        checkpoint_ = rebuild_checkpoint(run_id)  # stopped by an older kernel: rebuilt from its event log
+    task = load_task_dir(Path(state["task_dir"])) if state.get("task_dir") else load_task(state["task"])
+    options = state["options"]
+    led = state["ledger"]
+    usd = round((led["budget_usd"] or 0.0) + add_usd, 4) if led["budget_usd"] is not None else None
+    if usd is not None and usd > MAX_RUN_USD:
+        raise ValueError(f"the run's whole budget would be ${usd}: at most ${MAX_RUN_USD}")
+    base_usd = task.limits.max_budget_usd
+    lim = task.limits.model_copy(update={"max_budget_usd": usd})
+    turns, seconds = run_caps(lim, base_usd, options.get("timeout_s"))
+    if turns is not None and led["budget_turns"] is not None:
+        turns = max(turns, led["budget_turns"])
+    log = EventLog(config.LOGS / f"{run_id}.events.jsonl", run_id, state["engine"])
+    log.unit_id = state["unit_id"]
+    if listener:
+        log.listeners.append(listener)
+    ledger = Ledger(budget_usd=usd, budget_turns=turns if led["budget_turns"] is not None else None,
+                    budget_s=led["elapsed_s"] + seconds, spent_usd=led["spent_usd"], spent_turns=led["spent_turns"],
+                    tokens=led.get("tokens") or {}, unknown_cost_calls=led.get("unknown_cost_calls", 0),
+                    elapsed_before=led["elapsed_s"])
+    sandbox = LocalSandbox(run_id, limits=_limits(task, options.get("timeout_s")))
+    if sandbox.base.exists():
+        sandbox.delete()
+    ctx = Ctx(task=task, run_id=run_id, unit_id=state["unit_id"], log=log, sandbox=sandbox, ledger=ledger,
+              guard=Guard(config.guard_roots()), run_dir=config.RUNS / run_id, options=options,
+              calls=[Call(**c) for c in state["calls"]], clarifications=list(state["clarifications"]),
+              paused=state.get("paused"), checkpoint=checkpoint_)
+    if units := ctx.checkpoint.get("units"):
+        tree_of(ctx).units.update(units)
+    if children := ctx.checkpoint.pop("children", None):
+        tree_of(ctx).extra["paused_children"] = children
+    log.ours("run_resumed", f"continuing after {state['status']}" + (f" with ${add_usd:.2f} more" if add_usd else ""),
+             reason="continue", stopped=state["status"], add_usd=add_usd, unit=ledger.summary())
+    return _drive(ctx)
+
+
+def rebuild_checkpoint(run_id: str) -> dict:
+    """A resume point for a delegate run stopped before stops kept one (43ca9b27): the last
+    accepted plan and the tasks that finished, from the event log; the files from final/."""
+    events = read_events(config.LOGS / f"{run_id}.events.jsonl")
+    run_dir = config.RUNS / run_id
+    root = next((e.unit_id for e in events if e.type == "unit_started"), None)
+    plan, done = None, set()
+    for e in events:
+        if e.unit_id != root:
+            continue
+        if e.type == "plan_proposed" and e.data.get("plan") and not e.data.get("errors"):
+            plan = e.data["plan"]
+        elif e.type == "task_status" and e.task_id:
+            (done.add if e.data.get("status") == "done" else done.discard)(e.task_id)
+    if plan is None or not (run_dir / "charter.json").is_file() or not (run_dir / "final").is_dir():
+        raise ValueError(f"run {run_id[:8]} kept no resume point and its plan or files can't be found")
+    plan = {k: v for k, v in plan.items() if k in ("tasks", "interfaces", "layout")}
+    version = 1
+    if (run_dir / "interfaces.json").is_file():
+        version = json.loads((run_dir / "interfaces.json").read_text(encoding="utf-8")).get("version", 1)
+    work = run_dir / "paused_work"
+    if work.exists():
+        shutil.rmtree(work)
+    shutil.copytree(run_dir / "final", work)
+    return {"use_charter": True,
+            "delegate": {"plan": plan, "done": sorted(done & {t["id"] for t in plan["tasks"]}),
+                         "interfaces_version": version, "attempts": {}, "notes": {}, "kinds": {}, "proposed": {},
+                         "replans": 0, "audit_round": 0, "fix_shares": {}}}
+
+
 def _structure(ctx: Ctx) -> dict | None:
     org = ctx.org
     if org is None or not hasattr(org, "summary"):
@@ -846,7 +932,10 @@ def _drive(ctx: Ctx) -> Outcome:
     # --- the end of the unit: freeze, report, then the outside measure --------------------
     try:
         stats = None
-        if status == UnitStatus.needs_human and (ctx.paused or ctx.checkpoint.get("use_charter")):
+        resumable = status in RESUMABLE and charter is not None and ctx.parent_unit_id is None
+        if resumable:  # a stop keeps a resume point: `continue_unit` runs only what wasn't finished
+            ctx.checkpoint["use_charter"] = True
+        if (status == UnitStatus.needs_human and (ctx.paused or ctx.checkpoint.get("use_charter"))) or resumable:
             from kernel.protocol import save_checkpoint
             _save_pause(ctx)
             tree = tree_of(ctx)
@@ -954,7 +1043,8 @@ def _save_state(ctx: Ctx, status: UnitStatus, questions: list[dict]) -> None:
              "clarifications": ctx.clarifications, "questions": questions, "options": ctx.options,
              "ledger": ctx.ledger.summary() | {"tokens": ctx.ledger.tokens},
              "calls": [c.model_dump() for c in ctx.calls], "paused": ctx.paused,
-             "checkpoint": ctx.checkpoint if status == UnitStatus.needs_human else {}}
+             "checkpoint": ctx.checkpoint if status == UnitStatus.needs_human or (
+                 status in RESUMABLE and ctx.checkpoint.get("use_charter")) else {}}
     (ctx.run_dir / "unit.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 

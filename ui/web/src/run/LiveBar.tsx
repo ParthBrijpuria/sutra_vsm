@@ -2,11 +2,12 @@
 // answer, in the sticky slot above the run tabs. v3: answering moved to the QuestionCard at the top
 // of the run page (./cards/RunQuestions); the bar keeps Add requirement (`vsm require`) and Cancel
 // (confirm → POST /cancel), both outlined, toasts, and a "paused at checkpoint" badge from
-// unit_paused / unit_resumed. The kernel has no human pause/resume, so there is no such control.
+// unit_paused / unit_resumed. Stop (confirm → POST /cancel) keeps a resume point; a stopped run
+// (out of budget, stopped, timed out) shows Continue (POST /continue, optionally with more money).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ListPlus, OctagonX, PauseCircle } from "lucide-react";
+import { ListPlus, OctagonX, PauseCircle, PlayCircle } from "lucide-react";
 import { api, type VsmEvent } from "../api";
-import { Badge, Button, Dialog, Dot, Icon, Kbd, Textarea, toast, Tooltip } from "../ui";
+import { Badge, Button, Dialog, Dot, Icon, Input, Kbd, Textarea, toast, Tooltip } from "../ui";
 import { shortUnit } from "./lib/events";
 import type { RunTabProps } from "./types";
 import "./rd-livebar.css";
@@ -23,11 +24,22 @@ export function pausedUnits(events: VsmEvent[]): { unit: string; reason: string;
   return [...paused.values()];
 }
 
+/** kernel/unit_runner.py RESUMABLE: a run stopped with one of these can be continued. */
+export const RESUMABLE = ["budget_short", "over_budget", "timed_out", "cancelled"];
+
+/** "2.5" → 2.5; empty → 0; anything else (or outside 0..20) → null. */
+export function parseAdd(text: string): number | null {
+  const t = text.trim().replace(/^\$/, "");
+  if (!t) return 0;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 20 ? n : null;
+}
+
 /** Another part of the page (the DecisionCard) asks the bar to open its form or its dialog.
  *  `n` changes on every request, so the same request twice opens it twice. */
 export interface LiveBarRequest { mode: "require" | "cancel"; n: number }
 
-export function LiveBar({ id, detail, events, live, request }: RunTabProps & { request?: LiveBarRequest | null }) {
+export function LiveBar({ id, detail, events, live, request, resume }: RunTabProps & { request?: LiveBarRequest | null }) {
   const waiting = detail.unit?.status === "needs_human";
   const [requiring, setRequiring] = useState(false);
   const [text, setText] = useState("");
@@ -37,6 +49,11 @@ export function LiveBar({ id, detail, events, live, request }: RunTabProps & { r
   const [cancelling, setCancelling] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const paused = useMemo(() => pausedUnits(events), [events]);
+  const status = detail.unit?.status ?? "";
+  const stopped = !live && RESUMABLE.includes(status);
+  const [add, setAdd] = useState("");
+  const [continuing, setContinuing] = useState(false);
+  const addUsd = parseAdd(add);
 
   useEffect(() => {
     if (!request || !live) return;
@@ -44,7 +61,45 @@ export function LiveBar({ id, detail, events, live, request }: RunTabProps & { r
     else { setRequiring(true); requestAnimationFrame(() => field.current?.focus()); }
   }, [request?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!live && !waiting) return null;
+  if (!live && !waiting && !stopped) return null;
+
+  async function continueRun() {
+    if (addUsd == null) return;
+    setContinuing(true);
+    try {
+      await api.continueRun(id, addUsd);
+      resume?.();
+      toast({ title: "Continuing the run", description: "Finished work is kept; only what wasn’t finished runs.", tone: "ok" });
+      setAdd("");
+    } catch (err) {
+      toast({ title: "Couldn’t continue the run", description: String((err as Error).message ?? err), tone: "err" });
+    } finally {
+      setContinuing(false);
+    }
+  }
+
+  if (stopped) {
+    const short = status === "budget_short" || status === "over_budget";
+    return (
+      <div className="rd-live" role="region" aria-label="Stopped run controls">
+        <div className="rd-live-row">
+          <div className="rd-live-state" role="status">
+            <Dot tone="warn" />
+            <span className="rd-live-text"><b>Stopped · {status.replace("_", " ")}</b>
+              <span className="rd-live-q"> · continue from where it left off{short ? ", with more money if it ran short" : ""}</span></span>
+          </div>
+          <div className="rd-live-actions">
+            <Input aria-label="Add money (USD)" inputMode="decimal" size="sm" className="rd-live-add" value={add}
+              placeholder={short ? "+$ more" : "+$ (optional)"} onChange={(e) => setAdd(e.target.value)} />
+            <Button size="sm" variant="primary" icon={<Icon icon={PlayCircle} size={14} />} loading={continuing}
+              disabled={addUsd == null} onClick={continueRun}>
+              Continue
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const toggleRequire = () => {
     setRequiring(!requiring);
@@ -73,11 +128,11 @@ export function LiveBar({ id, detail, events, live, request }: RunTabProps & { r
     setCancelling(true);
     try {
       await api.cancel(id, reason.trim() || undefined);
-      toast({ title: "Cancelling the run", description: "Every unit stops and its processes are killed.", tone: "warn" });
+      toast({ title: "Stopping the run", description: "Every unit stops; finished work is kept and the run can be continued.", tone: "warn" });
       setConfirm(false);
       setReason("");
     } catch (err) {
-      toast({ title: "Couldn’t cancel the run", description: String((err as Error).message ?? err), tone: "err" });
+      toast({ title: "Couldn’t stop the run", description: String((err as Error).message ?? err), tone: "err" });
     } finally {
       setCancelling(false);
     }
@@ -114,7 +169,7 @@ export function LiveBar({ id, detail, events, live, request }: RunTabProps & { r
           )}
           {live && (
             <Button size="sm" icon={<Icon icon={OctagonX} size={14} />} onClick={() => setConfirm(true)}>
-              Cancel
+              Stop
             </Button>
           )}
         </div>
@@ -131,13 +186,13 @@ export function LiveBar({ id, detail, events, live, request }: RunTabProps & { r
           </div>
         </form>
       )}
-      <Dialog open={confirm} onClose={() => !cancelling && setConfirm(false)} size="sm" title="Cancel this run?"
-        description="Every running unit stops and its processes are killed. Work done so far stays in the log; the run can’t be resumed."
+      <Dialog open={confirm} onClose={() => !cancelling && setConfirm(false)} size="sm" title="Stop this run?"
+        description="Every running unit stops and its processes are killed. Finished tasks and files are kept: press Continue later to go on from there (unfinished tasks run again)."
         footer={<>
           <Button variant="secondary" onClick={() => setConfirm(false)} disabled={cancelling}>Keep running</Button>
-          <Button variant="danger" onClick={cancelRun} loading={cancelling}>Cancel run</Button>
+          <Button variant="danger" onClick={cancelRun} loading={cancelling}>Stop run</Button>
         </>}>
-        <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} label="Reason (optional)" placeholder="Logged with the cancellation" />
+        <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} label="Reason (optional)" placeholder="Logged with the stop" />
       </Dialog>
     </div>
   );

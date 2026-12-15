@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type RunDetail } from "./api";
-import { LiveBar, pausedUnits } from "./run/LiveBar";
+import { LiveBar, parseAdd, pausedUnits } from "./run/LiveBar";
 import { RunQuestions } from "./run/cards/RunQuestions";
 import { joinAnswers } from "./run/cards/QuestionCard";
 import { Toaster } from "./ui";
@@ -69,21 +69,21 @@ test("add requirement posts the text and toasts", async () => {
   expect(host.querySelector("form")).toBeNull();
 });
 
-test("cancel asks first, then posts with the reason; errors toast", async () => {
+test("stop asks first, then posts with the reason; errors toast", async () => {
   const cancel = vi.spyOn(api, "cancel").mockRejectedValueOnce(new Error("this run isn't running in this server")).mockResolvedValue(undefined);
   await render(stage5, true);
-  await act(async () => button("Cancel").click());
+  await act(async () => button("Stop").click());
   const dialog = document.body.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain("Cancel this run?");
+  expect(dialog.textContent).toContain("Stop this run?");
   expect(cancel).not.toHaveBeenCalled();
   act(() => type(dialog.querySelector("textarea")!, "wrong goal"));
-  await act(async () => button("Cancel run").click());
+  await act(async () => button("Stop run").click());
   expect(cancel).toHaveBeenCalledWith(stage5.run_id, "wrong goal");
-  expect(document.body.textContent).toContain("Couldn’t cancel the run");
+  expect(document.body.textContent).toContain("Couldn’t stop the run");
   expect(document.body.textContent).toContain("isn't running in this server");
-  await act(async () => button("Cancel run").click());
+  await act(async () => button("Stop run").click());
   expect(cancel).toHaveBeenCalledTimes(2);
-  expect(document.body.textContent).toContain("Cancelling the run");
+  expect(document.body.textContent).toContain("Stopping the run");
   expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 });
 
@@ -97,7 +97,7 @@ test("answer when the run needs a human: the bar says so, the question card post
   // v3: answering moved from the bar into the QuestionCard (src/run/cards); the bar keeps no Answer.
   expect(button("Answer")).toBeUndefined();
   expect(button("Add requirement")).toBeUndefined();
-  expect(button("Cancel")).toBeUndefined();
+  expect(button("Stop")).toBeUndefined();
   await act(async () => root.render(<><RunQuestions id={detail.run_id} unit={waiting.unit} resume={resume} /><Toaster /></>));
   expect(host.textContent).toContain(detail.unit!.questions[0].question.slice(0, 20));
   act(() => type(host.querySelector<HTMLTextAreaElement>("textarea")!, "Number 10"));
@@ -114,7 +114,7 @@ test("a decision card opens the bar's requirement form and cancel dialog", async
   await act(async () => root.render(<><LiveBar id={stage5.run_id} detail={stage5} events={stage5.events} live resume={() => {}} request={{ mode: "require", n: 1 }} /><Toaster /></>));
   expect(host.querySelector('textarea[aria-label="New requirement"]')).toBeTruthy();
   await act(async () => root.render(<><LiveBar id={stage5.run_id} detail={stage5} events={stage5.events} live resume={() => {}} request={{ mode: "cancel", n: 2 }} /><Toaster /></>));
-  expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain("Cancel this run?");
+  expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain("Stop this run?");
 });
 
 test("api.require and api.cancel hit the run endpoints", async () => {
@@ -128,4 +128,29 @@ test("api.require and api.cancel hit the run endpoints", async () => {
   ]);
   vi.stubGlobal("fetch", vi.fn(async () => new Response('{"detail":"this run isn\'t running in this server"}', { status: 409 })));
   await expect(api.cancel("r1")).rejects.toThrow("isn't running in this server");
+});
+
+test("a stopped run shows Continue, with optional extra money", async () => {
+  const go = vi.spyOn(api, "continueRun").mockResolvedValue(undefined);
+  const short = { ...stage5, unit: { ...stage5.unit!, status: "budget_short" } };
+  const resume = vi.fn();
+  await render(short, false, stage5.events, resume);
+  expect(host.textContent).toContain("Stopped · budget short");
+  const field = host.querySelector<HTMLInputElement>('input[aria-label="Add money (USD)"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "2.5");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button("Continue").click());
+  expect(go).toHaveBeenCalledWith(stage5.run_id, 2.5);
+  expect(resume).toHaveBeenCalledTimes(1);  // the page follows the run again
+  expect(document.body.textContent).toContain("Continuing the run");
+  expect(parseAdd("")).toBe(0);
+  expect(parseAdd("$3")).toBe(3);
+  expect(parseAdd("abc")).toBeNull();
+  expect(parseAdd("50")).toBeNull();
+  await render({ ...stage5, unit: { ...stage5.unit!, status: "cancelled" } }, false);
+  expect(host.textContent).toContain("Stopped · cancelled");
+  await render({ ...stage5, unit: { ...stage5.unit!, status: "failed" } }, false);
+  expect(host.innerHTML).toBe("");
 });

@@ -1,6 +1,6 @@
 // The DecisionCard bound to a run: an open alarm while the run works, or a run that stopped short
 // (out of budget, failed). Options map only to actions that already exist: Add requirement and
-// Cancel (the live bar's form and confirm dialog), Re-run (the existing #/new/<task> route), and
+// Stop (the live bar's form and confirm dialog), Re-run (the existing #/new/<task> route), and
 // Keep as it is (hides the card; nothing is sent).
 import { useState } from "react";
 import type { RunDetail, VsmEvent } from "../../api";
@@ -30,8 +30,8 @@ export function RunDecision({ detail, events, live, onRequest }: {
       cost: "Add requirement steers the run at its next check and spends nothing extra." });
   }
   if (s.actions.includes("cancel") && live) {
-    options.push({ label: "Cancel run", onSelect: () => onRequest("cancel"),
-      cost: "Cancel run stops every unit now; the work so far stays in the log." });
+    options.push({ label: "Stop run", onSelect: () => onRequest("cancel"),
+      cost: "Stop run stops every unit now; finished work is kept and the run can be continued." });
   }
   if (s.actions.includes("rerun")) {
     options.push(rerun

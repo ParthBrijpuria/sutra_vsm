@@ -147,7 +147,7 @@ test("run decisions use only existing actions: alarm while live, re-run when it 
   const onRequest = vi.fn();
   await act(async () => root.render(<RunDecision detail={running} events={midAlarm} live onRequest={onRequest} />));
   await act(async () => button("Add requirement")!.click());
-  await act(async () => button("Cancel run")!.click());
+  await act(async () => button("Stop run")!.click());
   expect(onRequest.mock.calls).toEqual([["require"], ["cancel"]]);
   await act(async () => button("Keep as it is")!.click());
   expect(host.textContent).toBe("");

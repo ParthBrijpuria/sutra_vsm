@@ -93,6 +93,10 @@ class Cancel(BaseModel):
     reason: str = ""
 
 
+class Continue(BaseModel):
+    add_usd: float = 0.0
+
+
 ENGINE_NOTES = {"codex": "no budget/turn limits: timeout only"}
 
 # The Architecture page's source viewer: read-only, repo files only, never run data or secrets.
@@ -343,6 +347,33 @@ def create_app() -> FastAPI:
                     _active.pop(run_id, None)
 
         threading.Thread(target=work, name=f"answer-{run_id[:8]}", daemon=True).start()
+        return {"run_id": run_id}
+
+    @app.post("/api/runs/{run_id}/continue", status_code=202)
+    def continue_run(run_id: str, body: Continue | None = None):
+        """Continue a stopped run (budget_short, cancelled, ...) from where it left off, in the background."""
+        from kernel.unit_runner import RESUMABLE, continue_unit  # the same function `vsm continue` calls
+
+        path = events_path(run_id)
+        unit = fold_unit(read_events(path))
+        if not unit or unit["status"] not in {s.value for s in RESUMABLE}:
+            raise HTTPException(409, "only a stopped run can be continued")
+        add = body.add_usd if body else 0.0
+        if not 0 <= add <= 20:
+            raise HTTPException(400, "add_usd must be between 0 and 20")
+        with _active_lock:
+            if _active:
+                raise HTTPException(409, "a run is already in progress (one at a time)")
+            _active[run_id] = {"run_id": run_id, "task": None, "engine": None, "continuing": True}
+
+        def work():
+            try:
+                continue_unit(run_id, add_usd=add)
+            finally:
+                with _active_lock:
+                    _active.pop(run_id, None)
+
+        threading.Thread(target=work, name=f"continue-{run_id[:8]}", daemon=True).start()
         return {"run_id": run_id}
 
     @app.post("/api/runs", status_code=202)
