@@ -4,33 +4,21 @@ import { Unfold } from "./Unfold";
 import { Regulation } from "./Regulation";
 import { api, type Charter, type Check, type Finding, type SourceItem, type Unit, type VsmEvent } from "../api";
 import { fmtCost, fmtDur, StatusBadge } from "./common";
+import { sourceParts } from "../lib/sources";
 import { Timeline } from "./Timeline";
 
 function Source({ text, checks }: { text: string; checks: SourceItem[] }) {
-  // Split at every boundary so overlapping quotes retain all check IDs.
-  const spans = checks.flatMap(({ source, id }) => {
-    if (!source) return [];
-    const matches = [];
-    for (let i = text.indexOf(source); i >= 0; i = text.indexOf(source, i + source.length))
-      matches.push({ start: i, end: i + source.length, id });
-    return matches;
-  });
-  const points = [...new Set([0, text.length, ...spans.flatMap((s) => [s.start, s.end])])].sort(
-    (a, b) => a - b,
-  );
   return (
     <div className="source-copy">
-      {points.slice(0, -1).map((p, i) => {
-        const ids = spans.filter((s) => s.start <= p && s.end > p).map((s) => s.id);
-        const part = text.slice(p, points[i + 1]);
-        return ids.length ? (
-          <mark key={p} title={ids.join(", ")}>
-            {part}
+      {sourceParts(text, checks).map((p, i) =>
+        p.ids.length ? (
+          <mark key={i} title={p.ids.join(", ")}>
+            {p.text}
           </mark>
         ) : (
-          part
-        );
-      })}
+          p.text
+        ),
+      )}
     </div>
   );
 }

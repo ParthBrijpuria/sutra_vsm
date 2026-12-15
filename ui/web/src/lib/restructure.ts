@@ -90,3 +90,29 @@ export function traceChanges(events: VsmEvent[]) {
   }
   return { health, triggers, versions, reverted, chains };
 }
+
+/** An org-graph version diff (orggraph_version.data.diff) as plain rows, for v1 Restructuring
+ *  and the v2 Decisions tab. `tone` is add / del / change. */
+export type OrgDiff = {
+  added?: string[];
+  removed?: string[];
+  changed?: Record<string, Record<string, [unknown, unknown]>>;
+  channels_added?: string[][];
+  channels_removed?: string[][];
+};
+export type DiffEntry =
+  | { tone: "add" | "del"; kind: "unit" | "channel"; text: string }
+  | { tone: "change"; kind: "field"; unit: string; field: string; before: string; after: string };
+
+export function diffEntries(diff: OrgDiff | null | undefined): DiffEntry[] {
+  const { added = [], removed = [], changed = {}, channels_added = [], channels_removed = [] } = diff ?? {};
+  return [
+    ...added.map((u): DiffEntry => ({ tone: "add", kind: "unit", text: u })),
+    ...removed.map((u): DiffEntry => ({ tone: "del", kind: "unit", text: u })),
+    ...Object.entries(changed).flatMap(([unit, fields]) =>
+      Object.entries(fields).map(([field, [before, after]]): DiffEntry =>
+        ({ tone: "change", kind: "field", unit, field: label(field), before: describe(before), after: describe(after) }))),
+    ...channels_added.map(([from, to, kind]): DiffEntry => ({ tone: "add", kind: "channel", text: `${from} → ${to} · ${kind}` })),
+    ...channels_removed.map(([from, to, kind]): DiffEntry => ({ tone: "del", kind: "channel", text: `${from} → ${to} · ${kind}` })),
+  ];
+}
