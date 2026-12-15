@@ -578,7 +578,7 @@ def test_budget_running_out_mid_graph_stops_before_the_next_start(denv):
         return honest_task_worker()(spec, n, emit)
     out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1})), cost={"task_result": 0.95})
     assert out.status == UnitStatus.budget_short and "usd:" in out.detail
-    assert [e.task_id for e in of(events, "task_started")] == ["T1", "T2"]
+    assert sorted(e.task_id for e in of(events, "task_started")) == ["T1", "T2"]  # started together: either order
     assert [e.task_id for e in of(events, "task_waiting")] == ["T3"]
     tg = json.loads((config.RUNS / out.run_id / "taskgraph.json").read_text())
     assert {n["id"]: n["status"] for n in tg["graph"]["nodes"]} == {"T1": "done", "T2": "done", "T3": "waiting"}
