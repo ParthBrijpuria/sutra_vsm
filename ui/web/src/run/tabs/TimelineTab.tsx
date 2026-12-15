@@ -1,7 +1,8 @@
 // Timeline tab (DESIGN.md §4.5): List and Canvas views (?view=), the event stream grouped by
 // unit, filters for text, unit, kind and "meaningful only" (all in the query), and a detail
 // drawer per event (?ev=<seq>) with the full data and a link to the raw call.
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
+import { lazyRetry } from "../../lib/lazyRetry";
 import {
   Activity, BellRing, Box, ChevronLeft, ChevronRight, Circle, GitBranch, HeartPulse, ListFilter, MessageSquare, Network,
   ShieldAlert, ShieldCheck, User, Wallet, type LucideIcon,
@@ -19,7 +20,7 @@ import { filterRows, filtersFromQuery, unitOptions } from "../lib/timelineView";
 import type { RunTabProps } from "../types";
 import "./rd-timeline.css";
 
-const RunCanvas = lazy(() => import("../timeline/RunCanvas").then((m) => ({ default: m.RunCanvas })));
+const RunCanvas = lazyRetry(() => import("../timeline/RunCanvas").then((m) => ({ default: m.RunCanvas })));
 
 const KIND_ICON: Record<EventKind, LucideIcon> = {
   calls: MessageSquare, audit: ShieldCheck, decisions: GitBranch, alarms: BellRing, health: HeartPulse,

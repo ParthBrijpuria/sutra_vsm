@@ -3,7 +3,8 @@
 // Interfaces; the selected unit lives in ?unit= (?task= for a delegate task, ?pane= for the
 // sub-tab). [ and ] step between units. Absorbs v1 Unfold (org tree, carves, registry) and
 // Delegation (task lanes, S2) for the run page.
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { lazyRetry } from "../../lib/lazyRetry";
 import { Network } from "lucide-react";
 import { useQuery } from "../../lib/router";
 import { Badge, EmptyState, onUnitStep, SearchInput, Segmented, Sheet, Skeleton, TreeView, type TreeNode } from "../../ui";
@@ -15,7 +16,7 @@ import { InterfaceList } from "../rc/Tasks";
 import type { RunTabProps } from "../types";
 import "../rc/rc.css";
 
-const OrgGraph = lazy(() => import("../rc/OrgGraph").then((m) => ({ default: m.OrgGraph })));
+const OrgGraph = lazyRetry(() => import("../rc/OrgGraph").then((m) => ({ default: m.OrgGraph })));
 
 function useNarrow(query = "(max-width: 1079px)") {
   const get = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
