@@ -117,8 +117,3 @@
 .sh-shortcuts-keys, .sh-shortcuts-combo { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 
 /* New run dialog: hosts the v1 NewRunDialog until part B restyles it */
-.sh-newrun-dialog .ui-dialog-body { padding: 0; }
-.sh-newrun-dialog .workspace { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr) 280px; }
-.sh-newrun-dialog .workspace.wide { grid-template-columns: minmax(0, 1fr); }
-.sh-newrun-dialog .composer { width: auto; margin: 0; padding: var(--s-6); }
-.sh-newrun-dialog .bar { padding-right: var(--s-12); }

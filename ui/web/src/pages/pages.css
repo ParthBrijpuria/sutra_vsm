@@ -141,43 +141,7 @@
 .pg-tasksheet .pg-prose { font-size: var(--text-13); }
 .pg-tasksheet .pg-prose h1, .pg-tasksheet .pg-prose h2 { font-size: var(--text-16); margin-top: var(--s-5); }
 
-/* ---------- new run ---------- */
-.pg-newrun { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: min(86vh, 880px); }
-.pg-newrun-head { padding: var(--s-6) var(--s-12) 0 var(--s-6); }
-.pg-newrun-title { margin: 0; font-size: var(--text-20); font-weight: var(--weight-title); letter-spacing: var(--tracking-tight); }
-.pg-newrun-desc { margin: var(--s-1) 0 0; color: var(--fg-muted); font-size: var(--text-13); max-width: 56ch; }
-.pg-newrun-body { display: grid; gap: var(--s-5); padding: var(--s-5) var(--s-6) var(--s-6); overflow: auto; min-height: 0; }
-.pg-newrun-body .ui-textarea { min-height: 128px; resize: vertical; font-size: var(--text-14); line-height: 1.55; }
-.pg-newrun-task { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-4); background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--r-md); }
-.pg-newrun-task-text { margin: 0; color: var(--fg-muted); font-size: var(--text-13); line-height: 1.55; }
-.pg-newrun-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-5); align-items: start; }
-.pg-newrun-task-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-width: 0; }
-.pg-newrun-task-head .pg-newrun-usegoal { margin-left: auto; }
-.pg-newrun-budget { max-width: 160px; font-variant-numeric: tabular-nums; }
-.pg-newrun-adv { display: grid; gap: var(--s-3); border-top: 1px solid var(--border); padding-top: var(--s-3); }
-.pg-newrun-adv-head {
-  all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: var(--s-2);
-  font-size: var(--text-13); font-weight: var(--weight-medium); color: var(--fg); border-radius: var(--r-sm); min-width: 0;
-}
-.pg-newrun-adv-head:focus-visible { box-shadow: var(--focus-ring); }
-.pg-newrun-adv-chev { color: var(--fg-faint); transition: transform var(--dur) var(--ease); }
-.pg-newrun-adv.is-open .pg-newrun-adv-chev { transform: rotate(90deg); }
-.pg-newrun-adv-meta { font-weight: 400; font-size: var(--text-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.pg-newrun-adv-body { display: grid; gap: var(--s-4); }
-.pg-newrun-gap { display: grid; gap: var(--s-1); }
-.pg-newrun-gap .ui-field-hint { padding-left: 22px; }
-.pg-newrun-foot {
-  display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2);
-  padding: var(--s-3) var(--s-6); border-top: 1px solid var(--border); background: var(--bg-subtle);
-  border-radius: 0 0 var(--r-md) var(--r-md);
-}
-.pg-newrun-kbd { margin-right: auto; display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--text-12); }
-@media (max-width: 640px) {
-  .pg-newrun-row { grid-template-columns: minmax(0, 1fr); }
-  .pg-newrun-kbd { display: none; }
-  .pg-newrun-head, .pg-newrun-body, .pg-newrun-foot { padding-left: var(--s-4); padding-right: var(--s-4); }
-  .pg-newrun-head { padding-right: var(--s-12); }
-}
+/* ---------- new run: see components/newrun.css ---------- */
 
 /* ---------- architecture ---------- */
 .pg-read { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }

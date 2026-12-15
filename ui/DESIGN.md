@@ -187,7 +187,7 @@ Run tabs show only when they have something to show. Organisation, Timeline, Del
 | **Runs** | table with coloured status badges | same table and filters; outlined status pills with a bare dot; mono only on cost, time and ids |
 | **Tasks** | card grid with tinted badges | same grid; neutral tags; **Run this task** is the sheet's one blue button |
 | **Architecture** | doc with an S1–S5 map card | unchanged layout; S-colours stay only in the map (a VSM view) |
-| **New run** | dialog, black primary | same dialog; **Start** is the blue action |
+| **New run** | dialog over the current page, black primary | a page of its own, like a new chat: "What should Sutra build?", one composer with the goal, budget and Advanced (engine, model, demo task) as chips, demo tasks as suggestions; **Start** is the blue action |
 | **Run page** | header + tabs; tabs compete for attention | header leads with the state pill and the one action. Timeline reads one quiet line per step with who did it (unit + S-tag); only the newest line sweeps; finished steps collapse to one line with a tick. Structure (organisation / VSM) and plan / budget sit in a side panel beside the timeline. Questions come one at a time (`QuestionCard`); decisions and alarms that need the person are one `DecisionCard`. The deliverable shows the closing summary, made files as chips, and how it was made one click away. Every v2 tab and route stays. |
 | **Live bar** | Answer / Add requirement / Cancel strip | Answer becomes the `QuestionCard`; Add requirement and Cancel stay, outlined |
 | **⌘K** | palette | same groups and keys; restyled |

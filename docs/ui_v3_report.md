@@ -25,7 +25,8 @@ The principle is **"Show one thing first. The rest is one click away."** Each sc
 |---|---|
 | Shell | A left sidebar groups runs by state (Needs you, Working, Done, Failed) with counts, an outlined New run, and the page icons at its foot (name on hover, open page in blue). The top bar keeps ⌘K, the alarm count and the theme toggle. Under 1024px the sidebar folds into the menu sheet. |
 | Overview | Leads with one line ("3 runs need you. 1 run is working."), then the needs-you cards (Answer is the one blue), then working runs, recent runs, and quiet totals. |
-| Runs, Tasks, New run, ⌘K | Status is an outlined pill with a bare dot and tags are neutral chips. Tasks' "Run this task" and New run's "Start run" are each the screen's one blue. |
+| New run | A page of its own, like a new chat (not a dialog): "What should Sutra build?", one composer with the goal, budget and Advanced as chips, a blue Start, demo tasks as suggestions. |
+| Runs, Tasks, ⌘K | Status is an outlined pill with a bare dot and tags are neutral chips. Tasks' "Run this task" is the sheet's one blue. |
 | Architecture | Unchanged layout. S-colours appear only in its S1–S5 map. |
 | Run page | The header leads with the goal, a state pill ("Working · part 2 of 3"), spend and time. Ids, model and structure sit in the ⋯ menu. A side panel beside Overview and Timeline holds Structure (units, tasks, links to the VSM view and Organisation) and Plan & budget. |
 | Question card | Questions come one at a time ("Question 2 of 4") with a blue Next question and "Decide the rest for me". It sends through the existing answer endpoint, numbering the answers when there are several. |

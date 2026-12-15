@@ -1,0 +1,66 @@
+/* New run page (#/new): a fresh page like a new chat. One question, one composer, chips on it. */
+.pg-newrun { min-height: calc(100vh - var(--topbar-h)); display: flex; justify-content: center; padding: 14vh var(--gutter) var(--s-12); }
+.pg-nr-center { width: min(760px, 100%); display: grid; gap: var(--s-4); align-content: start; justify-items: stretch; }
+.pg-nr-title { margin: 0 0 var(--s-4); text-align: center; font-size: var(--text-32); line-height: 40px; font-weight: var(--weight-title); letter-spacing: var(--tracking-tighter); color: var(--fg); }
+
+/* the composer: one raised box, the goal on top, chips + Start along the bottom */
+.pg-nr-composer {
+  display: grid; gap: var(--s-3); padding: var(--s-4) var(--s-4) var(--s-3);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px;
+  transition: border-color var(--dur) var(--ease);
+}
+.pg-nr-composer:focus-within { border-color: color-mix(in srgb, var(--fg) 30%, var(--border-strong)); }
+.pg-nr-composer .pg-nr-goal {
+  display: block; width: 100%; min-height: 72px; max-height: 40vh; padding: 0; resize: none; field-sizing: content;
+  border: 0; background: transparent; box-shadow: none; outline: none;
+  font: inherit; font-size: var(--text-16); line-height: 1.55; color: var(--fg);
+}
+.pg-nr-composer .pg-nr-goal:focus-visible { box-shadow: none; }
+.pg-nr-composer .pg-nr-goal::placeholder { color: var(--fg-faint); }
+
+.pg-nr-bar { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.pg-nr-spacer { flex: 1; }
+.pg-nr-chip {
+  -webkit-appearance: none; appearance: none; margin: 0; font: inherit;
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-sm);
+  background: var(--chip); color: var(--fg-body); border: 1px solid transparent; font-size: var(--text-13); cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.pg-nr-chip:hover, .pg-nr-chip.is-open { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, var(--chip)); }
+.pg-nr-chip:focus-visible, .pg-nr-budget:focus-within { box-shadow: var(--focus-ring); }
+.pg-nr-budget { cursor: text; }
+.pg-nr-budget .pg-newrun-budget {
+  width: 52px; height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none;
+  color: var(--fg); font-family: var(--font-mono); font-size: var(--text-13); font-variant-numeric: tabular-nums;
+}
+.pg-nr-budget .pg-newrun-budget:focus-visible { box-shadow: none; }
+.pg-nr-budget:has([aria-invalid="true"]) { box-shadow: inset 0 0 0 1px var(--err); }
+.pg-newrun-adv-meta { color: var(--fg-muted); font-size: var(--text-12); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-newrun-kbd { display: inline-flex; align-items: center; }
+.pg-newrun-start { border-radius: var(--r-full); padding: 0 14px; }
+
+.pg-nr-error { padding: 0 var(--s-2); }
+.pg-newrun-desc { margin: 0; padding: 0 var(--s-2); color: var(--fg-muted); font-size: var(--text-12); line-height: 1.5; }
+
+/* demo task inside the composer */
+.pg-newrun-task { display: grid; gap: var(--s-2); min-height: 72px; align-content: start; }
+.pg-newrun-task-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-width: 0; font-size: var(--text-16); color: var(--fg); }
+.pg-newrun-task-head .pg-newrun-usegoal { margin-left: auto; }
+.pg-newrun-task-text { margin: 0; color: var(--fg-muted); font-size: var(--text-13); line-height: 1.55; }
+
+/* Advanced: a quiet hairline panel under the composer */
+.pg-newrun-adv-body { display: grid; gap: var(--s-4); padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-md); }
+.pg-newrun-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+.pg-newrun-gap { display: grid; gap: var(--s-1); }
+.pg-newrun-gap .ui-field-hint { padding-left: 22px; }
+
+/* suggestions, like a new chat */
+.pg-nr-demos { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; padding: var(--s-2) var(--s-2) 0; font-size: var(--text-13); }
+.pg-nr-demo { height: 28px; background: transparent; border-color: var(--border); }
+
+@media (max-width: 640px) {
+  .pg-newrun { padding-top: 8vh; }
+  .pg-nr-title { font-size: var(--text-24); line-height: 32px; }
+  .pg-newrun-row { grid-template-columns: minmax(0, 1fr); }
+  .pg-newrun-kbd { display: none; }
+}

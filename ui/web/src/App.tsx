@@ -1,6 +1,5 @@
-import { useRef } from "react";
 import { FileQuestion } from "lucide-react";
-import { NewRunDialog } from "./components/NewRunDialog";
+import { NewRunPage } from "./components/NewRunDialog";
 import { go, useRoute, type Location } from "./lib/router";
 import { ArchitecturePage } from "./pages/ArchitecturePage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -9,7 +8,7 @@ import { SourcePage } from "./pages/SourcePage";
 import { StyleguidePage } from "./pages/StyleguidePage";
 import { TasksPage } from "./pages/TasksPage";
 import { RunPage } from "./run/RunPage";
-import { Button, Dialog, EmptyState, ErrorBoundary, Page, useTheme } from "./ui";
+import { Button, EmptyState, ErrorBoundary, Page, useTheme } from "./ui";
 import { AppShell } from "./ui/shell";
 
 // Sidebar page links (icons at the sidebar's foot; named links in the narrow-screen menu).
@@ -57,32 +56,23 @@ function PageFor({ loc }: { loc: Location }) {
     case "source": return <SourcePage path={r.path} />;
     case "styleguide": return <StyleguidePage />;
     case "notfound": return <Page404 path={r.path} />;
-    case "new": return <OverviewPage />;
+    case "new": return <NewRunPage key={r.task ?? ""} initialTask={r.task} />;
   }
 }
 
 export function App() {
   const loc = useRoute();
-  // #/new opens the New run dialog over the page you came from (Overview on a fresh load).
-  const under = useRef<Location | null>(null);
-  if (loc.route.name !== "new") under.current = loc;
-  const base = under.current;
-  const closeNew = () => go(base ? base.hash.replace(/^#/, "") || "/" : "/");
-  const shown = base ?? loc;
+  // #/new is a page of its own (a fresh start, like a new chat), not a dialog over another page.
+  const shown = loc;
   const pageKey = shown.route.name === "run" ? `run-${shown.route.id}` : shown.route.name;
 
   return (
     <AppShell nav={SHOWN} active={activeSection(shown)} runId={shown.route.name === "run" ? shown.route.id : null}>
       <div key={pageKey} className="sh-page">
         <ErrorBoundary title="This page failed to render">
-          <PageFor loc={shown.route.name === "new" ? loc : shown} />
+          <PageFor loc={shown} />
         </ErrorBoundary>
       </div>
-      {loc.route.name === "new" && (
-        <Dialog open onClose={closeNew} title="New run" hideTitle size="lg" className="sh-newrun-dialog">
-          <NewRunDialog key={loc.route.task} initialTask={loc.route.task} onCancel={closeNew} />
-        </Dialog>
-      )}
     </AppShell>
   );
 }

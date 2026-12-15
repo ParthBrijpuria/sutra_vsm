@@ -5,7 +5,7 @@
 //   #/runs/<id>[/<tab>]        Run page; tab ∈ RUN_TABS (no tab = VSM, the first). Legacy v1 tabs still work:
 //                              unit → overview, canvas → timeline with ?view=canvas
 //   #/tasks  #/architecture  #/source/<path>  #/styleguide
-//   #/new[/<task>]             New run dialog over the current page
+//   #/new[/<task>]             New run page (a fresh start, like a new chat)
 //
 // Query params live inside the hash, after the path: `#/runs?status=done&mode=unfold`.
 // Read them with useQuery() / getQuery(), write them with setQuery() (keeps the path).
