@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One run, step by step</title>
+<meta name="claude:search" content="A mental-map flowchart of one real, successful run of the Sutra VSM kernel: from the prompt, through identity, breaking the work down, the charter, S1 units, S2, S3, S3* audit and S4, to the result. Every box says who did the step (agent role and model, or kernel code), what it got, what it did and what it passed on, with time and cost from the run's own log. Dark page with an SVG flowchart, phase bands in VSM colours, a deliverable side lane and a detail panel; a second smaller chart shows a divided run that failed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#000000);--surface:light-dark(#f6f6f6,#131313);--chip:light-dark(#ececec,#262626);--border:light-dark(#e2e2e2,#2e2e2e);--border2:light-dark(#cfcfcf,#3a3a3a);
+--fg:light-dark(#0a0a0a,#f5f5f5);--body:light-dark(#262626,#d4d4d4);--muted:light-dark(#5c5c5c,#a3a3a3);--faint:light-dark(#8a8a8a,#7a7a7a);
+--accent:#346bf1;--accent-fg:light-dark(#2856d1,#7da2ff);--err:light-dark(#dc2626,#ff6166);--ok:light-dark(#15803d,#3ecf8e);--warn:light-dark(#b45309,#f5b82e);
+--s1:light-dark(#2f7044,#79b88b);--s2:light-dark(#7a5c17,#cdb26a);--s3:light-dark(#4a66b0,#8fa3d6);--s3x:light-dark(#26696f,#6fb3ba);
+--s4:light-dark(#96502c,#d39a78);--s5:light-dark(#9a4560,#cf8ea2);--env:light-dark(#6b7280,#8a919c);--none:light-dark(#5c5c5c,#a3a3a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--body);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-0.01em;overflow-x:clip}
+a{color:var(--accent-fg);text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code,.mono{font-family:"Geist Mono",ui-monospace,Consolas,monospace;font-size:.88em}
+code{background:var(--chip);padding:1px 5px;border-radius:5px;color:var(--fg);overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+header{padding:40px 0 18px}
+.why{font-size:14px;color:var(--muted);margin:0 0 16px;max-width:110ch}
+.why b{color:var(--fg);font-weight:600}
+h1{color:var(--fg);font-size:clamp(30px,4.4vw,46px);line-height:1.06;letter-spacing:-0.03em;font-weight:600;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:22px 0 0}
+.figs div{background:var(--surface);padding:12px 14px}
+.figs b{display:block;color:var(--fg);font-size:20px;font-weight:600;letter-spacing:-0.02em}
+.figs span{font-size:13px;color:var(--muted)}
+.figs .ok{color:var(--ok)}
+h2{color:var(--fg);font-size:24px;letter-spacing:-0.02em;font-weight:600;margin:34px 0 6px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 12px;max-width:100ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13px;color:var(--muted);padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);margin:18px 0 0}
+.legend .grp{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+.bx{display:inline-block;width:26px;height:14px;border-radius:4px;border:1.5px solid var(--border2);vertical-align:-2px;margin-right:6px;background:var(--surface)}
+.bx.dash{border-style:dashed;border-color:var(--faint);background:transparent}
+.bx.fail{border-color:var(--err)}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-right:6px;vertical-align:1px}
+.pill.llm{background:var(--fg);color:var(--bg)}.pill.code{border:1px solid var(--muted);color:var(--muted)}
+.tools{display:flex;gap:6px;align-items:center;margin:14px 0 8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.tools button{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--border2);border-radius:8px;min-width:40px;height:36px;padding:0 12px;cursor:pointer}
+.tools button:hover{background:var(--chip)}
+.tools .hint{margin-left:6px}
+.canvas{border:1px solid var(--border);border-radius:12px;overflow:auto;background:var(--bg);max-height:none;cursor:grab;touch-action:pan-x pan-y}
+.canvas.drag{cursor:grabbing;user-select:none}
+.canvas svg{display:block}
+svg text{font-family:Inter,system-ui,sans-serif}
+.t-who{font-size:13.5px;font-weight:600;fill:var(--fg)}
+.t-body{font-size:13px;fill:var(--body)}
+.t-lab{fill:var(--muted);font-weight:500}
+.t-meta{font-size:11.5px;fill:var(--faint);font-family:"Geist Mono",ui-monospace,monospace}
+.t-none{font-size:13px;fill:var(--muted)}
+.t-quote{font-size:14px;fill:var(--fg)}
+.box rect.frame{fill:var(--surface);stroke:var(--border2);stroke-width:1.2}
+.box.k-none rect.frame{fill:transparent;stroke:var(--faint);stroke-dasharray:6 5}
+.box.k-none .t-who{fill:var(--muted)}
+.box.k-prompt rect.frame{stroke:var(--accent);stroke-width:1.6}
+.box.fail rect.frame{stroke:var(--err);stroke-width:1.8}
+.box{cursor:pointer;outline:none}
+.box:hover rect.frame{stroke:var(--muted)}
+.box.sel rect.frame,.box:focus-visible rect.frame{stroke:var(--accent);stroke-width:2.2}
+.pl-llm rect{fill:var(--fg)}.pl-llm text{fill:var(--bg);font-size:11px;font-weight:600}
+.pl-code rect{fill:none;stroke:var(--muted)}.pl-code text{fill:var(--muted);font-size:11px;font-weight:600}
+.arr{fill:none;stroke:var(--faint);stroke-width:1.4}
+.arr.dash{stroke-dasharray:5 5}
+.ahead{fill:var(--faint)}
+.elab{font-size:11.5px;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.band{stroke:none}
+.b-lab{font-size:14px;font-weight:600}
+.b-sub{font-size:11.5px;fill:var(--muted)}
+.b-miss{fill:none;stroke:var(--faint);stroke-dasharray:6 5}
+.d-card{fill:var(--bg);stroke:var(--border)}
+.d-txt{font-size:12.5px;fill:var(--body)}
+.d-head{font-size:11.5px;fill:var(--muted);font-weight:600}
+.colh{font-size:12px;fill:var(--muted);font-weight:600}
+.xmark{fill:var(--err);font-size:15px;font-weight:700}
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border2);z-index:20;overflow:auto;padding:18px 20px 40px;box-shadow:-12px 0 40px rgba(0,0,0,.35)}
+#panel[hidden]{display:none}
+#panel h3{color:var(--fg);font-size:18px;font-weight:600;letter-spacing:-0.02em;margin:4px 40px 4px 0;line-height:1.25}
+#panel .kind{font-size:13px;color:var(--muted);margin:0 0 12px}
+#panel dl{margin:0}
+#panel dt{font-size:12px;font-weight:600;color:var(--muted);margin:14px 0 4px}
+#panel dd{margin:0;font-size:14px;color:var(--body)}
+#panel pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font:12.5px/1.5 "Geist Mono",ui-monospace,monospace;color:var(--body);margin:0;max-height:360px;overflow:auto}
+#panel .chips{display:flex;flex-wrap:wrap;gap:6px}
+#panel .chips span{font:12px "Geist Mono",ui-monospace,monospace;background:var(--chip);color:var(--fg);border-radius:6px;padding:2px 7px}
+#panel .note{border-left:2px solid var(--warn);padding:2px 10px;color:var(--body)}
+#close{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:8px;border:1px solid var(--border2);background:var(--bg);color:var(--fg);font-size:20px;cursor:pointer}
+@media(max-width:700px){#panel{top:auto;height:72vh;width:100vw;border-left:0;border-top:1px solid var(--border2);border-radius:14px 14px 0 0}}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0 0}
+.notes div{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--surface);font-size:14.5px}
+.notes b{color:var(--fg);display:block;margin-bottom:4px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.scroll{overflow-x:auto;border:1px solid var(--border);border-radius:12px;margin:10px 0}
+th{text-align:left;color:var(--fg);font-weight:600;background:var(--surface);border-bottom:1px solid var(--border);padding:8px 12px;white-space:nowrap}
+td{border-bottom:1px solid var(--border);padding:8px 12px;vertical-align:top}
+tr:last-child td{border-bottom:0}
+.y{color:var(--ok)}.n{color:var(--muted)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padding:20px 0 48px;margin-top:40px}
+@media(max-width:600px){table{font-size:13px}td,th{padding:7px 8px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<p class="why"><b>Why this run:</b> 91edaebd is the richest run that ended <code>done</code> with its audit passed: it handed work out to 4 tasks, failed its first review, ran a fix round and passed, and it is the only such run with hidden acceptance tests. No run that divided into child units ever reached <code>done</code>, so the second chart shows 830da318, the divided run that got furthest, on the same prompt and the same code.</p>
+<h1>One prompt, 15 model calls and 3 parallel workers: how run 91edaebd built 18 files</h1>
+<p class="lede">Each box is one real step from the run's event log, in the order it happened. Click a box for the events, the prompt file, and short excerpts of what went in and came out. Phase bands use the VSM colours; a dashed grey band is a phase that did not happen in this run, with the reason.</p>
+<div class="figs">
+<div><b class="ok">done</b><span>audit passed in round 2</span></div>
+<div><b>$0.4605</b><span>of a $12 budget (CLI estimate)</span></div>
+<div><b>12 min 35 s</b><span>wall clock, 754.5 s</span></div>
+<div><b>12 Haiku · 3 Sonnet</b><span>15 claude -p calls, 128 turns</span></div>
+<div><b>224/224</b><span>own tests; hidden tests 23/24</span></div>
+</div>
+<div class="legend" aria-label="Legend">
+<span class="grp"><span><span class="sw" style="background:var(--s5)"></span>S5 identity, charter</span><span><span class="sw" style="background:var(--env)"></span>breaking down</span><span><span class="sw" style="background:var(--s1)"></span>S1 units</span><span><span class="sw" style="background:var(--s2)"></span>S2</span><span><span class="sw" style="background:var(--s3)"></span>S3</span><span><span class="sw" style="background:var(--s3x)"></span>S3*</span><span><span class="sw" style="background:var(--s4)"></span>S4</span><span><span class="sw" style="background:var(--none)"></span>start, result</span></span>
+<span class="grp"><span><span class="bx"></span>happened</span><span><span class="bx dash"></span>did not happen</span><span><span class="bx fail"></span>where it failed (chart 2)</span></span>
+<span class="grp"><span><span class="pill llm">Haiku</span>a model call (claude -p)</span><span><span class="pill code">code</span>kernel code, no model</span></span>
+</div>
+</div></header>
+
+<main class="wrap">
+<h2>Run 91edaebd: done</h2>
+<p class="sub">Task demo-11, started 2026-12-14 19:10:57 UTC, code at commit 2266685. Times are seconds from the start; costs and tokens are each call's own <code>call_finished</code> record.</p>
+<div class="tools" data-for="cA"><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="0">Fit width</button><span class="hint">Drag to pan. Click any box for detail.</span></div>
+<div class="canvas" id="wA"><svg id="cA" role="img" aria-label="Flowchart of run 91edaebd from the prompt to the result, grouped into VSM phases, with a deliverable lane on the right."></svg></div>
+
+<h2>What surprised me in the trace</h2>
+<div class="notes">
+<div><b>The reviewer found the bug the hidden test caught, twice, and let it through.</b>Both reviews flagged that monthly totals count split rows one by one (dc15). They rated it "medium", and only "high" findings fail an audit or reach a fixer. The hidden test that failed (23/24) is exactly that bug.</div>
+<div><b>Same prompt, same code, different charter.</b>The charter writer's first draft had 65 done checks; its repair round grew it to 106. Sixteen minutes later run 830da318, with the identical goal and commit, ended with 60. The structure evaluator and the planner both work from that list.</div>
+<div><b>Planning cost more than building.</b>The 3 Sonnet calls that modelled and planned the work cost $0.2466 (54%). The 7 Haiku worker calls that wrote all 18 files and 224 tests cost $0.1249 (27%). The two reviews took 225 s of the 754 s run.</div>
+</div>
+
+<h2>Run 830da318: the divided run that got furthest, and failed</h2>
+<p class="sub">Same goal text and same commit as above, started 2026-12-14 19:27:01 UTC, 16 minutes after 91edaebd ended. Divide was forced (<code>work_mode_requested: unfold</code>). All three child units passed; the root failed on checks it kept for itself. Red outlines mark where it went wrong.</p>
+<div class="tools" data-for="cB"><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="0">Fit width</button></div>
+<div class="canvas" id="wB"><svg id="cB" role="img" aria-label="Smaller flowchart of run 830da318: it divided into three child units that all passed, then the root failed its own audit."></svg></div>
+
+<h2>Phases at a glance</h2>
+<div class="scroll"><table>
+<thead><tr><th>Phase</th><th>91edaebd</th><th>830da318</th></tr></thead>
+<tbody id="phaseRows"></tbody>
+</table></div>
+
+<h2>What is read and what is inferred</h2>
+<p class="sub">Read from the logs: every time, cost, token count, turn count, model id, test count, file list, finding and decision string. Read from the code at commit 2266685: why S4 did not fire, how budget shares are computed, that only high findings are routed. Inferred, and marked as such in the panels: the exact command that started each run (the log records the task, model and mode, not the command line); that the requirement inbox was checked and empty (no event is written for an empty check); that the Sonnet planner's repair round cost may include round 0's tokens (resumed session); the role prompt file for each call (named from the role, following <code>adapters/claude_cli.py</code>; the files may have changed since commit 0b3dcf7, which this run used).</p>
+</main>
+
+<aside id="panel" hidden aria-label="Step detail"><button id="close" type="button" aria-label="Close">×</button><div id="pbody"></div></aside>
+
+<footer><div class="wrap">Source: <code>docs/run_flowchart.html</code> and <code>docs/run_flowchart.md</code> in the repo. Data: <code>var/logs/&lt;run&gt;.events.jsonl</code>, <code>var/runs/&lt;run&gt;/report.json</code> and the raw call logs of runs 91edaebd-4aa0-44f7-8f17-2e155c367a7b and 830da318. Costs are the Claude CLI's own estimates, not bills.</div></footer>
+
+<script type="application/json" id="data">
+{
+"phases": [
+ ["1 Identity of the organisation (S5, TASCOI)", "yes: charter writer, grounding, TASCOI filled", "yes: charter writer twice, 1 invented item removed"],
+ ["2 Breaking the work down", "yes: 6 activities, drivers, code chose hand out", "yes: 10 activities, divide forced"],
+ ["3 The charter", "yes: 106 done checks, rights, $12 budget", "yes: 60 done checks"],
+ ["4 Forming the S1 units", "yes: 4 tasks, 3 parallel workers", "yes: 3 child units (2 handed out tasks, 1 worked alone)"],
+ ["5 S2", "yes: one owner per file, 10 interfaces; decider never needed", "yes: registry with 0 interfaces, child slices"],
+ ["6 S3", "yes: budget shares per task", "yes: $2.9613 carved per child, budget returned"],
+ ["7 S3*", "yes: kernel audit, reviewer FAIL, fix round, PASS", "yes: children passed; root audit failed 3 times"],
+ ["8 S4", "no: only fires on a 2nd failed audit, a new requirement, a rejected interface or a missing dependency; none occurred", "yes: fired once, ran out of turns, no proposal"],
+ ["9 Result", "yes: done, 18 files, hidden 23/24", "yes: failed, hidden 24/24"]
+],
+"goal": "",
+"A": {"bands": [
+ {"key":"none","label":"Start","sub":"kernel code","deliv":"Empty work folder: a fresh git repo holding only the task's starter README.md.","rows":[
+  {"box":{"id":"prompt","kind":"prompt","who":"What the user asked for","quote":"“Build three independent Python packages for personal money tracking using only the standard library. Put the code under ledger/, importers/ and reports/. The packages exchange plain data and have no imports between them. …”","facts":"Task demo-11, 11,153 characters (4 sections: ledger, bank importer, receipt importer, reports). Budget $12, 1,200 turns, 10,800 s. Model: haiku for charter, workers and reviewer. Mode: auto. 24 hidden tests.",
+   "d":{"ev":["run_started #0","unit_started #1"],"code":"cli.py (vsm run --task …), kernel/unit_runner.py run_unit","inEx":"","outEx":"","note":"The log records task demo-11, model_requested haiku and work_mode_requested auto, not the command line. It was most likely started as `vsm run --task demo-11 --model haiku` (inferred). The goal text is tasks/demo-11/prompt.md at commit 2266685, identical to the goal in the unit_started event. The task file has changed since; this is the text the run received.","full":"goal"}}},
+  {"edge":"goal, budget, model","box":{"id":"setup","kind":"code","model":"code","who":"Run setup","in":"task demo-11","did":"made the run folder, the event log, a fresh git work folder and the budget ledger; Windows Job Object caps 4096 MB, 64 processes","out":"goal + ledger → charter writer","meta":"t 0.0–0.7 s · no model, no cost",
+   "d":{"ev":["sandbox_created #2","limits_set #3"],"code":"kernel/unit_runner.py run_unit; sandbox/manager.py","outEx":"ledger: budget_usd 12.0, budget_turns 1200, budget_s 10800.0\nlimits: timeout_s 3600 per call, max_turns 600 per call, memory_mb 4096, max_processes 64, enforced_by job_object"}}}
+ ]},
+ {"key":"s5","label":"Identity of the organisation","sub":"phase 1 · S5 · TASCOI","deliv":"Nothing built yet. Only words: what is being made, and for whom.","rows":[
+  {"edge":"goal (11,153 characters)","box":{"id":"ch0","kind":"llm","model":"Haiku","who":"Charter writer","in":"the goal text","did":"drafted what to make, for whom, 65 done checks, 18 constraints and decision rights","out":"draft charter → S5 grounding","meta":"t 0.8–65.4 s · $0.0102 · 2 turns · 17.3k out tokens",
+   "d":{"ev":["call_started #4","call_finished #37"],"role":"roles/charter.md (role charter, tools Read/Glob/Grep)","model":"claude-haiku-5-5","inEx":"The goal, as in the prompt box.","outEx":"transformation: \"Three standard-library Python packages with tests. `ledger/` provides an in-memory expense book (Ledger class with accounts, transactions, split transactions, monthly totals, …\"\ncustomer: \"The user, who tracks personal money with these three tools.\"\ndone check: \"Ledger() has no accounts; add_account('cash', opening='10.5') then balance('cash') returns Decimal('10.50').\""}}},
+  {"edge":"draft","box":{"id":"gr","kind":"code","model":"code","who":"S5 grounding","in":"the draft and the goal","did":"kept only items that quote the goal almost word for word; 11 had no real source (10 done checks, 1 constraint)","out":"11 problems → charter writer, one repair","meta":"t 70.2 s · no cost",
+   "d":{"ev":["charter_repair #38"],"code":"kernel/charter.py ground() (MATCH_RATIO 0.85, line 150 at 2266685)","outEx":"\"11 item(s) failed grounding, 0 part(s) of the goal uncovered: asking the charter writer to fix them\"\nexample: \"set_budget with limit 0 or a negative limit raises ValueError; a malformed start such as '2026-13' or '2026/01' raises ValueError.\" → reason: no real source"}}},
+  {"edge":"11 problems","box":{"id":"ch1","kind":"llm","model":"Haiku","who":"Charter writer, repair round","in":"its draft + the 11 problems","did":"rewrote the charter: 106 done checks and 20 constraints, 41 checks more than the first draft","out":"repaired draft → grounding again","meta":"t 70.2–167.7 s · $0.0182 · 2 turns · 29.5k out tokens",
+   "d":{"ev":["call_started #39","call_finished #101"],"role":"roles/charter.md","model":"claude-haiku-5-5","note":"A new session, not a resume (resumes: null). It was asked to fix 11 items and returned a much larger charter.","outEx":"done_checks: 106 (draft had 65)\nconstraints: 20 (draft had 18)\nopen_questions: [] (so no pause for the human)"}}},
+  {"edge":"repaired draft","box":{"id":"tascoi","kind":"code","model":"code","who":"Identity (TASCOI) filled in","in":"repaired draft","did":"T and C come from the model. A, S, O, I are filled mechanically: one actor, 100 goal quotes as suppliers, owner “human”, the sandbox and constraints as interveners. 1 goal sentence has no check.","out":"identity → charter","meta":"t 172.3–176.6 s · no cost",
+   "d":{"ev":["uncovered_goal #102","charter_set #103"],"code":"kernel/charter.py ground_tascoi (line 165 at 2266685)","outEx":"actors: [\"u-91edaebd:worker\"]\nsuppliers: 100 goal quotes, e.g. \"Adding the same name again raises `ValueError`.\"\nowners: [\"human\"]\ninterveners: [\"local sandbox\", + 20 constraint quotes]\nuncovered: \"For example, `03/04/2024` needs an explicit format.\"","note":"The single actor named is the unit's worker, but the job was done by 4 task workers. Features end up listed as suppliers. No later step reads these fields back."}}}
+ ]},
+ {"key":"s5","label":"The charter","sub":"phase 3 · S5 policy · came before phase 2 in this run","deliv":"The target is fixed: 106 done checks (dc1–dc106) and 4 named test files: tests/test_ledger.py, test_bank.py, test_receipts.py, test_reports.py.","rows":[
+  {"edge":"grounded items","box":{"id":"charter","kind":"code","model":"code","who":"Charter frozen","in":"grounded draft + TASCOI","did":"goal, 106 done checks, 20 constraints, 4 out-of-scope items; budget $12 · 1,200 turns · 10,800 s · 2 rework rounds; rights: 5 may decide, 4 must ask, 5 never","out":"charter → every later step","meta":"t 176.6 s · no cost",
+   "d":{"ev":["charter_set #103"],"code":"kernel/unit_runner.py _charter (line 314 at 2266685)","outEx":"must_ask: \"Any change to a listed function signature, parameter name, default or return shape.\"\nnever: \"look for or read the hidden acceptance tests or reference solutions\"\nout_of_scope: \"Any public function, parameter, or CLI command not named in the goal.\""}}},
+  {"edge":"decision rights","box":{"id":"ftable","kind":"code","model":"code","who":"Functions table","in":"the rights text","did":"mapped rights to 7 functions by keywords: 6 “decide”, goal change “never”; 5 lines matched no keyword","out":"rights row v1 → stored","meta":"t 176.7 s · no cost",
+   "d":{"ev":["functions_table #104"],"code":"kernel/functions.py KEYWORDS (line 30 at 2266685)","outEx":"budget_allocation decide · interface_changes decide · quality_bar decide · creating_children decide · accepting_s4 decide · alarm_handling decide · goal_change never\nunmapped: \"Choice of parsing approach (regex or hand-written) for amounts, dates and receipt lines.\"","note":"Inferred from the code: the table is consulted when a unit makes children or acts outside its row. No child was made in this run, and no event shows it being consulted."}}}
+ ]},
+ {"key":"env","label":"Breaking the work down","sub":"phase 2 · activities, drivers, the choice","deliv":"A shape, not files: 6 activities over 3 top folders (ledger/, importers/, reports/).","rows":[
+  {"edge":"charter","box":{"id":"act","kind":"llm","model":"Sonnet","who":"Activity modeller","in":"the charter","did":"6 activities: ledger; bank library; bank CLI + tests (needs the library); receipt parser; receipt CLI + tests (needs the parser); reports","out":"activity graph, width 4 → code check: valid","meta":"t 176.9–186.6 s · $0.0621 · 2 turns · 1.4k out tokens",
+   "d":{"ev":["call_started #105","call_finished #111","activities_proposed #112","activities_accepted #113"],"role":"roles/activity_modeller.md","model":"claude-sonnet-5-5","outEx":"A1 Ledger package → ledger/, tests/test_ledger.py (41 checks)\nA2 Bank importer library → importers/__init__.py, importers/bank/ (20)\nA3 Bank importer CLI and tests, depends on A2 (7)\nA4 Receipt parser (23)\nA5 Receipt CLI and tests, depends on A4 (5)\nA6 Reports package (10)"}}},
+  {"edge":"6 activities","box":{"id":"drv","kind":"llm","model":"Haiku","who":"Complexity drivers: code, then the driver labeller","in":"6 activities","did":"code found 3 areas and 6 links, all inside importers/; Haiku labelled technology, customer, time and decision load (receipt parser “high”)","out":"drivers → structure evaluator","meta":"t 186.6–190.7 s · $0.0011 · 2 turns",
+   "d":{"ev":["call_started #114","call_finished #123","drivers_set #124"],"role":"roles/driver_labeller.md","model":"claude-haiku-5-5","code":"kernel/drivers.py","outEx":"links: A2–A3 dependency, A4–A5 dependency, A2–A3 shared importers/bank/, A2–A4 shared importers/__init__.py, A3–A5 shared service filesystem, A4–A5 shared importers/receipts/\nlabels: A1 python/developer/one-off/med … A4 python/developer/one-off/high","note":"The customer and time labels are logged but the evaluator does not use them (docs/architecture_walkthrough.md §5)."}}},
+  {"edge":"activities + drivers","box":{"id":"choice","kind":"code","model":"code","who":"The unit's choice","in":"106 checks, 6 activities, drivers, $11.91 left","did":"scored 3 ways: work alone −4.00 (one worker overloaded); hand out +1.50; divide into 3 by folder +0.39, refused: handing out needs only ~12 decisions, under the breaking point of 14","out":"“hand out” → planner","meta":"t 190.7 s · no cost · no chooser agent in this version",
+   "d":{"ev":["unfold_decision #125"],"code":"kernel/unit_runner.py _choose_mode (368–393), kernel/org.py decide_structure (20), kernel/mode.py evaluate (237) at 2266685","outEx":"\"delegate wins with net +1.50; execute: net -4.00; unfold 3 (by area): fails parent load above the breaking point\"\nrule: \"delegate would need ~16200 context tokens, 12 decisions (breaks at 30000 / 14)\"\nthe refused divide: c1 ledger (40 checks), c2 importers (53), c3 reports (10), $2.9771 each","note":"In this code the choice is made by code alone. The one-mode chooser agent (Haiku) was added later."}}}
+ ]},
+ {"key":"s1","label":"Forming the S1 units","sub":"phase 4 · S1","deliv":"On paper: 4 tasks that will write 18 files.","rows":[
+  {"edge":"hand out","box":{"id":"plan0","kind":"llm","model":"Sonnet","who":"Planner","in":"the charter","did":"4 tasks, each owning its files: T1 ledger, T2 bank importer, T3 receipt importer, T4 reports; no task waits for another","out":"plan → plan check","meta":"t 190.8–205.5 s · $0.0716 · 2 turns · 2.3k out tokens",
+   "d":{"ev":["call_started #126","call_finished #136"],"role":"roles/planner.md","model":"claude-sonnet-5-5","outEx":"T1 \"Implement the in-memory Ledger class per spec section 1 in ledger/ (own private money-coercion helper inside ledger/ …). Cover dc1-dc38, dc104-dc106 …\" owns ledger/__init__.py, ledger/book.py, ledger/money.py, tests/test_ledger.py"}}},
+  {"edge":"plan","box":{"id":"pchk","kind":"code","model":"code","who":"Plan check","in":"the plan","did":"9 problems: tasks provide functions the interface list does not name","out":"9 problems → planner","meta":"t 205.6 s · no cost",
+   "d":{"ev":["plan_proposed #137"],"code":"kernel/plan.py, kernel/delegate.py decide (75 at 2266685)","outEx":"\"T2 provides importers.bank.parse_amount, which isn't in the interfaces list\" … 9 such lines (T2 ×5, T3 ×1, T4 ×3)"}}},
+  {"edge":"9 problems","box":{"id":"plan1","kind":"llm","model":"Sonnet","who":"Planner, repair round","in":"its plan + 9 problems, same session resumed","did":"listed all 10 interfaces; same 4 tasks","out":"valid plan → kernel","meta":"t 205.7–220.8 s · $0.1129 as logged · 2 turns",
+   "d":{"ev":["call_started #138 (resumes ad67256e)","call_finished #144","plan_proposed #145"],"role":"roles/planner.md","model":"claude-sonnet-5-5","outEx":"\"plan (repair): 4 tasks · width 4 · valid\"\ninterface: importers.bank.parse_amount — parse_amount(text) -> Decimal — \"Raises ValueError on bad text; 2dp Decimal.\"","note":"This call resumed round 0's session. The walkthrough (§2.5) found that resumed calls appear to be booked at their whole-session cost, so $0.1129 may include part of round 0's $0.0716 (inferred, not proven)."}}},
+  {"edge":"valid plan","box":{"id":"mode","kind":"code","model":"code","who":"Plan accepted, mode fixed","in":"valid plan","did":"task graph of 4 tasks, width 4, no dependencies; work mode “delegate”: the task is large and the plan has width 4","out":"4 tasks → S2 and S3, then 3 workers","meta":"t 220.8 s · no cost",
+   "d":{"ev":["plan_accepted #146","work_mode_chosen #147","load_sample (plan accepted)"],"code":"kernel/unit_runner.py _choose_mode; kernel/loadmeter.py","outEx":"\"delegate: the task is large; plan has width 4\"\nload sample: 4 decisions, 41,067 manager tokens"}}}
+ ]},
+ {"key":"s2","label":"S2 coordination","sub":"phase 5 · file ownership, interfaces","deliv":"interfaces.json with 10 entries, read-only for every worker (a kernel file, not part of the deliverable).","rows":[
+  {"edge":"task graph","box":{"id":"own","kind":"code","model":"code","who":"File ownership and interface registry","in":"task graph","did":"one owner per file: T1 4 files, T2 6, T3 5, T4 3. Each worker may edit only its own files. The 10 interfaces go to interfaces.json for all to read.","out":"owned files + interfaces → each worker's packet","meta":"t 220.8–221.7 s · no cost",
+   "d":{"ev":["plan_accepted #146 (owns)","call_started #155–157 (permission.allowed)"],"code":"kernel/s2.py edit_rules (45 at 2266685); kernel/plan.py","outEx":"T1 allowed: Edit(./ledger/__init__.py), Edit(./ledger/book.py), Edit(./ledger/money.py), Edit(./tests/test_ledger.py)\nT2 allowed: Edit(./importers/__init__.py), Edit(./importers/bank/__init__.py), … Edit(./tests/test_bank.py)"}}},
+  {"aside":true,"box":{"id":"decider","kind":"none","who":"Interface-change decider","why":"Did not happen: no worker asked to change an interface, so the decider (Sonnet) was never called. Workers never talk to each other; they only see interfaces.json.",
+   "d":{"ev":["no interface_change or decider call in the log"],"code":"kernel/delegate.py (decider path)"}}}
+ ]},
+ {"key":"s3","label":"S3 resources","sub":"phase 6 · budget carve, reservations","deliv":"Still nothing built. $11.72 of $12 left after planning.","rows":[
+  {"edge":"4 tasks","box":{"id":"share","kind":"code","model":"code","who":"Budget shares (the ledger)","in":"$11.72 and 1,192 turns left","did":"each task that starts gets what is left ÷ (tasks not started + 1), keeping room for the audit: T1, T2, T3 get $2.3448 and 237 turns each. 3 run at once; T4 waits.","out":"budget + turn cap → each worker's call","meta":"t 221.4–221.6 s · no cost",
+   "d":{"ev":["task_started #152 #153 #154 (reserve_usd, reserve_turns)"],"code":"kernel/delegate.py _share (267–287 at 2266685); kernel/ledger.py reserve/settle","outEx":"T1 reserve_usd 2.3448, reserve_turns 237\nT2 reserve_usd 2.3448, reserve_turns 237\nT3 reserve_usd 2.3448, reserve_turns 238\nlater: T4 3.5053 / 348; fixes 2.9011–2.9012 / 279–280","note":"The share becomes the call's --max-budget-usd and --max-turns. No task came near its share: the largest task call cost $0.0274."}}}
+ ]},
+ {"key":"s1","label":"S1 units at work","sub":"phase 4 continued · 3 workers in parallel","deliv":"18 files, 211 tests passing: ledger/ (4 files, 50 tests), importers/bank/ (6 files, 52), importers/receipts/ (5 files, 65), reports/ (3 files, 44).","rows":[
+  {"edge":"packet + share","lanes":[
+   [{"id":"t1","kind":"llm","model":"Haiku","who":"T1 ledger · worker W1","in":"packet: 41 done checks, 4 owned files","did":"wrote ledger/ and its tests; fixed one wrong expected value in its own test; 50 pass","out":"“done” → task check","meta":"t 221.6–339.3 s · $0.0237 · 17 turns",
+     "d":{"ev":["task_started #152","call_started #155","call_finished #434","task_finished #435"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","inEx":"\"YOUR TASK: T1 — Ledger package\n\nGOAL:\nImplement the in-memory Ledger class per spec section 1 in ledger/ …\n\nTHE WHOLE JOB (context only; other workers do the other parts): …\"","outEx":"message: \"The one failure is a mistake in my test's expected value, not the code: 10 − 7.50 − 2.25 − 3 (Jan 1) − 3 (Feb 1) = −5.75.\"\nsummary: \"… tests/test_ledger.py has test_dc1..dc38 and dc104-dc106 (50 tests incl. parametrized cases) … → 50 passed.\""}},
+    {"id":"t1c","kind":"code","model":"code","edge":"its work","who":"T1 check","did":"50/50 tests, 3 modules import, tests fail without its code","out":"4 files copied back","meta":"t 344.7–344.9 s",
+     "d":{"ev":["task_check #450","merge_done #451"],"code":"kernel/taskcheck.py; kernel/delegate.py","outEx":"task_test 50/50 passed · task_imports 3 modules import · task_not_hollow \"its tests fail without its code\"\nfiles: ledger/__init__.py, ledger/book.py, ledger/money.py, tests/test_ledger.py"}},
+    {"id":"t4","kind":"llm","model":"Haiku","edge":"W1 free: T4","who":"T4 reports · worker W1","in":"packet: 10 done checks; $3.5053","did":"wrote reports/ and its tests; fixed a wrong Decimal method name; 44 pass","out":"“done” → check","meta":"t 345.3–421.8 s · $0.0145 · 13 turns",
+     "d":{"ev":["task_started #456","call_started #457","call_finished #571","task_finished #572"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","outEx":"message: \"The `Context` object has no `negate` method; the correct name is `minus`. Fixing that in all call sites.\"\nsummary: \"Implemented reports/ (generate.py with monthly_summary, category_breakdown, top_payees …) … 44 passed, 0 skipped.\""}},
+    {"id":"t4c","kind":"code","model":"code","edge":"its work","who":"T4 check","did":"44/44, not hollow","out":"3 files copied back","meta":"t 427.2–427.4 s",
+     "d":{"ev":["task_check #574","merge_done #575"],"outEx":"files: reports/__init__.py, reports/generate.py, tests/test_reports.py"}}],
+   [{"id":"t2","kind":"llm","model":"Haiku","who":"T2 bank importer · worker W2","in":"packet: 27 done checks, 6 owned files","did":"wrote importers/bank/ and tests. One write to importers/core.py was refused: not its file. Fixed 2 wrong test expectations; 52 pass","out":"“done” → check","meta":"t 221.7–362.9 s · $0.0274 · 19 turns",
+     "d":{"ev":["task_started #153","call_started #156","permission_denied #352","call_finished #516","task_finished #517"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","outEx":"after the denial: \"That write targeted `importers/core.py`, which isn't one of my owned files; I meant `importers/bank/core.py`. The denial stands, so I'll use the correct path.\"\nlater: \"I left a meaningless `or True` assertion in `test_dc65_bad_arguments_exit_two`. I'll replace it with a real check before running.\"","note":"The refusal is the S2 file fence working live: the claude -p permission list allowed Edit only on T2's own 6 files."}},
+    {"id":"t2c","kind":"code","model":"code","edge":"its work","who":"T2 check","did":"52/52, 5 modules import, not hollow","out":"6 files copied back","meta":"t 369.9–370.2 s",
+     "d":{"ev":["task_check #529","merge_done #530"],"outEx":"files: importers/__init__.py, importers/bank/__init__.py, importers/bank/__main__.py, importers/bank/cli.py, importers/bank/core.py, tests/test_bank.py"}}],
+   [{"id":"t3","kind":"llm","model":"Haiku","who":"T3 receipt importer · worker W3","in":"packet: 28 done checks, 5 owned files","did":"wrote importers/receipts/ and tests; fixed 1 wrong test expectation; 65 pass","out":"“done” → check","meta":"t 221.7–358.1 s · $0.0243 · 14 turns",
+     "d":{"ev":["task_started #154","call_started #157","call_finished #500","task_finished #501"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","outEx":"\"Grammar choices where the spec was silent: item line is NAME QTY x|X|× UNIT LINE_TOTAL; amounts take an optional $ …\"","note":"This grammar choice is what the reviewer later rated high: the goal's grammar has an optional “= LINE_TOTAL”."}},
+    {"id":"t3c","kind":"code","model":"code","edge":"its work","who":"T3 check","did":"65/65, 4 modules import, not hollow","out":"5 files copied back","meta":"t 367.0–367.2 s",
+     "d":{"ev":["task_check #522","merge_done #523"],"outEx":"files: importers/receipts/__init__.py, __main__.py, cli.py, parser.py, tests/test_receipts.py"}}]
+  ]}
+ ]},
+ {"key":"s3x","label":"S3* audit","sub":"phase 7 · checks, fresh reviewer, rework","deliv":"Round 1: 18 files and 211/211 tests, but 6 high gaps (signatures, receipt grammar, an extra CLI flag). After fixes to 7 files: 224/224 tests.","rows":[
+  {"edge":"18 merged files","box":{"id":"au0","kind":"code","model":"code","who":"Kernel audit, round 1","in":"the merged work, on a clean copy","did":"own tests 211/211; every done check has a passing test named for it that needs the code; 14 modules import; all 18 files inside the folder","out":"pass → the reviewer is called","meta":"t 427.4–442.6 s · no cost",
+   "d":{"ev":["check_result #578 #579 #580 #581"],"code":"kernel/audit.py code_checks (116 at 2266685)","outEx":"own_tests: pass · 211/211 passed\ndone_checks: pass · all done checks have passing tests that depend on the deliverable\nimports: pass · 14 changed modules import\nscope: pass · 18 changed files, all inside the run folder"}}},
+  {"edge":"charter + diff","box":{"id":"rv0","kind":"llm","model":"Haiku","who":"Reviewer, round 1 (fresh session)","in":"charter + diff, files read-only","did":"9 findings, 6 high: receipt grammar misses “= LINE_TOTAL”; add_recurring signature; changed defaults; extra keys in budget_status; bank amounts read “O” as 0; an extra --date-format flag","out":"FAIL + findings → fix routing","meta":"t 442.8–556.6 s · $0.0296 · 7 turns",
+   "d":{"ev":["call_finished #685","review_findings #686","audit_verdict #687"],"role":"roles/reviewer.md","model":"claude-haiku-5-5","code":"kernel/audit.py verdict (154): one high finding fails the audit","outEx":"high dc26: \"`add_recurring` signature does not match the charter … Test dc36 passes its arguments by keyword, so it does not catch this.\"\nmedium dc15: \"`monthly_totals` counts split rows one by one, not each original transaction once. For a split that mixes signs (e.g. -30 and +10 summing to -20), income is 10 and spending is 30.\""}}},
+  {"edge":"6 high findings","box":{"id":"route","kind":"code","model":"code","who":"Fix routing","in":"the findings","did":"sent each high finding to the task that owns the file: T1 3, T2 2, T3 1. The 3 medium findings went to no one.","out":"fix packets + new shares ($2.90 each) → 3 workers","meta":"t 557.0 s · integration round 1",
+   "d":{"ev":["integration_round #688","task_started #696 #697 #700"],"code":"kernel/delegate.py, around line 683 at 2266685: `if f.get(\"severity\") != \"high\": continue`","outEx":"\"round 1: fix tasks for T3, T1, T2\"","note":"This is where the dc15 bug was dropped: it was rated medium, so it was never sent to T1."}}},
+  {"edge":"fix packets","lanes":[
+   [{"id":"f1","kind":"llm","model":"Haiku","who":"T1 fix · W1","in":"3 findings","did":"fixed the add_recurring, add and set_budget signatures and the budget_status keys; 53 pass","out":"“done” → check","meta":"t 557.4–621.6 s · $0.0173 · 17 turns",
+     "d":{"ev":["task_started #696","call_finished #865","task_finished #866"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","note":"A new session (resumes: null), with the findings in its packet.","outEx":"\"Fixed the three audit findings in ledger/book.py: add_recurring is now (account, amount, category, start, every=\\\"monthly\\\", count=None, end=None, note=\\\"\\\"); add requires category as its fourth positional argument; set_budget requires start …\""}},
+    {"id":"f1c","kind":"code","model":"code","edge":"its work","who":"T1 check","did":"53/53","out":"2 files copied back","meta":"t 626.3–626.6 s","d":{"ev":["task_check #868","merge_done #869"],"outEx":"files: ledger/book.py, tests/test_ledger.py"}}],
+   [{"id":"f2","kind":"llm","model":"Haiku","who":"T2 fix · W2","in":"2 findings","did":"“O” no longer read as 0; removed --date-format; 52 pass","out":"“done” → check","meta":"t 557.4–578.8 s · $0.0074 · 12 turns",
+     "d":{"ev":["task_started #697","call_finished #798","task_finished #799"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","outEx":"\"Fixed both audit findings. `parse_amount` no longer maps O/o to 0 (`importers/bank/core.py`), so `1O.5o` now raises ValueError …\""}},
+    {"id":"f2c","kind":"code","model":"code","edge":"its work","who":"T2 check","did":"52/52","out":"3 files copied back","meta":"t 584.8–585.2 s","d":{"ev":["task_check #820","merge_done #822"],"outEx":"files: importers/bank/cli.py, importers/bank/core.py, tests/test_bank.py"}}],
+   [{"id":"f3","kind":"llm","model":"Haiku","who":"T3 fix · W3","in":"1 finding","did":"item lines accept “= LINE_TOTAL”; 75 pass","out":"“done” → check","meta":"t 557.6–597.2 s · $0.0103 · 11 turns",
+     "d":{"ev":["task_started #700","call_finished #844","task_finished #845"],"role":"roles/task_worker.md","model":"claude-haiku-5-5","outEx":"\"Fixed the review finding: the receipt item grammar now accepts the optional `= LINE_TOTAL` (whitespace around `=` optional) … The bare trailing-amount form still parses, since the existing tests rely on it.\""}},
+    {"id":"f3c","kind":"code","model":"code","edge":"its work","who":"T3 check","did":"75/75","out":"2 files copied back","meta":"t 605.7–606.0 s","d":{"ev":["task_check #847","merge_done #848"],"outEx":"files: importers/receipts/parser.py, tests/test_receipts.py"}}]
+  ]},
+  {"edge":"7 changed files","box":{"id":"au1","kind":"code","model":"code","who":"Kernel audit, round 2","in":"the merged work, clean copy","did":"224/224 tests; done checks, imports and scope all pass","out":"pass → the reviewer","meta":"t 626.6–638.9 s · no cost",
+   "d":{"ev":["check_result #872 #873 #874 #875"],"code":"kernel/audit.py code_checks","outEx":"own_tests: pass · 224/224 passed"}}},
+  {"edge":"charter + new diff","box":{"id":"rv1","kind":"llm","model":"Haiku","who":"Reviewer, round 2 (fresh session)","in":"charter + diff","did":"9 findings, none high: 4 medium (one again: monthly totals count split rows one by one, dc15) and 5 low","out":"PASS → freeze","meta":"t 639.1–750.5 s · $0.0301 · 6 turns",
+   "d":{"ev":["call_finished #978","review_findings #979","audit_verdict #980"],"role":"roles/reviewer.md","model":"claude-haiku-5-5","outEx":"medium dc15: \"monthly_totals counts split rows one by one instead of each original transaction once … dc15 test (tests/test_ledger.py:157-167) only uses same-sign splits, so the mixed-sign case is untested.\"\nverdict: PASS · round 1 · reasons []"}}}
+ ]},
+ {"key":"s4","miss":true,"label":"S4","sub":"phase 8 · signals, adaptation","deliv":"Unchanged.","rows":[
+  {"aside":true,"box":{"id":"s4","kind":"none","who":"S4: did not happen in this run","why":"In this code S4 is called only on a second failed audit, a requirement added by the human, a rejected interface change or a missing dependency. The audit failed once; none of the others happened. Health signals and diagnosis were not in the code yet. No alarm was raised.",
+   "d":{"ev":["no s4_triggered, s4_proposal, alarm_raised or requirement_received event"],"code":"kernel/s4.py audit_feedback → _observe(…, threshold=2) (114–164 at 2266685); kernel/health.py and diagnosis.py do not exist at 2266685","note":"report.json alarms: total 0. The requirement inbox (s4.requirements) is checked by code after each audit; no event is written when it is empty, so that it was empty is inferred."}}}
+ ]},
+ {"key":"none","label":"Result","sub":"phase 9 · report and deliverable","deliv":"Final: 18 files, +2,867 lines, 0 deleted; 224/224 own tests; hidden acceptance tests 23/24.","rows":[
+  {"edge":"PASS (S4 not needed)","box":{"id":"freeze","kind":"code","model":"code","who":"Freeze and report","in":"the audit verdict and checks","did":"froze 18 files (+2,867 lines). Status comes from the checks, not from any worker: done. Spent $0.4605 of $12, 128 of 1,200 turns. The 9 non-high findings are kept as open issues.","out":"report.json + diff → UI","meta":"t 751.1–751.4 s · no cost",
+   "d":{"ev":["freeze_done #981","unit_report #982","unit_finished #983"],"code":"kernel/unit_runner.py (756–790 at 2266685), kernel/report.py build (40)","outEx":"\"18 files +2867 -0\"\nreport: status done · work_mode delegate · rework_rounds 1 · summary null (the root handed out, so it wrote no summary)\ndelegation.load: manager 2 calls, $0.1845; workers 7 calls, $0.1248, 597 s of worker time"}}},
+  {"edge":"frozen files","box":{"id":"hidden","kind":"code","model":"code","who":"Hidden acceptance tests","in":"the 18 files + 24 tests the agents never saw","did":"23/24 pass. The failure: monthly totals with a mixed-sign split (income 23.00, expected 20). The reviewer had flagged it twice as medium. Logged as a mismatch; status stays done by design.","out":"tests.json → UI; run closed","meta":"t 751.4–754.5 s · no cost",
+   "d":{"ev":["tests_checked #984","report_mismatch #985","run_finished #986","sandbox_deleted #987","run_closed #988"],"code":"sandbox/isolate.py isolated_pytest; kernel/unit_runner.py (hidden tests never change the status)","outEx":"FAILED acceptance_tests.test_two_level_tools::test_ledger_monthly_totals_use_original_amounts\n{'income': Decimal('23.00')} != {'income': Decimal('20')}\n{'spending': Decimal('15.00')} != {'spending': Decimal('12')}\nreport_mismatch: \"unit said done; hidden tests 23/24\"","note":"run_finished reports duration_s 1026.74: that is the sum of the 15 call durations (unit_runner.py:923), which overlap. The wall clock from run_started to run_closed is 754.5 s."}}}
+ ]}
+]},
+"B": {"bands": [
+ {"key":"none","label":"Start","sub":"same goal, same code","deliv":"Empty work folder.","rows":[
+  {"box":{"id":"b-prompt","kind":"prompt","who":"Same prompt, divide forced","quote":"“Build three independent Python packages for personal money tracking …” (identical 11,153 characters)","facts":"Task demo-11 at 2266685, 16 minutes after 91edaebd. Mode unfold (forced), $12, model haiku.",
+   "d":{"ev":["run_started"],"note":"work_mode_requested is \"unfold\", so the divide was forced: the walkthrough says it was started with --mode unfold (the log records the mode, not the command). The goal text is byte-identical to 91edaebd's."}}}
+ ]},
+ {"key":"s5","label":"Identity and charter","sub":"phases 1 and 3 · S5","deliv":"60 done checks (91edaebd had 106 for the same text).","rows":[
+  {"edge":"goal","box":{"id":"b-ch","kind":"llm","model":"Haiku","who":"Charter writer ×2 + grounding","in":"the goal","did":"1 item repaired, 1 invented item removed → 60 done checks","out":"charter → evidence","meta":"t 0–80.8 s · $0.0151 · 4 turns",
+   "d":{"ev":["call_finished ×2","charter_repair","invented_scope","charter_set","functions_table"],"role":"roles/charter.md","model":"claude-haiku-5-5","outEx":"\"removed 1 charter item(s): no real source in the goal, or tests ruled out\"\n\"60 done checks · Three standard-library Python packages that did not exist before …\""}}}
+ ]},
+ {"key":"env","label":"Breaking the work down","sub":"phase 2","deliv":"10 activities over 3 folders.","rows":[
+  {"edge":"charter","box":{"id":"b-bd","kind":"llm","model":"Sonnet + Haiku","who":"Activities (Sonnet), drivers (Haiku), choice (code)","in":"charter","did":"10 activities; divide in 3 by folder +2.13, hand out +0.70, alone −7.00. The root keeps 5 “cross-cutting” checks (dc34, dc57–dc60) but owns no code.","out":"“divide” → registry","meta":"t 81–98.5 s · $0.0611",
+   "d":{"ev":["activities_accepted","drivers_set","unfold_decision","work_mode_chosen"],"role":"roles/activity_modeller.md, roles/driver_labeller.md","outEx":"\"unfold 3 (by area) wins with net +2.13; execute: net -7.00; delegate: net +0.70\"\n\"parent keeps the cross-cutting part: activities A10; done checks dc34, dc57, dc58, dc59, dc60: checked and fixed by the parent at integration\""}}}
+ ]},
+ {"key":"s2","label":"S2 coordination","sub":"phase 5","deliv":"No interfaces agreed before building.","rows":[
+  {"edge":"3 groupings","box":{"id":"b-reg","kind":"llm","model":"Sonnet","who":"Registry (parent) + contract writer, both Sonnet","in":"3 groupings","did":"0 interfaces agreed; wrote the title and customer of each child charter","out":"child charters → S5 + S3","meta":"t 98.5–105.7 s · $0.0787",
+   "d":{"ev":["parent_context","registry_version","call_finished ×2"],"role":"roles/parent.md, roles/contract_writer.md","outEx":"\"registry v1 · 0 interface(s) agreed before building\""}}}
+ ]},
+ {"key":"s3","label":"S5 check + S3 carve","sub":"phase 6","deliv":"$2.9613 and 297 turns set aside for each child.","rows":[
+  {"edge":"3 child charters","box":{"id":"b-carve","kind":"code","model":"code","who":"Child charters checked, budget carved","in":"3 child charters","did":"S5: each traces to the original goal, accepted. S3: $2.9613 and 297 turns carved for each child.","out":"charter + carve + file slice → each child","meta":"t 108.5–112.0 s",
+   "d":{"ev":["s5_decision ×3","budget_carved ×3","unit_created ×3"],"outEx":"\"charter: accept (original_goal)\"\n\"u-830da318.c1: $2.9613 · 297 turns\""}}}
+ ]},
+ {"key":"s1","label":"S1: three child units","sub":"phase 4 · each runs the same pipeline","deliv":"28 files after merges: c1 10, c2 10, c3 3, then 5 parent test files. Children's own tests: 105, 84, 18.","rows":[
+  {"edge":"charter + carve","lanes":[
+   [{"id":"b-c1","kind":"llm","model":"Sonnet + Haiku","who":"c1 ledger/ · 26 checks","in":"its charter, $2.96","did":"handed out 5 tasks; review 4 findings, 0 high: PASS","out":"10 files merged","meta":"t 110.7–401.4 s · $0.1902","d":{"ev":["charter_set","plan_accepted (5 tasks)","audit_verdict PASS","child_report","merge_done"],"note":"Its planner and activity modeller were Sonnet; its 5 task workers and reviewer Haiku."}}],
+   [{"id":"b-c2","kind":"llm","model":"Sonnet + Haiku","who":"c2 importers/ · 26 checks","in":"its charter, $2.96","did":"handed out 3 tasks; review FAIL, 2 high (one is the same receipt grammar gap); fixed T3; PASS","out":"10 files merged","meta":"t 112.0–595.5 s · $0.2152","d":{"ev":["plan_accepted (3 tasks)","audit_verdict FAIL","integration_round","audit_verdict PASS","child_report","merge_done"]}}],
+   [{"id":"b-c3","kind":"llm","model":"Haiku","who":"c3 reports/ · 3 checks","in":"its charter, $2.96","did":"small job: worked alone, one worker; PASS","out":"3 files merged","meta":"t 111.4–195.9 s · $0.0191","d":{"ev":["unfold_decision execute","audit_verdict PASS","child_report","merge_done"],"note":"Small job (3 checks): no activity model, one Haiku worker and a Haiku reviewer."}}]
+  ]}
+ ]},
+ {"key":"s3x","label":"S3* at the root","sub":"phase 7","deliv":"207/207 tests, then 397 with 8 failing, all in tests/parent/ and all on c2's dedupe.","rows":[
+  {"edge":"merged work","box":{"id":"b-spot","kind":"code","model":"code","who":"Spot checks","in":"merged work","did":"each child's done checks pass on the merged result","out":"→ root audit","meta":"t 621.4–640.0 s","d":{"ev":["spot_check ×3"]}}},
+  {"edge":"","box":{"id":"b-au0","kind":"code","model":"code","fail":true,"who":"Root audit, round 1: FAIL","in":"merged work","did":"207/207 tests, but no test for dc34, dc57, dc58, dc59, dc60: the checks the root kept for itself","out":"fix → parent worker","meta":"t 662.1 s","d":{"ev":["check_result","audit_verdict FAIL"],"outEx":"\"done_checks: FAIL · no test for dc34, dc57, dc58, dc59, dc60\""}}},
+  {"edge":"5 missing checks","box":{"id":"b-fix1","kind":"llm","model":"Haiku","fail":true,"who":"Parent fix worker: asks, nobody hears","in":"the 5 missing checks; may edit tests/parent/ only","did":"wrote 5 test files; found that c2's dedupe accepts floats; could not edit importers/; answered need_help with a question. No needs_human event: it never reached a human.","out":"tests → audit","meta":"t 663–868 s · $0.0364 · 26 turns",
+   "d":{"ev":["call_finished (status need_help)","parent_fix"],"role":"roles/worker.md","model":"claude-haiku-5-5","outEx":"question: \"Should importers.bank.dedupe enforce the money-input rules? Right now it accepts a float amount and a Decimal such as NaN or 1.005 without error, so 8 tests in tests/parent/test_parent_money_inputs.py fail (dc57). … Fixing that means changing importers/bank/core.py, which is outside my allowed scope.\""}}},
+  {"edge":"","box":{"id":"b-au1","kind":"code","model":"code","fail":true,"who":"Root audit, round 2: FAIL","in":"merged work + parent tests","did":"389/397 tests; the same 5 checks still have no test_dcN-named test. Alarm “blocked”, routed back to the root itself.","out":"→ S4","meta":"t 901.3–901.6 s","d":{"ev":["audit_verdict FAIL","alarm_raised","alarm_routed","alarm_resolved \"retry rules apply\""]}}}
+ ]},
+ {"key":"s4","label":"S4","sub":"phase 8","deliv":"Unchanged.","rows":[
+  {"edge":"2nd failed audit","box":{"id":"b-s4","kind":"llm","model":"Sonnet","fail":true,"who":"S4: out of turns","in":"the two failed audits","did":"ended error_max_turns after 2 turns; no proposal, so S5 had nothing to rule on","out":"nothing","meta":"t 901.6–911.0 s · $0.1171","d":{"ev":["s4_triggered","call_finished (out_of_turns)"],"role":"roles/s4.md","model":"claude-sonnet-5-5","note":"This one call cost more than all nine Haiku task workers of the run together. A later commit (8f7385e) gave S4 4 turns."}}}
+ ]},
+ {"key":"s3x","label":"S3* again","sub":"phase 7, round 3","deliv":"Unchanged: 8 tests still failing.","rows":[
+  {"edge":"","box":{"id":"b-fix2","kind":"llm","model":"Haiku","who":"Parent fix worker, round 2","in":"the same failures","did":"“I made no changes”: the defects are in c2's file, outside its paths","out":"→ audit","meta":"t 911–1004 s · $0.0070","d":{"ev":["call_finished (status failed)"],"outEx":"\"I made no changes. The 8 remaining failures are real defects in importers/bank/core.py, which is outside my allowed paths (tests/parent/ only).\""}}},
+  {"edge":"","box":{"id":"b-au2","kind":"code","model":"code","fail":true,"who":"Root audit, round 3: FAIL","in":"same work","did":"389/397; no rounds left","out":"→ report","meta":"t 1041.6 s","d":{"ev":["audit_verdict FAIL"]}}}
+ ]},
+ {"key":"none","label":"Result","sub":"phase 9","deliv":"Frozen: 28 files, +4,064 lines. Hidden tests 24/24 pass.","rows":[
+  {"edge":"","box":{"id":"b-res","kind":"code","model":"code","fail":true,"who":"Report: failed","in":"verdicts","did":"“the integration audit still fails after 2 fix round(s)”. Spent $0.7399 of $12. Yet the 24 hidden tests all pass.","out":"report.json","meta":"t 1042.2–1044.7 s","d":{"ev":["unit_report","unit_finished","tests_checked 24/24","run_finished"],"note":"Root cause, read from the log: the root kept 5 checks while owning no code; the gate only counts tests named test_dcN; the real bug it found sat in a finished sibling's file; the question never reached a human; S4 ran out of turns. Later commits 59abe13 and 8f7385e address parts of this (per docs/architecture_walkthrough.md §3.1)."}}}
+ ]}
+]}
+}
+</script>
+<script type="text/plain" id="goaltext">Build three independent Python packages for personal money tracking using only the standard library. Put the code under `ledger/`, `importers/` and `reports/`. The packages exchange plain data and have no imports between them. In `importers/`, put the bank and receipt tools under `importers/bank/` and `importers/receipts/` respectively. Develop and test each importer independently. Keep all importer code inside its own sub-package. `importers/__init__.py`, if present, is empty.
+
+All money outputs are `decimal.Decimal` with two decimal places. A `float` used as a monetary input anywhere raises `TypeError`. Unless a text grammar below specifies otherwise, monetary inputs accept strings, integers and Decimals. They must be finite and exactly representable in cents, or raise `ValueError`.
+
+## 1. `ledger/` expense book
+
+Put the expense book's tests in `tests/test_ledger.py`.
+
+- `ledger.Ledger()` makes an empty in-memory book. `add_account(name, opening="0")` adds an account. Adding the same name again raises `ValueError`. `balance(name)` returns the account's opening balance plus its transaction amounts. An unknown account raises `KeyError`.
+- `add(date, account, amount, category, note="", splits=None)` records a transaction and returns its integer id, starting at 1. `date` is a `datetime.date`. Negative amounts represent expenses. An unknown account raises `KeyError`. If `splits` is given, it maps category names to amounts, must be nonempty, and must sum exactly to `amount`, otherwise raise `ValueError`. With splits, `category` is ignored and may be `None`. A failed add changes neither balances nor the next id.
+- `transactions(month=None, account=None)` returns a list of dicts with keys `id`, `date`, `account`, `amount`, `category` and `note`. Sort by date then id. Expand a split transaction into one row per split in mapping order, repeating its id and replacing its amount and category. `month` filters by `YYYY-MM`. If supplied, `account` filters by name and raises `KeyError` for an unknown name.
+- `monthly_totals(month, account=None)` returns `{"income": Decimal, "spending": Decimal, "net": Decimal}` for that `YYYY-MM`, with the same account filter. Count each original transaction once. Income sums positive amounts, spending sums the absolute values of negative amounts, and net is income minus spending. Opening balances are excluded. Empty months return two-place zeroes.
+- `set_budget(category, monthly_limit, start, rollover=False)` gives a category a monthly budget from month `start` (`YYYY-MM`). The limit must be positive. Setting a budget for the same category again replaces its limit, start and rollover. A malformed month raises `ValueError`.
+- `budget_status(month)` returns `{category: {"limit": Decimal, "spent": Decimal, "available": Decimal}}` for every budgeted category whose start is not after `month`. `spent` sums the absolute values of that category's negative amounts in that month across all accounts, counting a split transaction by its split rows; positive amounts are not spending. Without rollover, `available` is limit minus spent. With rollover, each month from `start` adds its limit minus its spending to the next month, so unspent money carries forward and overspending carries forward as a negative amount. A malformed month raises `ValueError`.
+- `add_recurring(account, amount, category, start, every="monthly", count=None, end=None, note="")` registers a schedule and returns its integer id, starting at 1. `start` and `end` are `datetime.date`. `every` is `"monthly"` or `"weekly"`. The amount must be nonzero. `count`, if given, is a positive integer and caps the number of occurrences; `end`, if given, is not before `start` and is the last date an occurrence may fall on. Bad values raise `ValueError` and an unknown account raises `KeyError`, without registering anything. Weekly occurrences fall every 7 days from `start`. Monthly occurrence k falls k months after `start` on `start`'s day of the month, or on the month's last day if that month is shorter, so a schedule from January 31 falls on February 29 and then March 31.
+- `post_recurring(until)` records every occurrence on or before `until` that was not posted before as a normal transaction with the schedule's account, amount, category and note. It posts them in order of date and then schedule id, and returns their new transaction ids in that order. Calling it again never posts an occurrence twice.
+
+## 2. `importers/bank/` bank CSV import and export
+
+Put the bank importer's tests in `tests/test_bank.py`.
+
+- `importers.bank.parse_amount(text)` trims outside whitespace and accepts an integer or a decimal with one or two fractional digits. It accepts optional thousands commas in groups of three (`"1,234.50"`) and an optional leading `$`. A leading `-` before the number or `$`, or a pair of enclosing parentheses, makes the amount negative. Use one negative notation per amount. Bad grouping, extra decimal places, other spellings and empty text raise `ValueError`.
+- `importers.bank.parse_date(text, fmt=None)` trims outside whitespace and returns a `datetime.date`. With `fmt`, use `datetime.strptime` with that format. Without it, try `YYYY-MM-DD`, `DD/MM/YYYY` and `MM/DD/YYYY` with zero-padded months and days. Invalid dates and slash dates valid in both orders raise `ValueError`. For example, `03/04/2024` needs an explicit format.
+- `importers.bank.read_bank_csv(text, mapping)` takes a CSV string and a mapping with required keys `date`, `amount` and `description` giving the corresponding header names. Optional `date_format` is passed to `parse_date`. A missing required key or header raises `KeyError`. Duplicate header names and quoting rejected by `csv.reader` with `strict=True` raise `ValueError`. Return `(rows, errors)`. Each valid row is `{"date": date, "amount": Decimal, "description": str}` with the description field preserved verbatim. For a row with the wrong number of fields or a bad date or amount, skip it and append `(line_number, message)` to `errors`. The number is the physical line where that record starts, with the header on line 1. Ignore empty lines. Use `wrong number of columns`, `ambiguous date`, `invalid date` or `invalid amount` as the message. Check row width first, then date, then amount.
+- `importers.bank.dedupe(rows)` keeps the first of each group of duplicates, in input order. Compare dates and amounts directly. Compare descriptions after lowercasing and collapsing all runs of whitespace to single spaces, with leading and trailing whitespace removed. `importers.bank.write_csv(rows)` returns CSV text with header `date,amount,description`, ISO dates, two-place amounts and standard CSV quoting. Reading it with an identity mapping returns the same rows in the same order, including descriptions with embedded quotes, commas or newlines.
+- CLI. `python -m importers.bank import BANK.csv --mapping MAP.json [--out OUT.csv]` reads UTF-8 CSV and a UTF-8 JSON mapping, skips bad rows and deduplicates the valid rows. Print `imported N, skipped M, duplicates D` on stdout, where `N` is the number of retained rows and `D` the number of valid rows dropped as duplicates. Print each error as `line L: message` on stderr. If `--out` is given, write the retained rows as UTF-8 CSV even when some rows were skipped. `python -m importers.bank validate BANK.csv --mapping MAP.json` prints the same counts and errors without writing a file. Both commands exit 1 if any row was skipped and 0 otherwise. Bad arguments, file errors, malformed CSV or an invalid mapping file exit 2 with a diagnostic on stderr.
+
+## 3. `importers/receipts/` receipt text import
+
+Put the receipt importer's tests in `tests/test_receipts.py`.
+
+- `importers.receipts.parse_receipt(text)` takes one receipt as a string. Strip surrounding whitespace from each line, then strip any surrounding `*`, `|` and whitespace, and ignore lines that become empty. Read item lines as `NAME QTY x UNIT` with an optional `= LINE_TOTAL`. `NAME` is a nonempty description and may contain spaces or digits. Separate it from `QTY` with whitespace. `QTY` is a positive integer. Accept `x`, `X` and `×` as multiplication signs. Whitespace around the multiplication sign and `=` is optional. Preserve item names (including internal whitespace) and item order.
+- Amount tokens in item and summary lines are unsigned, with at least one digit, an optional `$` prefix and at most two digits after a decimal point. Replace `O` and `o` with `0` in these tokens only. Do not replace characters in names or quantities. For each item compute `amount = quantity * unit_price`. An optional `LINE_TOTAL` must equal this amount exactly.
+- Summary lines have the form `SUBTOTAL AMOUNT`, `DISCOUNT AMOUNT`, `TAX AMOUNT` or `TOTAL AMOUNT`, optionally with a colon after the label. Labels are case-insensitive. All item lines precede the summary lines. Require at least one item and exactly one `TOTAL` as the last nonblank line after cleanup. Each other summary label may occur once, in any order before `TOTAL`. Subtotal is the sum of item amounts. If a subtotal is printed, it must equal the computed subtotal. Missing discount and tax default to `0.00`. Subtract the discount and add tax to reconcile with the printed total. The discount cannot exceed the subtotal.
+- Return `{"items": [{"name": str, "quantity": int, "unit_price": Decimal, "amount": Decimal}, ...], "subtotal": Decimal, "discount": Decimal, "tax": Decimal, "total": Decimal}`. Malformed input or a reconciliation failure raises `ValueError` with a message describing the failure.
+- CLI. `python -m importers.receipts parse RECEIPT.txt` prints one JSON object with those keys on stdout, with every Decimal written as a string with two decimal places. `python -m importers.receipts validate RECEIPT.txt` prints `valid receipt` on stdout. Both take a UTF-8 file and exit 0 on success. A parsing or reconciliation error prints `error: <message>` on stderr and exits 1. Bad arguments or file errors print a diagnostic on stderr and exit 2.
+
+## 4. `reports/` report generator
+
+Put the report generator's tests in `tests/test_reports.py`. The input to each function is a list of plain dicts `{"date": "YYYY-MM-DD", "amount": "-12.50", "category": str, "payee": str}`. The amount also accepts integers and Decimals.
+
+- `reports.monthly_summary(txns)` returns dicts `{"month", "income", "spending", "net"}` sorted by month, including any month present in the input. Income sums positive amounts, spending sums the absolute values of negative amounts, and net is income minus spending.
+- `reports.category_breakdown(txns, month)` returns `[(category, spent, percent)]` for spending only, sorted by spent descending then name. Percentages are integers. Floor each exact percentage, then give the remaining percentage points to the largest fractional remainders, breaking ties by the earlier row in output order. Return `[]` if there was no spending in the month.
+- `reports.top_payees(txns, n)` returns up to `n` pairs `(payee, spent)` for spending only, across all months. Sort by spent descending then name. `n=0` returns `[]`, and negative `n` raises `ValueError`.</script>
+<script>
+{
+const NS = "http://www.w3.org/2000/svg";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+DATA.goal = document.getElementById("goaltext").textContent.trim();
+const BOXES = {};
+const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in (a || {})) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const COL = { s1: "--s1", s2: "--s2", s3: "--s3", s3x: "--s3x", s4: "--s4", s5: "--s5", env: "--env", none: "--none" };
+let meas;
+function wrap(text, width, cls) {
+  const words = String(text || "").split(/\s+/).filter(Boolean), lines = []; let cur = "";
+  meas.setAttribute("class", cls);
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w; meas.textContent = t;
+    if (meas.getComputedTextLength() > width && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+const PAD = 12, LH = 17;
+function layout(b, w) {
+  const tw = w - 2 * PAD, rows = [];
+  let pr = 0; if (b.model) { meas.setAttribute("class", "t-meta"); meas.textContent = b.model; pr = Math.max(40, meas.getComputedTextLength() + 18) + 8; }
+  wrap(b.who, tw - pr, "t-who").forEach(t => rows.push({ c: "t-who", t }));
+  if (b.kind === "prompt") {
+    wrap(b.quote, tw, "t-quote").forEach(t => rows.push({ c: "t-quote", t }));
+    wrap(b.facts, tw, "t-body").forEach(t => rows.push({ c: "t-body", t }));
+  } else if (b.kind === "none") {
+    wrap(b.why, tw, "t-none").forEach(t => rows.push({ c: "t-none", t }));
+  } else {
+    for (const [lab, k] of [["Got", "in"], ["Did", "did"], ["Gave", "out"]]) {
+      if (!b[k]) continue;
+      wrap(lab + "  " + b[k], tw, "t-body").forEach((t, i) => rows.push(i ? { c: "t-body", t } : { c: "t-body", t: t.slice(lab.length + 1), lab }));
+    }
+    if (b.meta) wrap(b.meta, tw, "t-meta").forEach(t => rows.push({ c: "t-meta", t }));
+  }
+  return { rows, h: PAD + 4 + rows.length * LH + PAD - 4 };
+}
+function drawBox(g, b, x, y, w, L) {
+  BOXES[b.id] = b;
+  const grp = el("g", { class: "box k-" + b.kind + (b.fail ? " fail" : ""), tabindex: "0", role: "button", "data-id": b.id, "aria-label": b.who + ". Open the detail." }, g);
+  el("rect", { class: "frame", x, y, width: w, height: L.h, rx: 10 }, grp);
+  let ty = y + PAD + 12;
+  L.rows.forEach((r, i) => {
+    const t = el("text", { x: x + PAD, y: ty, class: r.c }, grp);
+    if (r.lab) el("tspan", { class: "t-lab" }, t).textContent = r.lab + "  ";
+    t.appendChild(document.createTextNode(r.t));
+    ty += LH + (r.c === "t-who" && L.rows[i + 1] && L.rows[i + 1].c !== "t-who" ? 2 : 0);
+  });
+  if (b.model) {
+    const pg = el("g", { class: b.model === "code" ? "pl-code" : "pl-llm" }, grp);
+    meas.setAttribute("class", "t-meta"); meas.textContent = b.model;
+    const pw = Math.max(40, meas.getComputedTextLength() + 18);
+    el("rect", { x: x + w - PAD - pw, y: y + 9, width: pw, height: 19, rx: 9.5 }, pg);
+    el("text", { x: x + w - PAD - pw / 2, y: y + 22.5, "text-anchor": "middle" }, pg).textContent = b.model;
+  }
+  if (b.fail) el("text", { x: x + w - 8, y: y + L.h - 8, class: "xmark", "text-anchor": "end" }, grp).textContent = "✕";
+}
+function render(svg, spec) {
+  svg.innerHTML = "";
+  meas = el("text", { x: -9999, y: -9999 }, svg);
+  const W = 1200, FX = 176, FW = 700, DX = FX + FW + 26, DW = W - DX - 12, GAP = 42, LGAP = 32;
+  const defs = el("defs", {}, svg);
+  const mk = el("marker", { id: svg.id + "-ah", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", class: "ahead" }, mk);
+  const gB = el("g", {}, svg), gA = el("g", {}, svg), gX = el("g", {}, svg), gD = el("g", {}, svg);
+  el("text", { x: 14, y: 22, class: "colh" }, svg).textContent = "Phase";
+  el("text", { x: FX, y: 22, class: "colh" }, svg).textContent = "Who did what, in the order it happened (click a box)";
+  el("text", { x: DX, y: 22, class: "colh" }, svg).textContent = "The deliverable at this point";
+  const arrow = (p, q, many, dash, label) => {
+    const mid = many ? q.y - GAP / 2 : p.y + (q.y - p.y) / 2;
+    const d = p.x === q.x ? `M${p.x},${p.y} V${q.y - 1}` : `M${p.x},${p.y} V${mid} H${q.x} V${q.y - 1}`;
+    el("path", { d, class: "arr" + (dash ? " dash" : ""), "marker-end": `url(#${svg.id}-ah)` }, gA);
+  };
+  const lab = (x, y, t) => { if (t) el("text", { x, y, class: "elab" }, gX).textContent = t; };
+  let y = 34, prev = [];
+  for (const band of spec.bands) {
+    const top = y; y += 10;
+    for (const row of band.rows) {
+      const dash = !!band.miss;
+      if (row.aside) {
+        const b = row.box, AW = FW / 2 - 24, L = layout(b, AW);
+        y += 18; drawBox(gX, b, FX + FW - AW, y, AW, L); y += L.h;
+      } else if (row.box) {
+        const b = row.box, L = layout(b, FW), cx = FX + FW / 2;
+        if (prev.length) { y += GAP; prev.forEach(p => arrow(p, { x: cx, y }, prev.length > 1, dash || b.kind === "none")); lab(cx + 10, y - 7, row.edge); }
+        drawBox(gX, b, FX, y, FW, L);
+        prev = [{ x: cx, y: y + L.h }]; y += L.h;
+      } else {
+        const n = row.lanes.length, LG = 16, LW = (FW - (n - 1) * LG) / n;
+        if (prev.length) y += GAP;
+        const y0 = y, bottoms = []; let maxB = y0;
+        row.lanes.forEach((lane, i) => {
+          const lx = FX + i * (LW + LG), cx = lx + LW / 2; let ly = y0;
+          prev.forEach(p => arrow(p, { x: cx, y: ly }, prev.length > 1, dash));
+          lane.forEach((b, j) => {
+            if (j) { ly += LGAP; arrow({ x: cx, y: ly - LGAP }, { x: cx, y: ly }, false, false); lab(cx + 8, ly - LGAP / 2 + 4, b.edge); }
+            const L = layout(b, LW); drawBox(gX, b, lx, ly, LW, L); ly += L.h;
+          });
+          bottoms.push({ x: cx, y: ly }); maxB = Math.max(maxB, ly);
+        });
+        if (prev.length === 1) lab(prev[0].x + 10, prev[0].y + 15, row.edge);
+        prev = bottoms; y = maxB;
+      }
+    }
+    y += 14;
+    // deliverable card
+    const dl = wrap(band.deliv, DW - 24, "d-txt");
+    const dh = 30 + dl.length * 16 + 8;
+    if (top + 10 + dh + 10 > y) y = top + 10 + dh + 10;
+    const c = COL[band.key] || "--none";
+    if (band.miss) {
+      el("rect", { x: 4, y: top + 3, width: W - 8, height: y - top - 6, rx: 12, class: "b-miss" }, gB);
+    } else {
+      el("rect", { x: 0, y: top, width: W, height: y - top, class: "band", style: `fill:color-mix(in srgb, var(${c}) 13%, transparent)` }, gB);
+      el("rect", { x: 0, y: top, width: 4, height: y - top, style: `fill:var(${c})` }, gB);
+    }
+    wrap(band.label, FX - 30, "b-lab").forEach((t, i) => el("text", { x: 16, y: top + 24 + i * 18, class: "b-lab", style: `fill:var(${band.miss ? "--muted" : c})` }, gB).textContent = t);
+    const ln = wrap(band.label, FX - 30, "b-lab").length;
+    wrap(band.sub, FX - 30, "b-sub").forEach((t, i) => el("text", { x: 16, y: top + 24 + ln * 18 + i * 15, class: "b-sub" }, gB).textContent = t);
+    el("rect", { x: DX, y: top + 10, width: DW, height: dh, rx: 8, class: "d-card" }, gD);
+    el("text", { x: DX + 12, y: top + 30, class: "d-head" }, gD).textContent = "Deliverable";
+    dl.forEach((t, i) => el("text", { x: DX + 12, y: top + 48 + i * 16, class: "d-txt" }, gD).textContent = t);
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${y + 10}`);
+  svg.dataset.w = W; svg.dataset.h = y + 10;
+  meas.remove();
+}
+// zoom and pan
+const zoom = {};
+function applyZoom(id) {
+  const svg = document.getElementById(id), z = zoom[id];
+  svg.style.width = (svg.dataset.w * z) + "px"; svg.style.height = (svg.dataset.h * z) + "px";
+}
+function fit(id) {
+  const wrapEl = document.getElementById(id).parentElement;
+  zoom[id] = Math.max(0.8, Math.min(1.25, (wrapEl.clientWidth - 2) / 1200)); applyZoom(id);
+}
+for (const t of document.querySelectorAll(".tools")) t.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const id = t.dataset.for, d = +b.dataset.z;
+  if (!d) fit(id); else { zoom[id] = Math.max(0.4, Math.min(2.5, zoom[id] * (d > 0 ? 1.2 : 1 / 1.2))); applyZoom(id); }
+});
+for (const c of document.querySelectorAll(".canvas")) {
+  let s = null;
+  c.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || e.target.closest(".box")) return; s = { x: e.clientX, y: e.clientY, l: c.scrollLeft, t: window.scrollY }; c.classList.add("drag"); });
+  window.addEventListener("pointermove", e => { if (!s) return; c.scrollLeft = s.l - (e.clientX - s.x); window.scrollTo(window.scrollX, s.t - (e.clientY - s.y)); });
+  window.addEventListener("pointerup", () => { s = null; c.classList.remove("drag"); });
+}
+// detail panel
+const panel = document.getElementById("panel"), pbody = document.getElementById("pbody");
+const add = (p, tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; p.appendChild(e); return e; };
+let selEl = null;
+function openBox(id, g) {
+  const b = BOXES[id]; if (!b) return; const d = b.d || {};
+  pbody.textContent = "";
+  add(pbody, "h3", b.who);
+  add(pbody, "p", b.kind === "none" ? "Did not happen in this run" : b.kind === "code" ? "Kernel code, no model call" : b.kind === "prompt" ? "The input to the run" : "A model call: " + (d.model || b.model) + " via claude -p", "kind");
+  const dl = add(pbody, "dl");
+  const row = (k, v, pre) => { if (!v) return; add(dl, "dt", k); const dd = add(dl, "dd"); if (pre) add(dd, "pre", v); else dd.textContent = v; return dd; };
+  if (b.kind === "prompt") { row("Facts", b.facts); }
+  if (b.kind === "none") row("Why", b.why);
+  row("Got", b.in); row("Did", b.did); row("Gave", b.out); row("Time, cost, tokens", b.meta);
+  if (d.ev && d.ev.length) { add(dl, "dt", "Events in the log"); const cc = add(add(dl, "dd"), "div", null, "chips"); d.ev.forEach(x => add(cc, "span", x)); }
+  row("Prompt file", d.role); row("Code", d.code);
+  row("Input excerpt", d.inEx, true); row("Output excerpt", d.outEx, true);
+  if (d.note) { add(dl, "dt", "Note"); add(add(dl, "dd"), "div", d.note, "note"); }
+  if (d.full === "goal") row("The full goal, exactly as the run received it", DATA.goal, true);
+  panel.hidden = false;
+  if (selEl) selEl.classList.remove("sel"); selEl = g; if (g) g.classList.add("sel");
+  document.getElementById("close").focus();
+}
+function closePanel() { panel.hidden = true; if (selEl) { selEl.classList.remove("sel"); selEl.focus(); } }
+document.getElementById("close").addEventListener("click", closePanel);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) closePanel(); });
+for (const id of ["cA", "cB"]) {
+  const svg = document.getElementById(id);
+  svg.addEventListener("click", e => { const g = e.target.closest(".box"); if (g) openBox(g.dataset.id, g); });
+  svg.addEventListener("keydown", e => { const g = e.target.closest(".box"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openBox(g.dataset.id, g); } });
+}
+// phase table
+const tb = document.getElementById("phaseRows");
+for (const [p, a, b] of DATA.phases) {
+  const tr = add(tb, "tr"); add(tr, "td", p);
+  for (const v of [a, b]) { const td = add(tr, "td"); add(td, "span", v.startsWith("yes") ? "Happened" : "Did not happen", v.startsWith("yes") ? "y" : "n"); const rest = v.replace(/^(yes|no)(: )?/, ""); if (rest) td.appendChild(document.createTextNode(" · " + rest)); }
+}
+const draw = () => { render(document.getElementById("cA"), DATA.A); render(document.getElementById("cB"), DATA.B); fit("cA"); fit("cB"); };
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(draw, draw);
+let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { fit("cA"); fit("cB"); }, 120); });
+ro.observe(document.querySelector("main"));
+}
+</script>
+</body>
+</html>
