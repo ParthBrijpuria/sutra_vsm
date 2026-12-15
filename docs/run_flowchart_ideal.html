@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideal run, every feature</title>
+<meta name="claude:search" content="A hypothetical, made-up run of the Sutra VSM kernel in which every feature in the current code fires once: charter grounding and repair, TASCOI, needs_human, the one-mode chooser and its hard limits, activity modelling, hand out and divide at depth 2, S2 ownership and the interface-change decider, S3 reservations and renegotiation, S3* audit with hollow-test detection and the reviewer, S4 proposals with an S5 accept and refuse, Stage 5 health, diagnosis, restructure, rollback, mid-work divide and promotion, alarms, freeze and report. Each box says who does it, input, output, and why it exists; features that never fired live are marked.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#000000);--surface:light-dark(#f6f6f6,#131313);--chip:light-dark(#ececec,#262626);--border:light-dark(#e2e2e2,#2e2e2e);--border2:light-dark(#cfcfcf,#3a3a3a);
+--fg:light-dark(#0a0a0a,#f5f5f5);--body:light-dark(#262626,#d4d4d4);--muted:light-dark(#5c5c5c,#a3a3a3);--faint:light-dark(#8a8a8a,#7a7a7a);
+--accent:#346bf1;--accent-fg:light-dark(#2856d1,#7da2ff);--err:light-dark(#dc2626,#ff6166);--ok:light-dark(#15803d,#3ecf8e);--warn:light-dark(#b45309,#f5b82e);
+--s1:light-dark(#2f7044,#79b88b);--s2:light-dark(#7a5c17,#cdb26a);--s3:light-dark(#4a66b0,#8fa3d6);--s3x:light-dark(#26696f,#6fb3ba);
+--s4:light-dark(#96502c,#d39a78);--s5:light-dark(#9a4560,#cf8ea2);--env:light-dark(#6b7280,#8a919c);--none:light-dark(#5c5c5c,#a3a3a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--body);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-0.01em;overflow-x:clip}
+a{color:var(--accent-fg);text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code,.mono{font-family:"Geist Mono",ui-monospace,Consolas,monospace;font-size:.88em}
+code{background:var(--chip);padding:1px 5px;border-radius:5px;color:var(--fg);overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+header{padding:40px 0 18px}
+.why{font-size:14px;color:var(--muted);margin:0 0 16px;max-width:110ch}
+.why b{color:var(--fg);font-weight:600}
+h1{color:var(--fg);font-size:clamp(30px,4.4vw,46px);line-height:1.06;letter-spacing:-0.03em;font-weight:600;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:22px 0 0}
+.figs div{background:var(--surface);padding:12px 14px}
+.figs b{display:block;color:var(--fg);font-size:20px;font-weight:600;letter-spacing:-0.02em}
+.figs span{font-size:13px;color:var(--muted)}
+.figs .ok{color:var(--ok)}
+h2{color:var(--fg);font-size:24px;letter-spacing:-0.02em;font-weight:600;margin:34px 0 6px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 12px;max-width:100ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13px;color:var(--muted);padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);margin:18px 0 0}
+.legend .grp{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+.bx{display:inline-block;width:26px;height:14px;border-radius:4px;border:1.5px solid var(--border2);vertical-align:-2px;margin-right:6px;background:var(--surface)}
+.bx.dash{border-style:dashed;border-color:var(--faint);background:transparent}
+.bx.fail{border-color:var(--err)}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;margin-right:6px;vertical-align:1px}
+.pill.llm{background:var(--fg);color:var(--bg)}.pill.code{border:1px solid var(--muted);color:var(--muted)}
+.tools{display:flex;gap:6px;align-items:center;margin:14px 0 8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.tools button{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--border2);border-radius:8px;min-width:40px;height:36px;padding:0 12px;cursor:pointer}
+.tools button:hover{background:var(--chip)}
+.tools .hint{margin-left:6px}
+.canvas{border:1px solid var(--border);border-radius:12px;overflow:auto;background:var(--bg);max-height:none;cursor:grab;touch-action:pan-x pan-y}
+.canvas.drag{cursor:grabbing;user-select:none}
+.canvas svg{display:block}
+svg text{font-family:Inter,system-ui,sans-serif}
+.t-who{font-size:13.5px;font-weight:600;fill:var(--fg)}
+.t-body{font-size:13px;fill:var(--body)}
+.t-lab{fill:var(--muted);font-weight:500}
+.t-meta{font-size:11.5px;fill:var(--faint);font-family:"Geist Mono",ui-monospace,monospace}
+.t-none{font-size:13px;fill:var(--muted)}
+.t-quote{font-size:14px;fill:var(--fg)}
+.box rect.frame{fill:var(--surface);stroke:var(--border2);stroke-width:1.2}
+.box.k-none rect.frame{fill:transparent;stroke:var(--faint);stroke-dasharray:6 5}
+.box.k-none .t-who{fill:var(--muted)}
+.box.k-prompt rect.frame{stroke:var(--accent);stroke-width:1.6}
+.box.fail rect.frame{stroke:var(--err);stroke-width:1.8}
+.box{cursor:pointer;outline:none}
+.box:hover rect.frame{stroke:var(--muted)}
+.box.sel rect.frame,.box:focus-visible rect.frame{stroke:var(--accent);stroke-width:2.2}
+.pl-llm rect{fill:var(--fg)}.pl-llm text{fill:var(--bg);font-size:11px;font-weight:600}
+.pl-code rect{fill:none;stroke:var(--muted)}.pl-code text{fill:var(--muted);font-size:11px;font-weight:600}
+.arr{fill:none;stroke:var(--faint);stroke-width:1.4}
+.arr.dash{stroke-dasharray:5 5}
+.ahead{fill:var(--faint)}
+.elab{font-size:11.5px;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.band{stroke:none}
+.b-lab{font-size:14px;font-weight:600}
+.b-sub{font-size:11.5px;fill:var(--muted)}
+.b-miss{fill:none;stroke:var(--faint);stroke-dasharray:6 5}
+.d-card{fill:var(--bg);stroke:var(--border)}
+.d-txt{font-size:12.5px;fill:var(--body)}
+.d-head{font-size:11.5px;fill:var(--muted);font-weight:600}
+.colh{font-size:12px;fill:var(--muted);font-weight:600}
+.xmark{fill:var(--err);font-size:15px;font-weight:700}
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border2);z-index:20;overflow:auto;padding:18px 20px 40px;box-shadow:-12px 0 40px rgba(0,0,0,.35)}
+#panel[hidden]{display:none}
+#panel h3{color:var(--fg);font-size:18px;font-weight:600;letter-spacing:-0.02em;margin:4px 40px 4px 0;line-height:1.25}
+#panel .kind{font-size:13px;color:var(--muted);margin:0 0 12px}
+#panel dl{margin:0}
+#panel dt{font-size:12px;font-weight:600;color:var(--muted);margin:14px 0 4px}
+#panel dd{margin:0;font-size:14px;color:var(--body)}
+#panel pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font:12.5px/1.5 "Geist Mono",ui-monospace,monospace;color:var(--body);margin:0;max-height:360px;overflow:auto}
+#panel .chips{display:flex;flex-wrap:wrap;gap:6px}
+#panel .chips span{font:12px "Geist Mono",ui-monospace,monospace;background:var(--chip);color:var(--fg);border-radius:6px;padding:2px 7px}
+#panel .note{border-left:2px solid var(--warn);padding:2px 10px;color:var(--body)}
+#close{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:8px;border:1px solid var(--border2);background:var(--bg);color:var(--fg);font-size:20px;cursor:pointer}
+@media(max-width:700px){#panel{top:auto;height:72vh;width:100vw;border-left:0;border-top:1px solid var(--border2);border-radius:14px 14px 0 0}}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0 0}
+.notes div{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--surface);font-size:14.5px}
+.notes b{color:var(--fg);display:block;margin-bottom:4px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.scroll{overflow-x:auto;border:1px solid var(--border);border-radius:12px;margin:10px 0}
+th{text-align:left;color:var(--fg);font-weight:600;background:var(--surface);border-bottom:1px solid var(--border);padding:8px 12px;white-space:nowrap}
+td{border-bottom:1px solid var(--border);padding:8px 12px;vertical-align:top}
+tr:last-child td{border-bottom:0}
+.y{color:var(--ok)}.n{color:var(--muted)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padding:20px 0 48px;margin-top:40px}
+@media(max-width:600px){table{font-size:13px}td,th{padding:7px 8px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+.banner{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:14.5px;color:var(--fg)}
+.banner a{color:var(--accent-fg)}
+.t-why{font-size:12.5px;fill:var(--body);font-style:italic}
+.t-nl{font-size:11.5px;font-weight:600;fill:var(--warn);font-family:"Geist Mono",ui-monospace,monospace}
+.box.nl .frame{stroke:var(--warn);stroke-dasharray:6 4}
+.nlk{display:inline-block;width:22px;height:13px;border:1.5px dashed var(--warn);border-radius:4px;vertical-align:-2px;margin-right:6px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="banner" role="note"><b>Hypothetical example.</b> This run never happened. It is a made-up ideal run, built so every feature in today's code (main, commit 3037bea) fires once. All times and costs are illustrative, not measured. For a real trace from the logs, see the first artifact: <a href="https://claude.ai/artifact/R5RYAvnt8GeUSooai7k5eH">One run, step by step</a> (run 91edaebd).</div>
+<h1>One made-up prompt that makes every feature fire: who does what, and why each piece exists</h1>
+<p class="lede">Each box is one step: who does it (kernel code with its file and line on main, or an agent role and model), what it gets, what it gives, and <i>why</i> it exists: the problem it prevents. A dashed amber box is a feature that has <b>never fired in a live run</b> so far. Click a box for the code reference and notes.</p>
+<div class="figs">
+<div><b>9 units</b><span>root, 3 children, 4 at depth 2, 1 promoted task (cap 12)</span></div>
+<div><b>$20</b><span>budget, the maximum; depth 2 needs about $3.60+</span></div>
+<div><b>~$3–4</b><span>illustrative spend</span></div>
+<div><b>~25 min</b><span>illustrative wall clock</span></div>
+<div><b>10 boxes</b><span>show features that never fired live (dashed amber)</span></div>
+</div>
+<div class="legend" aria-label="Legend">
+<span class="grp"><span><span class="sw" style="background:var(--s5)"></span>S5 identity, charter</span><span><span class="sw" style="background:var(--env)"></span>breaking down</span><span><span class="sw" style="background:var(--s1)"></span>S1 units</span><span><span class="sw" style="background:var(--s2)"></span>S2</span><span><span class="sw" style="background:var(--s3)"></span>S3</span><span><span class="sw" style="background:var(--s3x)"></span>S3*</span><span><span class="sw" style="background:var(--s4)"></span>S4</span><span><span class="sw" style="background:var(--none)"></span>start, result</span></span>
+<span class="grp"><span><span class="bx"></span>fires</span><span><span class="nlk"></span>never fired live</span><span><span class="bx dash"></span>cannot fire here</span></span>
+<span class="grp"><span><span class="pill llm">Haiku</span>a model call (claude -p)</span><span><span class="pill code">code</span>kernel code, no model</span></span>
+</div>
+</div></header>
+
+<main class="wrap">
+<h2>The ideal run</h2>
+<p class="sub">Code references are to main at 3037bea (the kernel is unchanged since efd6f5e). Models are today's defaults from <code>engines.yaml</code>: Sonnet for workers, planner, activity modeller, decider, contract writer, parent, S4 and diagnosis; Haiku for charter, chooser, reviewer and driver labeller. Arrows inside a lane are the order within that unit; the three lanes run in parallel.</p>
+<div class="tools" data-for="cA"><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="0">Fit width</button><span class="hint">Drag to pan. Click any box for detail.</span></div>
+<div class="canvas" id="wA"><svg id="cA" role="img" aria-label="Flowchart of a hypothetical run in which every kernel feature fires, grouped into VSM phases, with a deliverable lane on the right."></svg></div>
+
+<h2>Features that cannot all fire in one run, and why</h2>
+<div class="notes">
+<div><b>Hidden acceptance tests</b>Only demo tasks ship them (<code>unit_runner.py:864-872</code>). A free-text prompt has none, and they never change the status anyway.</div>
+<div><b>A child or task cannot ask the human</b>Only the root pauses for needs_human (<code>child.py:322-327</code>), so the open question has to come from the root charter.</div>
+<div><b>One mode per unit</b>The chooser picks one of work alone, hand out or divide per unit, so hand out (c1) and divide (root, c2) have to happen in different units.</div>
+<div><b>Monitoring needs a managed unit</b>Health, diagnosis and restructure poll from hand out and divide (<code>delegate.py:707, 994</code>, <code>org.py:339, 958</code>); a unit that works alone (c2.a, c2.b) is never monitored.</div>
+<div><b>One mid-work divide per unit</b><code>midwork.py:51</code>. c3 uses it; it cannot divide again mid-work.</div>
+<div><b>S5 at the root, a known bug</b>At the root <code>ctx.owns</code> is None, so <code>s5.py:84-87</code> refuses every proposal that names paths. The accepted S4 proposal is therefore placed in c2, a child; at the root only path-free proposals (budget, ask the human) can get through.</div>
+</div>
+
+<h2>Phases at a glance</h2>
+<div class="scroll"><table>
+<thead><tr><th>Phase</th><th>What fires</th></tr></thead>
+<tbody id="phaseRows"></tbody>
+</table></div>
+
+<h2>Never fired live</h2>
+<p class="sub">From the real logs (see the architecture walkthrough): health signals, diagnosis, restructure, rollback, mid-work divide, task promotion, renegotiation and a requirement added by the human have each fired 0 times. No unit has divided below depth 1, and no divided run has reached done. The one-mode chooser fired once and chose work alone, so a chooser choosing hand out or divide, or a refused choice, has not happened live. No S4 proposal is confirmed accepted by S5. The decider fired once and rejected. 5 alarms were raised; none reached a human.</p>
+</main>
+
+<aside id="panel" hidden aria-label="Step detail"><button id="close" type="button" aria-label="Close">×</button><div id="pbody"></div></aside>
+
+<footer><div class="wrap">Source: <code>docs/run_flowchart_ideal.html</code> and <code>docs/run_flowchart_ideal.md</code> in the repo. Hypothetical: every number is illustrative. Code references: main at 3037bea.</div></footer>
+
+<script type="application/json" id="data">
+{
+"phases": [
+[
+"1 Identity of the organisation (S5, TASCOI)",
+"charter writer, grounding, repair, TASCOI, open question → needs_human"
+],
+[
+"2 Breaking the work down",
+"planner prefetch, activity modeller, drivers, evaluator, chooser with hard limits"
+],
+[
+"3 The charter",
+"frozen charter, functions table"
+],
+[
+"4 Forming the S1 units",
+"root divides into 3; c1 hands out; c2 divides again (depth 2); c3 works alone"
+],
+[
+"5 S2",
+"registry and contracts, one owner per file, interface-change decider"
+],
+[
+"6 S3",
+"carve, reservations, task shares, renegotiation, budget refusal"
+],
+[
+"7 S3*",
+"safe_pytest, hollow and text-only test detection, reviewer, rework, spot checks, integration audit"
+],
+[
+"8 S4 and Stage 5",
+"S4 accept and refuse, S5 check, health, diagnosis, restructure, rollback, mid-work divide, promote, alarms"
+],
+[
+"9 Result",
+"freeze, report; hidden tests cannot fire for a free-text prompt"
+]
+],
+"A": {
+"bands": [
+{
+"key": "none",
+"label": "Start",
+"sub": "intake, kernel code",
+"deliv": "Empty work folder: a fresh git repo, nothing else.",
+"rows": [
+{
+"box": {
+"id": "prompt",
+"kind": "prompt",
+"who": "The example prompt (made up)",
+"quote": "“Build a personal finance toolkit in Python, standard library only, no network: ledger/ (expense book, budgets), importers/bank/ and importers/receipts/ (each with a CLI), reports/ (monthly summary, category breakdown), and a static web/ dashboard (web/index.html, web/app.js, tested with node --test) that renders a reports JSON export. The packages share only plain data. Should the ledger also keep a history file on disk?”",
+"facts": "Budget $20 (the maximum), so the children can afford a second level. Mode auto. Later the human adds two requirements while it runs.",
+"d": {
+"code": "ui/server/app.py:348-380 (POST /api/runs), cli.py:32-74",
+"why": "One front door for the UI and the terminal, with a budget range check ($0.10–$20, unit_runner.py:549) and one active run at a time. Without it two runs could spend the same quota and write the same index.",
+"note": "The open question at the end is on purpose: it makes the charter stop and ask the human. $20 is chosen because depth 2 needs roughly $3.60 or more at the root (choice.py:159-162)."
+}
+}
+},
+{
+"edge": "goal + $20",
+"box": {
+"id": "setup",
+"kind": "code",
+"model": "code",
+"who": "Run setup",
+"in": "goal, budget",
+"did": "run folder, event log, budget ledger ($20, 2×turns, 3×time), sandbox in a Job Object",
+"out": "ledger + sandbox → charter",
+"why": "Every later step needs one append-only record and one money counter. Without the ledger nothing could refuse a call that overspends; without the sandbox agents would write in the real repo.",
+"meta": "illustrative: t 0–1 s · no cost",
+"d": {
+"code": "kernel/unit_runner.py:552-620; sandbox/manager.py:396-431 (Job Object 4096 MB, 64 processes); kernel/tasks.py:69-81"
+}
+}
+}
+]
+},
+{
+"key": "s5",
+"label": "Identity of the organisation",
+"sub": "phase 1 · S5 · TASCOI",
+"deliv": "Nothing built. A draft of what is being made and for whom.",
+"rows": [
+{
+"edge": "goal",
+"box": {
+"id": "ch0",
+"kind": "llm",
+"model": "Haiku",
+"who": "Charter writer",
+"in": "the goal",
+"did": "drafts transformation, customer, done checks, constraints, rights, and one open question (the history file)",
+"out": "draft → grounding",
+"why": "Turns free text into a checkable contract. Without it there is nothing to audit against, and “done” would be whatever the worker says.",
+"meta": "illustrative: 60 s · $0.01",
+"d": {
+"role": "roles/charter.md (engines.yaml:40-43, haiku, 6 turns)",
+"code": "kernel/unit_runner.py:338-389"
+}
+}
+},
+{
+"edge": "draft",
+"box": {
+"id": "gr",
+"kind": "code",
+"model": "code",
+"who": "S5 grounding + repair request",
+"in": "draft + goal",
+"did": "keeps items whose source quote matches the goal (85%, numbers and negations exact); 3 have no real source → one repair call; then removes what is still invented",
+"out": "problems → charter writer",
+"why": "A model adds scope nobody asked for. Without grounding, invented requirements become done checks, and the run spends money building them.",
+"meta": "illustrative: <1 s · no cost",
+"d": {
+"code": "kernel/charter.py:153-159, 209-228, 254-282 (uncovered goal sentences 235-251)",
+"note": "Live: charter_repair and invented_scope both fired in real runs (91edaebd, 830da318)."
+}
+}
+},
+{
+"edge": "3 problems",
+"box": {
+"id": "ch1",
+"kind": "llm",
+"model": "Haiku",
+"who": "Charter writer, repair round",
+"in": "draft + 3 problems",
+"did": "rewrites the 3 items with real quotes",
+"out": "repaired draft",
+"why": "One repair is cheaper than failing the run on a wording slip.",
+"meta": "illustrative: 60 s · $0.015",
+"d": {
+"role": "roles/charter.md"
+}
+}
+},
+{
+"edge": "repaired draft",
+"box": {
+"id": "tascoi",
+"kind": "code",
+"model": "code",
+"who": "TASCOI + functions-table row",
+"in": "repaired draft",
+"did": "T and C from the model; A, S, O, I filled by code; adds the root's row of rights",
+"out": "identity → charter",
+"why": "Names what the unit transforms, for whom and who owns it, so later checks (child charters, S5) have an anchor. Honest note: today A, S, O, I are placeholders and nothing reads them back.",
+"meta": "illustrative: <1 s",
+"d": {
+"code": "kernel/charter.py:165-191; kernel/functions.py:75-108"
+}
+}
+},
+{
+"edge": "1 open question",
+"box": {
+"id": "nh",
+"kind": "code",
+"model": "code",
+"who": "Pause: needs_human",
+"in": "open question “keep a history file?”",
+"did": "saves state, run status needs_human; the human answers “no, in-memory only” in the UI; the run resumes with the answer as a clarification",
+"out": "clarification → charter",
+"why": "Some decisions belong to the human. Without the pause the model would guess, and a wrong guess (a disk file) changes the scope.",
+"meta": "illustrative: paused until answered",
+"d": {
+"code": "kernel/unit_runner.py:804-841 (pause), 623-660 answer_unit (resume)",
+"note": "Live: 5 runs paused, 2 were answered."
+}
+}
+}
+]
+},
+{
+"key": "s5",
+"label": "The charter",
+"sub": "phase 3 · S5 policy",
+"deliv": "The target: about 90 done checks and 5 named test files (ledger, bank, receipts, reports, web).",
+"rows": [
+{
+"edge": "grounded + answered",
+"box": {
+"id": "charter",
+"kind": "code",
+"model": "code",
+"who": "Charter frozen",
+"in": "grounded draft + clarification",
+"did": "goal, done checks, constraints (stdlib only, no network), budget $20, rights (may decide / must ask / never)",
+"out": "charter → every later step",
+"why": "One fixed contract for every unit, task and reviewer. Without it each worker would read the goal its own way.",
+"meta": "illustrative",
+"d": {
+"code": "kernel/unit_runner.py:338-389 (charter_set)"
+}
+}
+}
+]
+},
+{
+"key": "env",
+"label": "Breaking the work down",
+"sub": "phase 2 · evidence, then the choice",
+"deliv": "A shape: 9 activities over 4 top folders.",
+"rows": [
+{
+"edge": "charter",
+"lanes": [
+[
+{
+"id": "pre",
+"kind": "llm",
+"model": "Sonnet",
+"who": "Planner prefetch (background)",
+"in": "charter",
+"did": "drafts a task plan in parallel, in case the unit hands out",
+"out": "draft plan → chooser evidence",
+"why": "Hand out needs a valid plan; starting it early saves a minute. Honest note: it does not read the activity model.",
+"meta": "illustrative: 30 s · $0.07",
+"d": {
+"role": "roles/planner.md",
+"code": "kernel/delegate.py:79-96"
+}
+}
+],
+[
+{
+"id": "act",
+"kind": "llm",
+"model": "Sonnet",
+"who": "Activity modeller",
+"in": "charter",
+"did": "9 activities with outputs, done checks, dependencies; code validates the graph",
+"out": "activity graph",
+"why": "VIPLAN step: what must be done, separate from who does it. Without it the evaluator has nothing to group into units.",
+"meta": "illustrative: 15 s · $0.06",
+"d": {
+"role": "roles/activity_modeller.md",
+"code": "kernel/activities.py:141-166"
+}
+},
+{
+"id": "drv",
+"kind": "llm",
+"model": "Haiku",
+"edge": "activities",
+"who": "Drivers: code + labeller",
+"in": "activities",
+"did": "code: areas and coupling; Haiku: technology, customer, time, decision load",
+"out": "drivers",
+"why": "Coupling and area decide which groupings are cheap to split. Honest note: customer and time are never used.",
+"meta": "illustrative: 5 s · $0.001",
+"d": {
+"role": "roles/driver_labeller.md",
+"code": "kernel/drivers.py:53-133, 163-186"
+}
+}
+]
+]
+},
+{
+"edge": "evidence",
+"box": {
+"id": "eval",
+"kind": "code",
+"model": "code",
+"who": "Evaluator (size rule + scores)",
+"in": "plan, activities, drivers, $19.9 left",
+"did": "job is big enough (≥8 checks, ≥3 files); scores work alone, hand out, divide by area; marks each rule HARD or advice",
+"out": "candidates with rules → chooser",
+"why": "Gives the chooser facts (coupling, breaking point 14, money per child) instead of a hunch. Without it the choice is unaccountable.",
+"meta": "illustrative: <1 s",
+"d": {
+"code": "kernel/choice.py:122-142; kernel/mode.py:71-91, 244-389"
+}
+}
+},
+{
+"edge": "candidates",
+"box": {
+"id": "chooser",
+"kind": "llm",
+"model": "Haiku",
+"who": "Chooser (the unit's choice) + hard-limit check",
+"in": "candidates, HARD and advice rules",
+"did": "1st answer: hand out → code refuses (HARD: the prefetched plan has width 1, nothing runs in parallel). 2nd answer: divide 3 by area → all HARD rules pass",
+"out": "divide 3 → registry",
+"why": "The unit chooses its own structure (S1 autonomy) but code guards the limits. Without the check a model could hand out a plan with no parallel parts, or create a child with less than $0.50.",
+"meta": "illustrative: 2 × 8 s · $0.004",
+"nl": true,
+"d": {
+"role": "roles/chooser.md",
+"code": "kernel/choice.py:201-278 (prompt), 343-358 check_hand_out, 384-430 check_divide; HARD rules kernel/mode.py:353, :56 MAX_ATTEMPTS=3 then work_myself",
+"note": "Live, the one-mode chooser fired once (4c54ba5d) and chose work_myself. A chooser choosing divide or hand out, and a refused choice, have never happened live."
+}
+}
+}
+]
+},
+{
+"key": "s2",
+"label": "S2 for the children",
+"sub": "phase 5 · contracts before building",
+"deliv": "A registry of 3 interfaces (the JSON export shape, two importer row shapes).",
+"rows": [
+{
+"edge": "3 groupings",
+"box": {
+"id": "reg",
+"kind": "llm",
+"model": "Sonnet",
+"who": "Registry (parent) + contract writer",
+"in": "3 groupings",
+"did": "agrees the interfaces between children before building; writes each child's title and customer (code builds the rest of the charter)",
+"out": "child charters + registry",
+"why": "Children never talk to each other. Without an agreed contract up front, the web page and reports would disagree on the JSON shape.",
+"meta": "illustrative: 10 s · $0.08",
+"d": {
+"role": "roles/parent.md, roles/contract_writer.md",
+"code": "kernel/org.py:182-202"
+}
+}
+}
+]
+},
+{
+"key": "s3",
+"label": "S3: carve and admit",
+"sub": "phase 6 · and the S5 check of each child",
+"deliv": "Nothing built yet. $5 set aside per child.",
+"rows": [
+{
+"edge": "child charters",
+"box": {
+"id": "carve",
+"kind": "code",
+"model": "code",
+"who": "S5 child check, admission, carve",
+"in": "3 child charters",
+"did": "S5: each child's sources trace to the original goal; tree admits (depth ≤3, ≤12 units, ≤8 live); carve left×0.75÷3 = $5 each, held as a reservation",
+"out": "charter + $5 + file slice → each child",
+"why": "Stops a child inventing its own goal, stops runaway recursion, and keeps a 25% reserve for integration. Without the carve one child could spend everything.",
+"meta": "illustrative: <1 s",
+"d": {
+"code": "kernel/s5.py:95-109; kernel/tree.py:90-100; kernel/org.py:266-294; kernel/child.py:88-103; kernel/ledger.py:74-108"
+}
+}
+}
+]
+},
+{
+"key": "s1",
+"label": "S1: three children at depth 1",
+"sub": "phase 4 · each runs the same pipeline",
+"deliv": "Building: ledger/ + reports/ (c1), importers/ (c2), web/ (c3).",
+"rows": [
+{
+"edge": "run_child × 3",
+"lanes": [
+[
+{
+"id": "c1",
+"kind": "code",
+"model": "code",
+"who": "c1 ledger + reports: chooses hand out",
+"in": "charter, $5",
+"did": "own chooser (Haiku) picks hand out; planner (Sonnet) makes 4 tasks T1–T4",
+"out": "4 tasks",
+"why": "Each child is a full unit: same choice, same audit. That is the recursion.",
+"meta": "illustrative: 60 s · $0.15",
+"nl": true,
+"d": {
+"code": "kernel/child.py:199-403; kernel/delegate.py:975-1035"
+}
+},
+{
+"id": "own",
+"kind": "code",
+"model": "code",
+"edge": "plan",
+"who": "S2 ownership + share",
+"in": "4 tasks",
+"did": "one owner per file; Edit rules per task; each task reserves left÷(not started+1)",
+"out": "packet + share → 3 workers",
+"why": "Two workers editing one file would overwrite each other; the share stops the first task taking everything.",
+"meta": "illustrative",
+"d": {
+"code": "kernel/s2.py:38-52; kernel/plan.py:189-206; kernel/delegate.py:390-427; kernel/guard.py:69-133"
+}
+},
+{
+"id": "dec",
+"kind": "llm",
+"model": "Sonnet",
+"edge": "T2 need_change",
+"who": "Interface-change decider",
+"in": "T2: “monthly_summary must also return net”",
+"did": "accepts; bumps the interface version; T4 (which uses it) is told",
+"out": "new contract → T2, T4",
+"why": "A contract change must be decided once, by the manager, or two tasks drift apart.",
+"meta": "illustrative: 6 s · $0.03",
+"d": {
+"role": "roles/decider.md",
+"code": "kernel/delegate.py:826-883",
+"note": "Live once (650ff002), where the change was rejected."
+}
+},
+{
+"id": "promo",
+"kind": "code",
+"model": "code",
+"edge": "T3 need_divide",
+"who": "Task promoted to a child unit",
+"in": "T3 (budgets with rollover) says it is too big",
+"did": "T3 becomes unit c1.t3 with its own charter, seeded with T3's files",
+"out": "new unit (depth 2)",
+"why": "A task that is really a project needs its own management, not a bigger budget.",
+"meta": "illustrative",
+"nl": true,
+"d": {
+"code": "kernel/midwork.py:202+ promote_task"
+}
+},
+{
+"id": "health",
+"kind": "code",
+"model": "code",
+"edge": "poll",
+"who": "Health signal → diagnosis",
+"in": "events of c1",
+"did": "budget_ahead_of_progress fires; diagnosis (Sonnet) proposes a local fix first (tighter task packets); the signal persists, so it then proposes a structural split of T4",
+"out": "split proposal → protocol",
+"why": "S3 monitoring: a unit going off-track should be noticed before the money runs out. Structure changes are allowed only after a local fix failed.",
+"meta": "illustrative: diagnosis 20 s · $0.05",
+"nl": true,
+"d": {
+"role": "roles/diagnosis.md",
+"code": "kernel/health.py:140-217; kernel/diagnosis.py:171-250 (withheld until a local fix failed, 200-236); polled from delegate.py:707, 994"
+}
+},
+{
+"id": "restr",
+"kind": "code",
+"model": "code",
+"edge": "proposal",
+"who": "Restructure, then rollback",
+"in": "split of T4",
+"did": "oscillation limits ok; authority from decide.py; pause at a safe point; apply; observe health; health gets worse → roll back",
+"out": "original structure restored",
+"why": "Structure is a hypothesis. Without rollback a bad reorganisation would be permanent; without oscillation limits it could flip-flop.",
+"meta": "illustrative",
+"nl": true,
+"d": {
+"code": "kernel/protocol.py:1391-1449 _submit, 1464-1505 observe/rollback; kernel/oscillation.py:71-94; kernel/decide.py:145-195; kernel/checkpoint.py:159-189"
+}
+}
+],
+[
+{
+"id": "c2",
+"kind": "llm",
+"model": "Haiku",
+"who": "c2 importers: chooses divide again",
+"in": "charter, $5",
+"did": "own evidence and chooser: divide 2 (bank, receipts); $5×0.75÷2 = $1.88 each ≥ $0.50",
+"out": "2 grandchildren (depth 2)",
+"why": "Recursion: the same rule applies at every level, so a big enough part can split again.",
+"meta": "illustrative: 40 s · $0.12",
+"nl": true,
+"d": {
+"code": "kernel/choice.py:159-162 (needs ≥$1.34 left); kernel/org.py:906-996",
+"note": "Live, nothing ever divided below depth 1."
+}
+},
+{
+"id": "c2a",
+"kind": "llm",
+"model": "Sonnet",
+"edge": "carve $1.88 each",
+"who": "c2.a bank · c2.b receipts (depth 2)",
+"in": "charter each",
+"did": "each works alone (one worker), audit, report",
+"out": "owned files merged into c2",
+"why": "Leaf units do the actual work under the same audit.",
+"meta": "illustrative: 120 s · $0.20",
+"d": {
+"role": "roles/worker.md",
+"code": "kernel/unit_runner.py:712-748"
+}
+},
+{
+"id": "reneg",
+"kind": "code",
+"model": "code",
+"edge": "commitment samples",
+"who": "Renegotiation",
+"in": "c2.b at 65% spent, 30% done (drift 0.5)",
+"did": "one renegotiation: budget moved from c2's reserve, at most +50%",
+"out": "bigger carve for c2.b",
+"why": "Equal carves are a guess. Without renegotiation a child that drew the hard part fails while siblings return unspent money.",
+"meta": "illustrative",
+"nl": true,
+"d": {
+"code": "kernel/org.py:585-646 (_renegotiate 612); thresholds org.py:79-80"
+}
+},
+{
+"id": "s4acc",
+"kind": "llm",
+"model": "Sonnet",
+"edge": "2 rejections",
+"who": "S4 proposal → S5 accepts",
+"in": "c2.a's interface change rejected twice",
+"did": "S4 proposes a new row shape inside c2's own paths and budget; S5 code accepts",
+"out": "accepted change → c2.a",
+"why": "Adaptation: when the same conflict repeats, a model looks at the whole picture instead of a third blind retry.",
+"meta": "illustrative: 15 s · $0.06",
+"nl": true,
+"d": {
+"role": "roles/s4.md",
+"code": "kernel/s4.py:100-136 triggers, 183-221 call; kernel/s5.py:45-92",
+"note": "Live: 4 S4 triggers, 2 proposals; the only root proposal was refused. An accepted proposal is not confirmed live."
+}
+}
+],
+[
+{
+"id": "c3",
+"kind": "llm",
+"model": "Sonnet",
+"who": "c3 web: works alone",
+"in": "charter, $5",
+"did": "chooser picks work_myself; one worker starts web/index.html",
+"out": "worker answers need_divide",
+"why": "A small-looking job can turn out big; the worker can say so.",
+"meta": "illustrative: 90 s · $0.25",
+"d": {
+"role": "roles/chooser.md, roles/worker.md"
+}
+},
+{
+"id": "mid",
+"kind": "code",
+"model": "code",
+"edge": "need_divide",
+"who": "Mid-work divide",
+"in": "“page shell and app.js are separate, with their own tests”",
+"did": "authority and limits checked; c3 becomes a parent of c3.a (shell) and c3.b (app.js), seeded with the written files",
+"out": "2 new units",
+"why": "Lets a unit restructure after it learns the job's real size, without throwing away the work.",
+"meta": "illustrative",
+"nl": true,
+"d": {
+"code": "kernel/midwork.py:106-155 (at most 1 per unit, :51)"
+}
+},
+{
+"id": "budget",
+"kind": "code",
+"model": "code",
+"edge": "spend",
+"who": "Ledger refuses a call",
+"in": "c3.b's last fix call",
+"did": "less than $0.01 left in its carve: call refused; alarm budget_exhausted → routed to c3",
+"out": "c3.b reports what it has",
+"why": "Nothing can overspend by starting. Without the refusal a call would run on money that isn't there.",
+"meta": "illustrative",
+"d": {
+"code": "kernel/ledger.py:60-72; kernel/alarms.py:19, 55-108"
+}
+}
+]
+]
+}
+]
+},
+{
+"key": "s3x",
+"label": "S3* at the root",
+"sub": "phase 7 · audit, review, rework",
+"deliv": "All parts merged: ~30 files. Round 1: 1 hollow test, 1 text-only web test, 2 high review findings. After rework: all tests pass.",
+"rows": [
+{
+"edge": "children merged",
+"box": {
+"id": "spot",
+"kind": "code",
+"model": "code",
+"who": "Merge + spot checks",
+"in": "each finished child",
+"did": "merge under a lock; re-run each child's done checks on the merged result",
+"out": "merged work",
+"why": "A child's PASS was earned in its own copy; it must still hold after siblings' files land.",
+"meta": "illustrative",
+"d": {
+"code": "kernel/org.py:421-537, 731-779"
+}
+}
+},
+{
+"edge": "merged work",
+"box": {
+"id": "au",
+"kind": "code",
+"model": "code",
+"who": "Code audit on a clean copy",
+"in": "merged work",
+"did": "safe_pytest and node --test, jailed; every done check needs a passing test_dcN; a test still passing with the code emptied is hollow (1 found); a web test that only reads app.js as text is flagged (1 found); imports; scope",
+"out": "FAIL → rework",
+"why": "Models claim done. These checks make tests prove the code works; without them a run passes on tests that test nothing.",
+"meta": "illustrative: 20 s · no cost",
+"d": {
+"code": "kernel/audit.py:356-393, :95 (hollow), 182-302 (text-only); sandbox/manager.py:523-553 safe_pytest, 579-609 safe_node_test"
+}
+}
+},
+{
+"edge": "failures",
+"box": {
+"id": "rw",
+"kind": "llm",
+"model": "Haiku",
+"who": "Rework round 1",
+"in": "failed checks, routed to their owners",
+"did": "the owners fix the hollow and text-only tests",
+"out": "fixed work → audit",
+"why": "One audit failure should cost one fix, not the whole run.",
+"meta": "illustrative: 60 s · $0.03",
+"d": {
+"code": "kernel/delegate.py:183 split_fixes; kernel/unit_runner.py:712-748"
+}
+}
+},
+{
+"edge": "",
+"box": {
+"id": "rev",
+"kind": "llm",
+"model": "Haiku",
+"who": "Fresh reviewer",
+"in": "charter + diff (only after code checks pass)",
+"did": "2 high: reports ignore the human's CSV requirement; web/app.js never calls the export",
+"out": "FAIL (2nd failure) → S4 + alarm",
+"why": "Catches what tests can't: code that meets the tests but not the charter. Without it 62fd9a8d-style fake tests pass.",
+"meta": "illustrative: 100 s · $0.03",
+"d": {
+"role": "roles/reviewer.md",
+"code": "kernel/unit_runner.py:510-519; kernel/audit.py:422-425"
+}
+}
+}
+]
+},
+{
+"key": "s4",
+"label": "S4 and S5 at the root",
+"sub": "phase 8 · signals, proposals, alarms",
+"deliv": "Unchanged while S4 decides.",
+"rows": [
+{
+"edge": "2nd failed audit",
+"box": {
+"id": "s4root",
+"kind": "llm",
+"model": "Sonnet",
+"who": "S4 proposals → S5 refuses one",
+"in": "2 failed audits + the human's requirement “also export CSV” (and “switch to SQLite”)",
+"did": "proposal 1: give c1 $6 more → S5 refuses (over budget). Proposal 2: the SQLite request changes the goal → S5 sends it to the human (needs_human again; the human says no). The CSV requirement is accepted as in scope.",
+"out": "refusal + accepted requirement → rework",
+"why": "S4 suggests, S5 code rules, so adaptation can't change the goal or spend money the unit doesn't have.",
+"meta": "illustrative: 15 s · $0.06",
+"nl": true,
+"d": {
+"role": "roles/s4.md",
+"code": "kernel/s4.py:100-136, 183-221; kernel/s5.py:45-92 (budget refusal 88-91)",
+"note": "Known bug: at the root ctx.owns is None, so s5.py:84-87 refuses every proposal that names paths (seen in 4c54ba5d). A requirement added by the human has never happened live."
+}
+}
+},
+{
+"edge": "",
+"box": {
+"id": "alarm",
+"kind": "code",
+"model": "code",
+"who": "Alarm “blocked”",
+"in": "audit failed twice",
+"did": "routed to the lowest unit with the right: the root itself; rate limit 3 per unit",
+"out": "logged; retry rules apply",
+"why": "A pain signal that bypasses normal reporting. Honest note: live, it goes back to the unit that raised it; it is not yet a real bypass to the human.",
+"meta": "illustrative",
+"d": {
+"code": "kernel/alarms.py:19-21, 55-108, 119-140",
+"note": "Live: 5 alarms, none reached a human."
+}
+}
+},
+{
+"edge": "",
+"box": {
+"id": "rw2",
+"kind": "llm",
+"model": "Haiku",
+"who": "Rework round 2 + review",
+"in": "review findings + CSV requirement",
+"did": "c1 adds CSV export, c3 calls the export; audit and fresh review pass",
+"out": "PASS → freeze",
+"why": "Second and last allowed round (2 rework rounds per unit).",
+"meta": "illustrative: 150 s · $0.06",
+"d": {
+"code": "kernel/tasks.py:20 (2 rounds)"
+}
+}
+}
+]
+},
+{
+"key": "none",
+"label": "Result",
+"sub": "phase 9",
+"deliv": "Final: ~30 files across ledger/, importers/, reports/, web/ and tests/; every done check has a passing, non-hollow test.",
+"rows": [
+{
+"edge": "PASS",
+"box": {
+"id": "freeze",
+"kind": "code",
+"model": "code",
+"who": "Freeze and report",
+"in": "verdicts, ledger, events",
+"did": "freeze files + diff; report.json built from data, status from checks (done); spend, open issues, structure",
+"out": "deliverable + report → UI",
+"why": "The status must come from evidence, not from a worker's claim. Without it false “done” claims reach the user.",
+"meta": "illustrative: total ~25 min · ~$3–4 of $20",
+"d": {
+"code": "kernel/unit_runner.py:832-902; kernel/report.py:40-70"
+}
+}
+},
+{
+"aside": true,
+"box": {
+"id": "hidden",
+"kind": "none",
+"who": "Hidden acceptance tests: cannot fire here",
+"why": "They exist only for demo tasks (tasks/demo-*/acceptance_tests). A free-text prompt has none. To see them, run the same idea as a demo task.",
+"d": {
+"code": "kernel/unit_runner.py:864-872; sandbox/isolate.py"
+}
+}
+}
+]
+}
+]
+}
+}
+</script>
+<script>
+{
+const NS = "http://www.w3.org/2000/svg";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const BOXES = {};
+const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in (a || {})) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const COL = { s1: "--s1", s2: "--s2", s3: "--s3", s3x: "--s3x", s4: "--s4", s5: "--s5", env: "--env", none: "--none" };
+let meas;
+function wrap(text, width, cls) {
+  const words = String(text || "").split(/\s+/).filter(Boolean), lines = []; let cur = "";
+  meas.setAttribute("class", cls);
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w; meas.textContent = t;
+    if (meas.getComputedTextLength() > width && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+const PAD = 12, LH = 17;
+function layout(b, w) {
+  const tw = w - 2 * PAD, rows = [];
+  let pr = 0; if (b.model) { meas.setAttribute("class", "t-meta"); meas.textContent = b.model; pr = Math.max(40, meas.getComputedTextLength() + 18) + 8; }
+  wrap(b.who, tw - pr, "t-who").forEach(t => rows.push({ c: "t-who", t }));
+  if (b.nl) rows.push({ c: "t-nl", t: "never fired live" });
+  if (b.kind === "prompt") {
+    wrap(b.quote, tw, "t-quote").forEach(t => rows.push({ c: "t-quote", t }));
+    wrap(b.facts, tw, "t-body").forEach(t => rows.push({ c: "t-body", t }));
+  } else if (b.kind === "none") {
+    wrap(b.why, tw, "t-none").forEach(t => rows.push({ c: "t-none", t }));
+  } else {
+    for (const [lab, k] of [["Got", "in"], ["Did", "did"], ["Gave", "out"]]) {
+      if (!b[k]) continue;
+      wrap(lab + "  " + b[k], tw, "t-body").forEach((t, i) => rows.push(i ? { c: "t-body", t } : { c: "t-body", t: t.slice(lab.length + 1), lab }));
+    }
+    if (b.why) wrap("Why  " + b.why, tw, "t-why").forEach((t, i) => rows.push(i ? { c: "t-why", t } : { c: "t-why", t: t.slice(4), lab: "Why" }));
+    if (b.meta) wrap(b.meta, tw, "t-meta").forEach(t => rows.push({ c: "t-meta", t }));
+  }
+  return { rows, h: PAD + 4 + rows.length * LH + PAD - 4 };
+}
+function drawBox(g, b, x, y, w, L) {
+  BOXES[b.id] = b;
+  const grp = el("g", { class: "box k-" + b.kind + (b.fail ? " fail" : "") + (b.nl ? " nl" : ""), tabindex: "0", role: "button", "data-id": b.id, "aria-label": b.who + ". Open the detail." }, g);
+  el("rect", { class: "frame", x, y, width: w, height: L.h, rx: 10 }, grp);
+  let ty = y + PAD + 12;
+  L.rows.forEach((r, i) => {
+    const t = el("text", { x: x + PAD, y: ty, class: r.c }, grp);
+    if (r.lab) el("tspan", { class: "t-lab" }, t).textContent = r.lab + "  ";
+    t.appendChild(document.createTextNode(r.t));
+    ty += LH + (r.c === "t-who" && L.rows[i + 1] && L.rows[i + 1].c !== "t-who" ? 2 : 0);
+  });
+  if (b.model) {
+    const pg = el("g", { class: b.model === "code" ? "pl-code" : "pl-llm" }, grp);
+    meas.setAttribute("class", "t-meta"); meas.textContent = b.model;
+    const pw = Math.max(40, meas.getComputedTextLength() + 18);
+    el("rect", { x: x + w - PAD - pw, y: y + 9, width: pw, height: 19, rx: 9.5 }, pg);
+    el("text", { x: x + w - PAD - pw / 2, y: y + 22.5, "text-anchor": "middle" }, pg).textContent = b.model;
+  }
+  if (b.fail) el("text", { x: x + w - 8, y: y + L.h - 8, class: "xmark", "text-anchor": "end" }, grp).textContent = "✕";
+}
+function render(svg, spec) {
+  svg.innerHTML = "";
+  meas = el("text", { x: -9999, y: -9999 }, svg);
+  const W = 1200, FX = 176, FW = 700, DX = FX + FW + 26, DW = W - DX - 12, GAP = 42, LGAP = 32;
+  const defs = el("defs", {}, svg);
+  const mk = el("marker", { id: svg.id + "-ah", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", class: "ahead" }, mk);
+  const gB = el("g", {}, svg), gA = el("g", {}, svg), gX = el("g", {}, svg), gD = el("g", {}, svg);
+  el("text", { x: 14, y: 22, class: "colh" }, svg).textContent = "Phase";
+  el("text", { x: FX, y: 22, class: "colh" }, svg).textContent = "Who does what, and why it exists (click a box)";
+  el("text", { x: DX, y: 22, class: "colh" }, svg).textContent = "The deliverable at this point";
+  const arrow = (p, q, many, dash, label) => {
+    const mid = many ? q.y - GAP / 2 : p.y + (q.y - p.y) / 2;
+    const d = p.x === q.x ? `M${p.x},${p.y} V${q.y - 1}` : `M${p.x},${p.y} V${mid} H${q.x} V${q.y - 1}`;
+    el("path", { d, class: "arr" + (dash ? " dash" : ""), "marker-end": `url(#${svg.id}-ah)` }, gA);
+  };
+  const lab = (x, y, t) => { if (t) el("text", { x, y, class: "elab" }, gX).textContent = t; };
+  let y = 34, prev = [];
+  for (const band of spec.bands) {
+    const top = y; y += 10;
+    for (const row of band.rows) {
+      const dash = !!band.miss;
+      if (row.aside) {
+        const b = row.box, AW = FW / 2 - 24, L = layout(b, AW);
+        y += 18; drawBox(gX, b, FX + FW - AW, y, AW, L); y += L.h;
+      } else if (row.box) {
+        const b = row.box, L = layout(b, FW), cx = FX + FW / 2;
+        if (prev.length) { y += GAP; prev.forEach(p => arrow(p, { x: cx, y }, prev.length > 1, dash || b.kind === "none")); lab(cx + 10, y - 7, row.edge); }
+        drawBox(gX, b, FX, y, FW, L);
+        prev = [{ x: cx, y: y + L.h }]; y += L.h;
+      } else {
+        const n = row.lanes.length, LG = 16, LW = (FW - (n - 1) * LG) / n;
+        if (prev.length) y += GAP;
+        const y0 = y, bottoms = []; let maxB = y0;
+        row.lanes.forEach((lane, i) => {
+          const lx = FX + i * (LW + LG), cx = lx + LW / 2; let ly = y0;
+          prev.forEach(p => arrow(p, { x: cx, y: ly }, prev.length > 1, dash));
+          lane.forEach((b, j) => {
+            if (j) { ly += LGAP; arrow({ x: cx, y: ly - LGAP }, { x: cx, y: ly }, false, false); lab(cx + 8, ly - LGAP / 2 + 4, b.edge); }
+            const L = layout(b, LW); drawBox(gX, b, lx, ly, LW, L); ly += L.h;
+          });
+          bottoms.push({ x: cx, y: ly }); maxB = Math.max(maxB, ly);
+        });
+        if (prev.length === 1) lab(prev[0].x + 10, prev[0].y + 15, row.edge);
+        prev = bottoms; y = maxB;
+      }
+    }
+    y += 14;
+    // deliverable card
+    const dl = wrap(band.deliv, DW - 24, "d-txt");
+    const dh = 30 + dl.length * 16 + 8;
+    if (top + 10 + dh + 10 > y) y = top + 10 + dh + 10;
+    const c = COL[band.key] || "--none";
+    if (band.miss) {
+      el("rect", { x: 4, y: top + 3, width: W - 8, height: y - top - 6, rx: 12, class: "b-miss" }, gB);
+    } else {
+      el("rect", { x: 0, y: top, width: W, height: y - top, class: "band", style: `fill:color-mix(in srgb, var(${c}) 13%, transparent)` }, gB);
+      el("rect", { x: 0, y: top, width: 4, height: y - top, style: `fill:var(${c})` }, gB);
+    }
+    wrap(band.label, FX - 30, "b-lab").forEach((t, i) => el("text", { x: 16, y: top + 24 + i * 18, class: "b-lab", style: `fill:var(${band.miss ? "--muted" : c})` }, gB).textContent = t);
+    const ln = wrap(band.label, FX - 30, "b-lab").length;
+    wrap(band.sub, FX - 30, "b-sub").forEach((t, i) => el("text", { x: 16, y: top + 24 + ln * 18 + i * 15, class: "b-sub" }, gB).textContent = t);
+    el("rect", { x: DX, y: top + 10, width: DW, height: dh, rx: 8, class: "d-card" }, gD);
+    el("text", { x: DX + 12, y: top + 30, class: "d-head" }, gD).textContent = "Deliverable";
+    dl.forEach((t, i) => el("text", { x: DX + 12, y: top + 48 + i * 16, class: "d-txt" }, gD).textContent = t);
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${y + 10}`);
+  svg.dataset.w = W; svg.dataset.h = y + 10;
+  meas.remove();
+}
+// zoom and pan
+const zoom = {};
+function applyZoom(id) {
+  const svg = document.getElementById(id), z = zoom[id];
+  svg.style.width = (svg.dataset.w * z) + "px"; svg.style.height = (svg.dataset.h * z) + "px";
+}
+function fit(id) {
+  const wrapEl = document.getElementById(id).parentElement;
+  zoom[id] = Math.max(0.8, Math.min(1.25, (wrapEl.clientWidth - 2) / 1200)); applyZoom(id);
+}
+for (const t of document.querySelectorAll(".tools")) t.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const id = t.dataset.for, d = +b.dataset.z;
+  if (!d) fit(id); else { zoom[id] = Math.max(0.4, Math.min(2.5, zoom[id] * (d > 0 ? 1.2 : 1 / 1.2))); applyZoom(id); }
+});
+for (const c of document.querySelectorAll(".canvas")) {
+  let s = null;
+  c.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || e.target.closest(".box")) return; s = { x: e.clientX, y: e.clientY, l: c.scrollLeft, t: window.scrollY }; c.classList.add("drag"); });
+  window.addEventListener("pointermove", e => { if (!s) return; c.scrollLeft = s.l - (e.clientX - s.x); window.scrollTo(window.scrollX, s.t - (e.clientY - s.y)); });
+  window.addEventListener("pointerup", () => { s = null; c.classList.remove("drag"); });
+}
+// detail panel
+const panel = document.getElementById("panel"), pbody = document.getElementById("pbody");
+const add = (p, tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; p.appendChild(e); return e; };
+let selEl = null;
+function openBox(id, g) {
+  const b = BOXES[id]; if (!b) return; const d = b.d || {};
+  pbody.textContent = "";
+  add(pbody, "h3", b.who);
+  add(pbody, "p", b.kind === "none" ? "Cannot fire in this example" : b.kind === "code" ? "Kernel code, no model call" : b.kind === "prompt" ? "The input to the run" : "A model call: " + (d.model || b.model) + " via claude -p", "kind");
+  const dl = add(pbody, "dl");
+  const row = (k, v, pre) => { if (!v) return; add(dl, "dt", k); const dd = add(dl, "dd"); if (pre) add(dd, "pre", v); else dd.textContent = v; return dd; };
+  if (b.kind === "prompt") { row("Facts", b.facts); }
+  if (b.nl) { add(dl, "dt", "Live status"); add(add(dl, "dd"), "div", "Never fired in a live run so far.", "note"); }
+  row("Got", b.in); row("Did", b.did); row("Gave", b.out);
+  row(b.kind === "none" ? "Why it cannot fire" : "Why it exists", b.why || (d.why ? "" : null));
+  if (d.why) row("Why it exists", d.why);
+  row("Time, cost (illustrative)", b.meta);
+  if (d.ev && d.ev.length) { add(dl, "dt", "Events in the log"); const cc = add(add(dl, "dd"), "div", null, "chips"); d.ev.forEach(x => add(cc, "span", x)); }
+  row("Prompt file", d.role); row("Code", d.code);
+  row("Input excerpt", d.inEx, true); row("Output excerpt", d.outEx, true);
+  if (d.note) { add(dl, "dt", "Note"); add(add(dl, "dd"), "div", d.note, "note"); }
+  panel.hidden = false;
+  if (selEl) selEl.classList.remove("sel"); selEl = g; if (g) g.classList.add("sel");
+  document.getElementById("close").focus();
+}
+function closePanel() { panel.hidden = true; if (selEl) { selEl.classList.remove("sel"); selEl.focus(); } }
+document.getElementById("close").addEventListener("click", closePanel);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) closePanel(); });
+for (const id of ["cA"]) {
+  const svg = document.getElementById(id);
+  svg.addEventListener("click", e => { const g = e.target.closest(".box"); if (g) openBox(g.dataset.id, g); });
+  svg.addEventListener("keydown", e => { const g = e.target.closest(".box"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openBox(g.dataset.id, g); } });
+}
+// phase table
+const tb = document.getElementById("phaseRows");
+for (const [p, a] of DATA.phases) { const tr = add(tb, "tr"); add(tr, "td", p); add(tr, "td", a); }
+const draw = () => { render(document.getElementById("cA"), DATA.A); fit("cA"); };
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(draw, draw);
+let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { fit("cA"); }, 120); });
+ro.observe(document.querySelector("main"));
+}
+</script>
+</body>
+</html>
