@@ -657,3 +657,20 @@ def test_auto_mode_executes_a_small_job_and_says_why(happy):
 def test_unknown_mode_is_refused(unit_env):
     with pytest.raises(ValueError):
         unit_runner.run_unit("demo-01", mode="sometimes")
+
+
+
+@pytest.mark.xdist_group("happy")
+def test_a_lone_call_holds_only_its_own_turn_cap(happy):
+    """A call with no share held ALL free turns, so a parent call in flight refused its siblings' calls and
+    carves ("60 held by running calls", the unfold retry flake). It now holds at most its role's max_turns."""
+    from kernel import config as cfg
+    role = {"charter": "charter", "choose": "chooser", "work": "worker", "review": "reviewer"}
+    done = [e for e in happy.events if e.type == "call_finished"]
+    assert {e.data["purpose"] for e in done} == set(role)
+    for e in done:
+        from kernel.tasks import load_task
+        cap = cfg.role_config(role[e.data["purpose"]]).max_turns or load_task("demo-01").limits.max_turns
+        held = e.data["ledger"]["reserved_turns"]
+        assert cap and held <= cap, (e.data["purpose"], held, cap)
+    assert any(e.data["ledger"]["reserved_turns"] < 30 for e in done)  # not "everything left"

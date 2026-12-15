@@ -196,6 +196,15 @@ class Ctx:
                           kind="usage", reason=self.gate.reason, refused=purpose, **tag)
             raise UnitStop(UnitStatus.usage_limited, self.gate.reason or "usage limit")
         call_id = str(uuid.uuid4())
+        if reserve_turns is None:  # a lone call can't use more turns than its own cap: hold only that, so a
+            # parent call in flight doesn't block its siblings' calls and carves (the "N held by running calls"
+            # flake in the unfold retry tests: one decide call held all 60 free turns)
+            over = self.options if purpose in ("work", "task") else {}
+            cap = config.role_config(role, engine=over.get("engine"), model=over.get("model")).max_turns \
+                or self.task.limits.max_turns
+            free = self.ledger.left_turns()
+            if cap and free is not None and cap < free:
+                reserve_turns = cap
         held, refused = self.ledger.reserve(call_id, reserve_usd, reserve_turns)
         if refused:
             kind, reason = refused
