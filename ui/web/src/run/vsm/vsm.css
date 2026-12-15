@@ -1,0 +1,209 @@
+/* Run · VSM tab (one mode, part B1). Colours: the --sys-* tokens only (ui/tokens.css). */
+.vsm { display: grid; gap: var(--s-3); min-width: 0; }
+
+.vsm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.vsm-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: 13px; color: var(--fg-muted); }
+.vsm-crumb-run { color: var(--fg-muted); }
+.vsm-crumb { display: inline-flex; align-items: center; gap: 2px; }
+.vsm-crumb-sep { margin: 0 4px; color: var(--fg-faint); }
+.vsm-crumb [aria-current] { color: var(--fg); font-weight: 500; }
+.vsm-crumb-btn { background: none; border: 0; padding: 2px 4px; border-radius: var(--r-sm); color: var(--fg-muted); cursor: pointer; font: inherit; }
+.vsm-crumb-btn:hover { color: var(--fg); background: var(--surface-hover); }
+.vsm-tools { display: flex; align-items: center; gap: var(--s-2); }
+
+.vsm-level-line { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; font-size: 14px; }
+.vsm-level-n { color: var(--fg-muted); }
+.vsm-level-title { font-weight: 600; letter-spacing: -0.01em; }
+.vsm-caption { margin: 0; padding: var(--s-2) var(--s-3); background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--r-md);
+  font-size: 13px; line-height: 1.5; color: var(--fg); }
+
+.vsm-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s-3); min-width: 0; }
+@media (max-width: 960px) { .vsm-main { grid-template-columns: minmax(0, 1fr); } }
+
+.vsm-canvas { position: relative; height: clamp(520px, 70vh, 920px); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--bg); overflow: hidden; touch-action: none;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
+.vsm-svg { display: block; cursor: grab; user-select: none; }
+.vsm-svg:active { cursor: grabbing; }
+.vsm-fewer { position: absolute; right: 12px; bottom: 12px; }
+
+/* --- boxes ------------------------------------------------------------------------------ */
+.vsm-box rect { fill: var(--surface); stroke-width: 2; transition: fill 150ms var(--ease); }
+.vsm-box-title { font-size: 15px; font-weight: 600; fill: var(--fg); }
+.vsm-box-sub { font-size: 11.5px; fill: var(--fg-muted); }
+.vsm-box[role="button"], .vsm-env[role="button"], .vsm-mgmt[role="button"], .vsm-s1[role="button"], .vsm-env-out[role="button"],
+.vsm-alg[role="button"], .vsm-more, .vsm-rail[role="button"] { cursor: pointer; outline: none; }
+.vsm-s5 rect { stroke: var(--sys-s5); } .vsm-s5:hover rect, .vsm-s5:focus-visible rect { fill: var(--sys-s5-bg); }
+.vsm-s4 rect { stroke: var(--sys-s4); } .vsm-s4:hover rect, .vsm-s4:focus-visible rect { fill: var(--sys-s4-bg); }
+.vsm-s3 rect:first-child { stroke: var(--sys-s3); } .vsm-s3:hover rect:first-child, .vsm-s3:focus-visible rect:first-child { fill: var(--sys-s3-bg); }
+.vsm-s3x rect { stroke: var(--sys-s3x); } .vsm-s3x:hover rect, .vsm-s3x:focus-visible rect { fill: var(--sys-s3x-bg); }
+.vsm-s3x .vsm-box-title { fill: var(--sys-s3x); font-size: 14px; }
+.vsm-s2 rect { stroke: var(--sys-s2); } .vsm-s2:hover rect, .vsm-s2:focus-visible rect { fill: var(--sys-s2-bg); }
+.vsm-s2 .vsm-box-title { fill: var(--sys-s2); font-size: 14px; }
+.vsm-box .vsm-bar-bg { fill: var(--sys-s3-bg); stroke: none; }
+.vsm-box .vsm-bar { fill: var(--sys-s3); stroke: none; transition: width 200ms var(--ease); }
+.vsm-box .vsm-bar.is-warn { fill: var(--warn); }
+
+/* --- channels ---------------------------------------------------------------------------- */
+.vsm-ch { fill: none; stroke-width: 2; opacity: .28; transition: opacity 200ms var(--ease); }
+.vsm-ch.is-used { opacity: 1; }
+.vsm-ch-s5 { stroke: var(--sys-s5); }
+.vsm-ch-s4 { stroke: var(--sys-s4); stroke-dasharray: 6 5; }
+.vsm-ch-s34 { stroke: var(--sys-s4); stroke-dasharray: 4 5; opacity: .7; }
+.vsm-ch-s3x, .vsm-ch-s3x-to { stroke: var(--sys-s3x); }
+.vsm-ch-s3x-to { stroke-dasharray: 5 5; }
+.vsm-ch-s2, .vsm-rail { stroke: var(--sys-s2); fill: none; stroke-width: 2.5; }
+.vsm-rail { opacity: .45; } .vsm-rail.is-used { opacity: 1; }
+.vsm-ch-s2-to { stroke: var(--sys-s2); stroke-dasharray: 6 5; }
+.vsm-arrow { fill: var(--sys-s2); }
+.vsm-ch-control { stroke: var(--sys-s3); stroke-dasharray: 3 5; }
+.vsm-ch-env { stroke: var(--sys-env); stroke-dasharray: 5 5; opacity: .9; }
+.vsm-ch-op { stroke: var(--sys-s1); stroke-dasharray: 5 5; }
+
+/* --- environment ------------------------------------------------------------------------- */
+.vsm-env ellipse, .vsm-env-out ellipse { fill: var(--sys-env-bg); stroke: var(--sys-env); stroke-width: 1.5; }
+.vsm-env:hover ellipse, .vsm-env:focus-visible ellipse { stroke-width: 2.5; }
+.vsm-env-text { font-size: 11.5px; fill: var(--fg-muted); font-family: var(--font-mono); }
+.vsm-env-out { opacity: .55; } .vsm-env-out ellipse { stroke-dasharray: 5 5; }
+.vsm-env-out.is-on { opacity: 1; } .vsm-env-out.is-on ellipse { stroke-dasharray: none; }
+.vsm-env-title { font-size: 13px; font-weight: 600; fill: var(--fg-muted); }
+.vsm-env-note { font-size: 11.5px; fill: var(--fg-faint); font-style: italic; }
+
+/* --- S1 ---------------------------------------------------------------------------------- */
+.vsm-s1-ring { fill: none; stroke: var(--sys-s1); stroke-width: 2.5; }
+.vsm-s1-ring.is-pending { stroke-dasharray: 5 5; opacity: .7; }
+.vsm-s1.is-unit .vsm-s1-ring { stroke-width: 3; }
+.vsm-s1:hover .vsm-s1-ring, .vsm-s1:focus-visible .vsm-s1-ring { stroke-width: 4; }
+.vsm-task, .vsm-worker { opacity: .9; }
+.vsm-task-id { font-size: 12px; font-weight: 600; fill: var(--bg); font-family: var(--font-mono); pointer-events: none; }
+.vsm-pending { font-size: 11px; fill: var(--fg-faint); }
+.vsm-s1-label { font-size: 11.5px; fill: var(--fg); font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.vsm-sel { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
+.vsm-unhealthy { fill: var(--warn); stroke: var(--bg); stroke-width: 2; }
+.vsm-s1, .vsm-mgmt, .vsm-env { animation: vsm-pop 260ms var(--ease) both; transform-box: fill-box; transform-origin: center; }
+@keyframes vsm-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+
+.vsm-mgmt rect { fill: var(--surface); stroke: var(--sys-s1); stroke-width: 2; }
+.vsm-mgmt:hover rect, .vsm-mgmt:focus-visible rect { fill: var(--sys-s1-bg); }
+.vsm-mgmt-status { font-size: 12px; font-weight: 500; fill: var(--fg); }
+.vsm-mgmt-spend { font-size: 11.5px; fill: var(--fg-muted); font-family: var(--font-mono); }
+.vsm-mgmt-kind { font-size: 10.5px; fill: var(--fg-faint); }
+
+.vsm-more circle { fill: var(--surface); stroke: var(--sys-s1); stroke-width: 2; }
+.vsm-more text { font-size: 12.5px; font-weight: 600; fill: var(--fg); }
+.vsm-more-env { fill: var(--sys-env-bg) !important; stroke: var(--sys-env) !important; stroke-dasharray: 4 4; }
+.vsm-more-mgmt { fill: var(--surface); stroke: var(--sys-s1); stroke-dasharray: 4 4; }
+.vsm-more:hover circle { fill: var(--sys-s1-bg); }
+
+/* --- algedonic --------------------------------------------------------------------------- */
+.vsm-alg-line { fill: none; stroke: var(--sys-alarm); stroke-width: 2; stroke-dasharray: 6 6; opacity: .65; }
+.vsm-alg-hit { fill: none; stroke: transparent; stroke-width: 14; }
+.vsm-alg-label { font-size: 12.5px; font-weight: 600; fill: var(--sys-alarm); }
+.vsm-alg:hover .vsm-alg-line { opacity: 1; stroke-width: 3; }
+.vsm-alg.is-open .vsm-alg-line { opacity: 1; stroke-width: 3; animation: vsm-alg-flow 900ms linear infinite, vsm-alg-pulse 1.4s ease-in-out infinite; }
+@keyframes vsm-alg-flow { to { stroke-dashoffset: -24; } }
+@keyframes vsm-alg-pulse { 50% { stroke-width: 5; opacity: .55; } }
+
+/* --- the replay step's box glows once ------------------------------------------------------ */
+.is-lit rect, .is-lit .vsm-s1-ring, .is-lit .vsm-alg-line { animation: vsm-lit 900ms var(--ease) both; }
+@keyframes vsm-lit { 0% { filter: drop-shadow(0 0 0 transparent); } 30% { filter: drop-shadow(0 0 6px var(--accent)); } 100% { filter: drop-shadow(0 0 2px var(--accent)); } }
+
+/* --- miniature --------------------------------------------------------------------------- */
+.vsm-mini * { vector-effect: non-scaling-stroke; }
+.vsm-mini-bg { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1; }
+.vsm-mini-env { fill: var(--sys-env-bg); stroke: var(--sys-env); stroke-width: 1; }
+.vsm-mini-box { stroke-width: 1.25; }
+.vsm-mini-box.s5 { fill: var(--sys-s5-bg); stroke: var(--sys-s5); }
+.vsm-mini-box.s4 { fill: var(--sys-s4-bg); stroke: var(--sys-s4); }
+.vsm-mini-box.s3 { fill: var(--sys-s3-bg); stroke: var(--sys-s3); }
+.vsm-mini-box.s3x { fill: var(--sys-s3x-bg); stroke: var(--sys-s3x); }
+.vsm-mini-box.s2 { fill: var(--sys-s2-bg); stroke: var(--sys-s2); }
+.vsm-mini-box.s1 { fill: var(--sys-s1-bg); stroke: var(--sys-s1); }
+.vsm-mini-s1 { fill: none; stroke: var(--sys-s1); stroke-width: 1.5; }
+.vsm-mini-dot { fill: var(--sys-s1); }
+.vsm-mini-line { fill: none; stroke-width: 1; }
+.vsm-mini-line.s3 { stroke: var(--sys-s3); } .vsm-mini-line.s2 { stroke: var(--sys-s2); }
+.vsm-mini-alg { fill: none; stroke: var(--sys-alarm); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
+.vsm-mini-alg.is-open { stroke-width: 2; opacity: 1; }
+
+/* --- tooltip ----------------------------------------------------------------------------- */
+.vsm-tip { position: absolute; z-index: 3; max-width: 300px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-pop); font-size: 12px; line-height: 1.45; }
+.vsm-tip-title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+.vsm-tip-line { color: var(--fg-muted); overflow-wrap: anywhere; }
+.vsm-tip-last { margin-top: 4px; color: var(--fg-faint); font-family: var(--font-mono); font-size: 11px; overflow-wrap: anywhere; }
+.vsm-tip-hint { margin-top: 4px; color: var(--fg-faint); font-size: 11px; }
+
+/* --- side column --------------------------------------------------------------------------- */
+.vsm-side { display: grid; gap: var(--s-3); align-content: start; min-width: 0; }
+.vsm-card { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-3); background: var(--surface); min-width: 0; }
+.vsm-card h3 { margin: 0 0 var(--s-2); font-size: 12px; font-weight: 500; color: var(--fg-muted); text-transform: none; }
+.vsm-card p { margin: 0 0 var(--s-1); font-size: 13px; }
+.vsm-choice-one + .vsm-choice-one { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border); }
+.vsm-choice-when { font-size: 12px !important; color: var(--fg-muted); }
+.vsm-choice-line { font-weight: 500; }
+.vsm-attempts { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); font-size: 12px; }
+.vsm-attempts > li { padding-left: var(--s-2); border-left: 2px solid var(--sys-s3); }
+.vsm-attempts > li.is-refused { border-left-color: var(--err); }
+.vsm-attempts > li.is-ok { border-left-color: var(--ok); }
+.vsm-tool { font-weight: 600; margin-right: 6px; }
+.vsm-verdict { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); }
+.is-refused .vsm-verdict { color: var(--err); } .is-ok .vsm-verdict { color: var(--ok); }
+.vsm-refused { color: var(--err); margin-top: 2px; overflow-wrap: anywhere; }
+.vsm-rules { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; color: var(--fg); overflow-wrap: anywhere; }
+.vsm-rules .is-pass > span:first-child { color: var(--ok); } .vsm-rules .is-fail { color: var(--err); }
+.vsm-rules-more { margin-top: 4px; font-size: 12px; }
+.vsm-rules-more summary { cursor: pointer; color: var(--fg-muted); }
+.vsm-sel-title { font-weight: 600; overflow-wrap: anywhere; }
+.vsm-sel-actions { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+
+.vsm-minimap svg { display: block; overflow: visible; }
+.vsm-mm-edge { fill: none; stroke: var(--border-strong); stroke-width: 1; }
+.vsm-mm-node { cursor: pointer; outline: none; }
+.vsm-mm-node circle { fill: var(--surface); stroke: var(--sys-s1); stroke-width: 1.5; }
+.vsm-mm-node text { font-size: 11.5px; fill: var(--fg-muted); font-family: var(--font-mono); }
+.vsm-mm-node.is-path circle { fill: var(--sys-s1-bg); }
+.vsm-mm-node.is-current circle { fill: var(--sys-s1); }
+.vsm-mm-node.is-current text { fill: var(--fg); font-weight: 600; }
+.vsm-mm-node:hover text, .vsm-mm-node:focus-visible text { fill: var(--fg); text-decoration: underline; }
+
+/* --- legend + replay ----------------------------------------------------------------------- */
+.vsm-legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--fg-muted); }
+.vsm-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.vsm-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.vsm-replay { display: grid; gap: var(--s-2); }
+.vsm-segs { display: flex; gap: 3px; }
+.vsm-seg { flex: 1; height: 6px; border: 0; padding: 0; border-radius: 3px; background: var(--border); cursor: pointer; transition: background 150ms var(--ease); }
+.vsm-seg.is-done { background: var(--sys-s3x); }
+.vsm-seg.is-part { background: linear-gradient(90deg, var(--sys-s3x) 50%, var(--border) 50%); }
+.vsm-seg:hover { background: var(--fg-faint); }
+.vsm-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vsm-replay-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-width: 0; }
+.vsm-step { font-size: 12px; color: var(--fg-muted); }
+.vsm-step-label { font-size: 12px; color: var(--fg-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+
+/* --- skeleton ------------------------------------------------------------------------------ */
+.vsm-skeleton { display: grid; justify-items: center; gap: var(--s-3); padding: var(--s-8) var(--s-4); border: 1px solid var(--border); border-radius: var(--r-md); }
+.vsm-skeleton-rows { display: grid; gap: var(--s-4); }
+.vsm-skeleton-row { display: flex; align-items: center; gap: var(--s-6); }
+
+/* --- side sheet ---------------------------------------------------------------------------- */
+.vsm-evlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.vsm-ev { display: grid; grid-template-columns: 3px auto auto auto minmax(0, 1fr); align-items: center; gap: var(--s-2); width: 100%; text-align: left;
+  background: none; border: 0; border-radius: var(--r-sm); padding: 6px var(--s-2) 6px 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--fg); }
+.vsm-ev:hover { background: var(--surface-hover); }
+.vsm-ev-bar { width: 3px; align-self: stretch; border-radius: 2px; }
+.vsm-ev-tag { font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono); }
+.vsm-ev-time { color: var(--fg-faint); font-size: 11px; }
+.vsm-ev-type { color: var(--fg-muted); font-size: 11px; }
+.vsm-ev-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.vsm-ev-detail { padding: var(--s-2) 0 var(--s-3) var(--s-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vsm-s1, .vsm-mgmt, .vsm-env, .is-lit rect, .is-lit .vsm-s1-ring { animation: none !important; }
+  .vsm-alg.is-open .vsm-alg-line { animation: none; stroke-width: 4; }
+}
+@media (max-width: 720px) {
+  .vsm-canvas { height: 64vh; }
+}

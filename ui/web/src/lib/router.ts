@@ -2,7 +2,7 @@
 //
 //   #/                         Overview
 //   #/runs?status=done         Runs (filters live in the hash query)
-//   #/runs/<id>[/<tab>]        Run page; tab ∈ RUN_TABS. Legacy v1 tabs still work:
+//   #/runs/<id>[/<tab>]        Run page; tab ∈ RUN_TABS (no tab = VSM, the first). Legacy v1 tabs still work:
 //                              unit → overview, canvas → timeline with ?view=canvas
 //   #/tasks  #/architecture  #/source/<path>  #/styleguide
 //   #/new[/<task>]             New run dialog over the current page
@@ -11,10 +11,11 @@
 // Read them with useQuery() / getQuery(), write them with setQuery() (keeps the path).
 import { useEffect, useState } from "react";
 
-export const RUN_TABS = ["overview", "organisation", "timeline", "decisions", "regulation", "deliverable", "raw"] as const;
+export const RUN_TABS = ["vsm", "overview", "organisation", "timeline", "decisions", "regulation", "deliverable", "raw"] as const;
 export type RunTab = (typeof RUN_TABS)[number];
 
 export const RUN_TAB_LABELS: Record<RunTab, string> = {
+  vsm: "VSM",
   overview: "Overview",
   organisation: "Organisation",
   timeline: "Timeline",
