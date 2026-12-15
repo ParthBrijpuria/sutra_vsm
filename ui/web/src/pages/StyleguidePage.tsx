@@ -7,8 +7,9 @@ import {
   ALL_STATUSES, Badge, Button, Callout, Card, Checkbox, CodeBlock, Dialog, DiffView, Dot, Duration, EmptyState, Icon,
   IconButton, Id, Input, Kbd, KeyValue, Menu, MenuItem, MenuLabel, MenuSeparator, Meter, Money, Page, PageHeader, RelTime,
   SearchInput, Section, Segmented, Select, Sheet, Skeleton, SkeletonText, Stat, StatusBadge, Table, Tabs, Textarea,
-  toast, Tokens, Tooltip, TreeView, type Column, type TreeNode,
+  STag, toast, Tokens, Tooltip, TreeView, VsmGlyph, type Column, type TreeNode,
 } from "../ui";
+import { STAG_NAME, STAGS, stagVar } from "../lib/stag";
 import "./styleguide.css";
 
 const COLORS: [token: string, light: string, dark: string, use: string][] = [
@@ -37,19 +38,19 @@ const TYPE: [size: number, use: string, mono?: boolean][] = [
   [13, "Body (default)"], [12, "Caption, badge, table meta"],
 ];
 
-interface Row { id: string; status: string | null; goal: string; mode: string; cost: number; dur: number; tokens: number; started: string }
+interface Row { id: string; status: string | null; goal: string; shape: string; cost: number; dur: number; tokens: number; started: string }
 const now = Date.now();
 const ROWS: Row[] = [
-  { id: "830da318c2f04e1d", status: "failed", goal: "demo-11 · three packages", mode: "unfold d2", cost: 0.3214, dur: 372, tokens: 182_400, started: new Date(now - 2 * 86400e3).toISOString() },
-  { id: "2de459f0a1b24c3e", status: "done", goal: "a todo CLI", mode: "delegate", cost: 0.1203, dur: 182, tokens: 64_120, started: new Date(now - 3 * 86400e3).toISOString() },
-  { id: "534ae1ab9d8e4f70", status: "done", goal: "demo-01 · split_equally", mode: "execute", cost: 0.0611, dur: 100, tokens: 21_870, started: new Date(now - 3.2 * 86400e3).toISOString() },
-  { id: "9de70a9b11223344", status: null, goal: "restructure scenario", mode: "unfold d1", cost: 0.075, dur: 41.3, tokens: 9_400, started: new Date(now - 4 * 60e3).toISOString() },
-  { id: "7bd3005462ad4a61", status: "needs_human", goal: "demo-03 · shirt numbers", mode: "execute", cost: 0.0122, dur: 12.4, tokens: 3_210, started: new Date(now - 12 * 60e3).toISOString() },
+  { id: "830da318c2f04e1d", status: "failed", goal: "demo-11 · three packages", shape: "divides · 4u · d2", cost: 0.3214, dur: 372, tokens: 182_400, started: new Date(now - 2 * 86400e3).toISOString() },
+  { id: "2de459f0a1b24c3e", status: "done", goal: "a todo CLI", shape: "hands out · 3t", cost: 0.1203, dur: 182, tokens: 64_120, started: new Date(now - 3 * 86400e3).toISOString() },
+  { id: "534ae1ab9d8e4f70", status: "done", goal: "demo-01 · split_equally", shape: "itself", cost: 0.0611, dur: 100, tokens: 21_870, started: new Date(now - 3.2 * 86400e3).toISOString() },
+  { id: "9de70a9b11223344", status: null, goal: "restructure scenario", shape: "divides · 3u · d1", cost: 0.075, dur: 41.3, tokens: 9_400, started: new Date(now - 4 * 60e3).toISOString() },
+  { id: "7bd3005462ad4a61", status: "needs_human", goal: "demo-03 · shirt numbers", shape: "itself", cost: 0.0122, dur: 12.4, tokens: 3_210, started: new Date(now - 12 * 60e3).toISOString() },
 ];
 const COLS: Column<Row>[] = [
   { key: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} />, sortValue: (r) => r.status ?? "running", width: 180 },
   { key: "run", header: "Run", cell: (r) => <span className="ui-inline">{r.goal} <Id value={r.id} /></span>, sortValue: (r) => r.goal },
-  { key: "mode", header: "Mode", cell: (r) => r.mode, mono: true, hideOnMobile: true },
+  { key: "shape", header: "Shape", cell: (r) => r.shape, mono: true, hideOnMobile: true },
   { key: "tokens", header: "Tokens", cell: (r) => <Tokens value={r.tokens} />, numeric: true, sortValue: (r) => r.tokens, hideOnMobile: true },
   { key: "cost", header: "Cost", cell: (r) => <Money value={r.cost} />, numeric: true, sortValue: (r) => r.cost },
   { key: "dur", header: "Time", cell: (r) => <Duration seconds={r.dur} />, numeric: true, sortValue: (r) => r.dur, hideOnMobile: true },
@@ -57,12 +58,12 @@ const COLS: Column<Row>[] = [
 ];
 
 const TREE: TreeNode[] = [{
-  id: "root", label: "root", status: "failed", mode: "unfold", meter: { value: 0.1, max: 0.2 }, children: [
-    { id: "ledger", label: "ledger", status: "done", mode: "execute", meter: { value: 0.05, max: 0.2 } },
-    { id: "importers", label: "importers", status: "done", mode: "delegate", meter: { value: 0.19, max: 0.2 }, children: [
+  id: "root", label: "root", status: "failed", mode: "divides", meter: { value: 0.1, max: 0.2 }, children: [
+    { id: "ledger", label: "ledger", status: "done", mode: "itself", meter: { value: 0.05, max: 0.2 } },
+    { id: "importers", label: "importers", status: "done", mode: "hands out", meter: { value: 0.19, max: 0.2 }, children: [
       { id: "t1", label: "T1 csv", status: "done" }, { id: "t2", label: "T2 ofx", status: "done" },
     ] },
-    { id: "reports", label: "reports", status: null, mode: "execute", meter: { value: 0.24, max: 0.2 }, meta: <Badge tone="warn">paused at checkpoint</Badge> },
+    { id: "reports", label: "reports", status: null, mode: "itself", meter: { value: 0.24, max: 0.2 }, meta: <Badge tone="warn">paused at checkpoint</Badge> },
   ],
 }];
 
@@ -211,6 +212,27 @@ export function StyleguidePage() {
         </div>
       </Section>
 
+      <Section id="systems" title="STag and VsmGlyph"
+        description="Every event, decision card and Regulation panel carries its VSM system tag, from the one mapping in lib/stag.ts, coloured by the --sys-* tokens.">
+        <div className="sg-grid">
+          <Demo title="STag · every system">
+            {[...STAGS, "none" as const].map((t) => (
+              <span key={t} className="sg-status"><STag tag={t} /><span className="ui-faint">{t === "none" ? "kernel" : STAG_NAME[t]}</span></span>
+            ))}
+          </Demo>
+          <Demo title="--sys-* tokens">
+            {STAGS.map((t) => <span key={t} className="sg-chip" title={`${stagVar(t).fg} on ${stagVar(t).bg}`} style={{ background: stagVar(t).fg }} />)}
+          </Demo>
+          <Demo title="VsmGlyph" note="lit = active in the run; grey = not">
+            <VsmGlyph active={["S1"]} exact={false} size={28} />
+            <VsmGlyph active={["S5", "S3", "S3*", "S1"]} size={28} />
+            <VsmGlyph active={["S5", "S3", "S3*", "S2", "S1"]} size={28} />
+            <VsmGlyph active={["S5", "S4", "S3", "S3*", "S2", "S1", "alarm"]} size={28} />
+            <VsmGlyph active={["S5", "S4", "S3", "S3*", "S2", "S1"]} size={16} />
+          </Demo>
+        </div>
+      </Section>
+
       <Section id="cards" title="Card and Stat" description="Flat, 1px border, 8px radius; hover darkens only the border.">
         <div className="ui-stat-grid">
           <Stat label="Spend (30d)" value="$4.82" sub="41 runs" />
@@ -254,8 +276,8 @@ export function StyleguidePage() {
       <Section id="inputs" title="Inputs" description="32px, bordered, focus ring. Labels are real <label>s.">
         <div className="sg-form">
           <Input label="Model" placeholder="Engine default" hint="Optional. Leave empty for the engine default." />
-          <Select label="Mode" defaultValue="auto">
-            <option value="auto">Auto</option><option value="execute">Execute</option><option value="delegate">Delegate</option><option value="unfold">Unfold</option>
+          <Select label="Engine" defaultValue="claude">
+            <option value="claude">Claude Code</option><option value="codex">Codex</option>
           </Select>
           <Input label="Budget" defaultValue="abc" error="Enter a number in dollars." />
           <Input label="Disabled" disabled defaultValue="claude" />
@@ -323,7 +345,7 @@ export function StyleguidePage() {
         <Sheet open={sheet} onClose={() => setSheet(false)} title="Unit · importers">
           <div className="sg-stack">
             <StatusBadge status="done" />
-            <KeyValue items={[["Mode", "delegate"], ["Trust", "normal"], ["Carved", <Money value={0.2} />], ["Spent", <Meter value={0.08} max={0.2} />]]} />
+            <KeyValue items={[["Choice", "hands out"], ["Trust", "normal"], ["Carved", <Money value={0.2} />], ["Spent", <Meter value={0.08} max={0.2} />]]} />
             <Callout tone="info">Inspector content (part C) goes here.</Callout>
           </div>
         </Sheet>
@@ -337,7 +359,7 @@ export function StyleguidePage() {
         <DiffView before={"base = total / people"} after={"base = (total / people).quantize(Decimal(\"0.01\"))"} title="Edit (before / after)" />
       </Section>
 
-      <Section id="tree" title="TreeView" description="Expand/collapse, status dot, mode tag and mini meter per node. Arrow keys work.">
+      <Section id="tree" title="TreeView" description="Expand/collapse, status dot, the unit's choice and a mini meter per node. Arrow keys work.">
         <div className="sg-cols">
           <Card padding={false}><TreeView nodes={TREE} selected={selected} onSelect={setSelected} label="Organisation" /></Card>
           <Card title={`Inspector: ${selected ?? "–"}`}><p className="ui-muted">Selecting a node opens the inspector. `[` / `]` step between units on the run page.</p></Card>

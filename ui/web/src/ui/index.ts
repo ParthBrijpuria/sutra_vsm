@@ -18,9 +18,10 @@ export { Kbd, IS_MAC, modKey } from "./Kbd";
 export { CodeBlock, DiffView, parseUnifiedDiff, type DiffLine } from "./Code";
 export { TreeView, type TreeNode } from "./TreeView";
 export { Icon } from "./Icon";
+export { STag, VsmGlyph } from "./STag";
 export { ErrorBoundary } from "./ErrorBoundary";
 export {
-  statusTone, statusLabel, ALL_STATUSES, fmtCost, fmtDur, fmtNum, fmtTokens, relTime, exactTime, isoTime, secondsBetween,
+  statusTone, statusLabel, statusHint, ALL_STATUSES, fmtCost, fmtDur, fmtNum, fmtTokens, relTime, exactTime, isoTime, secondsBetween,
   type Tone,
 } from "./format";
 export { useTheme, setThemePref, cycleTheme, getTheme, type ThemePref, type ResolvedTheme } from "./theme";

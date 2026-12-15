@@ -33,7 +33,10 @@ async function render(run: RunDetail, events = run.events) {
   await act(async () => root.render(<RegulationTab id={run.run_id} detail={run} events={events} live={false} resume={() => {}} />));
 }
 const section = (title: string) =>
-  [...host.querySelectorAll("section.ui-section")].find((s) => s.querySelector(".ui-section-title")?.textContent === title)!;
+  [...host.querySelectorAll("section.ui-section")].find((s) => {
+    const h = s.querySelector(".ui-section-title");
+    return h && (h.textContent ?? "").slice((h.querySelector(".ui-stag")?.textContent ?? "").length) === title; // after its S-tag
+  })!;
 const stat = (label: string) =>
   [...host.querySelectorAll(".ui-stat")].find((s) => s.querySelector(".ui-stat-label")?.textContent === label)!;
 

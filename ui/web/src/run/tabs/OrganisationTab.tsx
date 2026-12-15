@@ -8,6 +8,7 @@ import { Network } from "lucide-react";
 import { useQuery } from "../../lib/router";
 import { Badge, EmptyState, onUnitStep, SearchInput, Segmented, Sheet, Skeleton, TreeView, type TreeNode } from "../../ui";
 import { InspectorBody, InspectorHeader, InspectorTabs, PANES, RegistryView, availablePanes, type Pane } from "../rc/Inspector";
+import { choiceTag } from "../../lib/choice";
 import { indexUnits, pauseState, shortUnit, unitBudget, unitMode, unitTasks, unitTitle, unitTrust } from "../rc/model";
 import { Label, RcCard } from "../rc/parts";
 import { InterfaceList } from "../rc/Tasks";
@@ -71,7 +72,7 @@ export function OrganisationTab({ id, detail, events }: RunTabProps) {
       id: uid,
       label: <span className="rc-node"><span className="rc-node-id ui-mono">{shortUnit(uid, root.unit_id)}</span><span className="rc-node-title">{unitTitle(idx, uid)}</span></span>,
       status: u.status === "running" ? null : u.status,
-      mode: unitMode(u),
+      mode: choiceTag(unitMode(u)),
       meta: (
         <span className="rc-node-meta">
           {paused.has(uid) && <Badge tone="warn" dot>Paused at checkpoint</Badge>}

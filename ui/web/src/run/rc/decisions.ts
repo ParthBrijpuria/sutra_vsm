@@ -1,13 +1,14 @@
 // Decisions tab model (DESIGN.md §4.6): groups decision events into cards, oldest first.
 // Each card says who decided, the numbers, the rule and the outcome. Pure, no React.
 import type { VsmEvent } from "../../api";
+import { toolOf, type ChoiceTool } from "../../lib/choice";
 import { traceChanges } from "../../lib/restructure";
 
-export type DecisionCat = "mode" | "unfold" | "s2" | "s45" | "restructure" | "human";
+export type DecisionCat = "choice" | "units" | "s2" | "s45" | "restructure" | "human";
 export const DECISION_FILTERS: { id: DecisionCat | "all"; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "mode", label: "Work mode" },
-  { id: "unfold", label: "Unfold" },
+  { id: "choice", label: "Choices" },
+  { id: "units", label: "Child units" },
   { id: "s2", label: "S2" },
   { id: "s45", label: "S4/S5" },
   { id: "restructure", label: "Restructure" },
@@ -18,8 +19,34 @@ export type Tone = "ok" | "warn" | "err" | "neutral";
 type Chain = ReturnType<typeof traceChanges>["chains"][number];
 
 interface Base { key: string; seq: number; time: string; unit: string | null; cats: DecisionCat[] }
+
+/** One try of a unit's choice: the unit's call (unit_choice, S3) and the kernel's check of it
+ *  (unit_choice_checked, S5). Either may be missing while live. */
+export interface ChoiceAttempt { choice: VsmEvent | null; check: VsmEvent | null }
+
+/** A unit's choice, folded: every attempt (re-choices after a refusal, the kernel's fallback), the
+ *  old structure events of the same decision (unfold_decision / work_mode_chosen: the only source in
+ *  runs before one mode, extra evidence in new ones) and the accepted plan of a unit that handed out. */
+export interface ChoiceCardData {
+  kind: "choice";
+  when: "start" | "mid_work";
+  /** Who chose: the unit, or the task that found its job bigger than planned (mid-work). */
+  by: string | null;
+  attempts: ChoiceAttempt[];
+  chosen: VsmEvent | null;
+  unfold: VsmEvent | null;
+  plan: VsmEvent | null;
+}
+
+export type ChoiceOutcome =
+  | { state: "accepted"; tool: ChoiceTool | null; attempts: number }
+  | { state: "fallback"; tool: "work_myself"; attempts: number }
+  | { state: "refused"; tool: ChoiceTool | null; attempts: number } // refused, re-choice not logged yet
+  | { state: "pending"; tool: ChoiceTool | null; attempts: number } // chosen, not checked yet
+  | { state: "legacy"; tool: ChoiceTool | null; attempts: 0 }; // decided in code (runs before one mode)
+
 export type DecisionCard = Base & (
-  | { kind: "mode"; chosen: VsmEvent | null; unfold: VsmEvent | null; plan: VsmEvent | null }
+  | (ChoiceCardData)
   | { kind: "child"; event: VsmEvent }
   | { kind: "interface"; proposed: VsmEvent | null; decided: VsmEvent | null }
   | { kind: "s4"; trigger: VsmEvent | null; proposal: VsmEvent | null; ruling: VsmEvent | null }
@@ -35,17 +62,33 @@ export function buildDecisions(events: VsmEvent[]): DecisionCard[] {
   const cards: DecisionCard[] = [];
   const base = (e: VsmEvent, cats: DecisionCat[], unit: string | null = unitOf(e)): Base => ({ key: `${e.type}-${e.seq}`, seq: e.seq, time: e.time, unit, cats });
 
-  // Work mode: one card per unit, joined with its unfold candidates and accepted plan.
-  const modes = new Map<string, Extract<DecisionCard, { kind: "mode" }>>();
-  const modeCard = (e: VsmEvent) => {
-    const id = e.unit_id ?? "?";
-    let c = modes.get(id);
+  // Choices: one card per unit choice (start, and each mid-work choice), with its attempts and checks.
+  type Choice = Extract<DecisionCard, { kind: "choice" }>;
+  const starts = new Map<string, Choice>(); // unit → its start choice
+  const open = new Map<string, Choice>(); // unit → the choice whose next attempt or check is due
+  const newChoice = (e: VsmEvent, when: Choice["when"], by: string | null): Choice => {
+    const c: Choice = {
+      ...base(e, ["choice"], unitOf(e)), key: `choice-${unitOf(e)}-${when}-${by ?? ""}-${e.seq}`, kind: "choice",
+      when, by, attempts: [], chosen: null, unfold: null, plan: null,
+    };
+    cards.push(c);
+    return c;
+  };
+  const startCard = (e: VsmEvent) => {
+    const id = unitOf(e) ?? "?";
+    let c = starts.get(id);
     if (!c) {
-      c = { ...base(e, ["mode"], e.unit_id), key: `mode-${id}`, kind: "mode", chosen: null, unfold: null, plan: null };
-      modes.set(id, c);
-      cards.push(c);
+      c = newChoice(e, "start", id);
+      starts.set(id, c);
     }
     return c;
+  };
+  const awaitsMore = (c: Choice | undefined) => {
+    const last = c?.attempts.at(-1);
+    if (!last) return false;
+    if (!last.check) return false;
+    const next = last.check.data?.next;
+    return next === "re_choose" || next === "fallback";
   };
 
   // Pairing state.
@@ -57,17 +100,33 @@ export function buildDecisions(events: VsmEvent[]): DecisionCard[] {
   for (const e of events) {
     const d = e.data ?? {};
     switch (e.type) {
-      case "work_mode_chosen": modeCard(e).chosen = e; break;
-      case "unfold_decision": {
-        const c = modeCard(e);
-        c.unfold = e;
-        if ((d.candidates as { kind?: string; name?: string }[] | undefined)?.some((x) => x.kind === "unfold" || x.name?.startsWith("unfold")))
-          if (!c.cats.includes("unfold")) c.cats.push("unfold");
+      case "unit_choice": {
+        const id = unitOf(e) ?? "?";
+        const when = d.when === "mid_work" ? "mid_work" : "start";
+        const prev = open.get(id);
+        // A re-choice (or the kernel's fallback) continues the refused choice's card.
+        const c = awaitsMore(prev) ? prev!
+          : when === "start" && !starts.get(id)?.attempts.length ? startCard(e)
+          : newChoice(e, when, (d.by as string) ?? id);
+        if (!c.attempts.length && when === "mid_work") c.by = (d.by as string) ?? id;
+        c.attempts.push({ choice: e, check: null });
+        open.set(id, c);
         break;
       }
-      case "plan_accepted": modeCard(e).plan = e; break;
-      case "child_decision": cards.push({ ...base(e, ["unfold"]), kind: "child", event: e }); break;
-      case "renegotiation": cards.push({ ...base(e, ["unfold"]), kind: "renegotiation", event: e }); break;
+      case "unit_choice_checked": {
+        const id = unitOf(e) ?? "?";
+        const c = open.get(id) ?? startCard(e);
+        const att = [...c.attempts].reverse().find((a) => !a.check && (d.attempt == null || a.choice?.data?.attempt == null || a.choice.data.attempt === d.attempt));
+        if (att) att.check = e;
+        else c.attempts.push({ choice: null, check: e });
+        open.set(id, c);
+        break;
+      }
+      case "work_mode_chosen": startCard(e).chosen = e; break;
+      case "unfold_decision": startCard(e).unfold = e; break;
+      case "plan_accepted": startCard(e).plan = e; break;
+      case "child_decision": cards.push({ ...base(e, ["units"]), kind: "child", event: e }); break;
+      case "renegotiation": cards.push({ ...base(e, ["units"]), kind: "renegotiation", event: e }); break;
       case "interface_proposed": {
         const c: Extract<DecisionCard, { kind: "interface" }> = { ...base(e, ["s2"], (d.from_unit as string) ?? e.unit_id), kind: "interface", proposed: e, decided: null };
         interfaces.push(c);
@@ -131,6 +190,43 @@ export function buildDecisions(events: VsmEvent[]): DecisionCard[] {
   }
 
   return cards.sort((a, b) => a.seq - b.seq);
+}
+
+/** Where a choice ended: accepted (by which tool), the kernel's fallback, refused, pending, or an old
+ *  run's choice made in code. */
+export function choiceOutcome(c: ChoiceCardData): ChoiceOutcome {
+  const n = c.attempts.length;
+  if (!n) return { state: "legacy", tool: toolOf(c.chosen?.data?.mode ?? c.unfold?.data?.chosen) ?? (c.plan ? "hand_out" : null), attempts: 0 };
+  const last = c.attempts[n - 1];
+  const tool = toolOf(last.check?.data?.tool ?? last.choice?.data?.tool);
+  if (!last.check) return { state: "pending", tool, attempts: n };
+  if (last.check.data?.accepted) return { state: "accepted", tool, attempts: n };
+  if (last.check.data?.next === "fallback") return { state: "fallback", tool: "work_myself", attempts: n };
+  return { state: "refused", tool, attempts: n };
+}
+
+/** How many parts or tasks a choice names: divide → parts, hand_out → tasks (from the accepted plan
+ *  when there is one, else the choice; old runs: the chosen candidate's children). */
+export function choiceCount(c: ChoiceCardData, tool: ChoiceTool | null, attempt?: ChoiceAttempt): number | null {
+  const d = (attempt ?? c.attempts.at(-1))?.choice?.data;
+  if (tool === "divide") {
+    const parts = d?.parts;
+    if (Array.isArray(parts) && parts.length) return parts.length;
+    if (typeof parts === "number") return parts;
+    if (attempt) return null;
+    const cand = (c.unfold?.data?.candidates as { chosen?: boolean; children?: unknown[] }[] | undefined)?.find((k) => k.chosen);
+    return cand?.children?.length || null;
+  }
+  if (tool === "hand_out") {
+    if (!attempt) {
+      const nodes = c.plan?.data?.taskgraph?.graph?.nodes;
+      if (Array.isArray(nodes) && nodes.length) return nodes.length;
+    }
+    const tasks = d?.tasks;
+    if (typeof tasks === "number") return tasks;
+    if (Array.isArray(tasks)) return tasks.length;
+  }
+  return null;
 }
 
 export function chainTone(outcome: string): Tone {

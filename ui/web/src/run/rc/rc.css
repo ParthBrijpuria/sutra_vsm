@@ -265,3 +265,20 @@
   .rc-rules li { grid-template-columns: 16px minmax(0, 1fr); }
   .rc-rules li > :nth-child(n + 3) { grid-column: 2; }
 }
+
+/* One mode: a unit's choice, its tries and the kernel's check (Decisions). */
+.rc-dcard-title > .ui-stag { margin-right: calc(var(--s-1) * -1); }
+.rc-tries { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+.rc-try { display: grid; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-subtle); }
+.rc-try[data-state="err"] { border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
+.rc-try-row { display: grid; grid-template-columns: max-content 28px minmax(0, max-content) minmax(0, 1fr); gap: var(--s-2); align-items: center; font-size: var(--text-13); min-width: 0; }
+.rc-try-n { color: var(--fg-faint); font-size: var(--text-12); }
+.rc-try-what { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.rc-try-why { overflow-wrap: anywhere; }
+.rc-try-check { grid-column: 3 / -1; color: var(--fg-muted); overflow-wrap: anywhere; }
+.rc-try-check.is-refused { color: var(--err); }
+@media (max-width: 719px) {
+  .rc-try-row { grid-template-columns: max-content minmax(0, 1fr); }
+  .rc-try-n { display: none; }
+  .rc-try-check, .rc-try-why { grid-column: 2; }
+}

@@ -61,3 +61,48 @@ export function stagOf(e: Pick<VsmEvent, "type" | "data"> & { task_id?: string |
   if (e.task_id) return "S1"; // agent events inside a task's call
   return "none";
 }
+
+// --- B2 additions (kept in one block so other parts can extend the tables above without clashing) ---
+
+Object.assign(BY_TYPE, {
+  s4_triggered: "S4", s4_proposal: "S4", s5_decision: "S5", orggraph_version: "S3", permission_denied: "S3",
+} satisfies Record<string, STag>);
+Object.assign(CALL_ROLE, {
+  registry: "S2", contract: "S2", chooser: "S3",
+} satisfies Record<string, STag>);
+
+/** The tag of the call an event belongs to, from its call_started purpose: agent events (tool calls,
+ *  messages, thinking) carry a call_id but no purpose of their own. */
+export function callPurposes(events: Pick<VsmEvent, "type" | "call_id" | "data">[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const e of events) {
+    if (e.type === "call_started" && e.call_id) {
+      const d = (e.data ?? {}) as Record<string, unknown>;
+      const p = d.purpose ?? d.kind;
+      if (typeof p === "string") m.set(e.call_id, p);
+    }
+  }
+  return m;
+}
+
+/** stagOf, plus the call's purpose for agent events inside a call. Build once per event list. */
+export function stagResolver(events: Pick<VsmEvent, "type" | "call_id" | "data">[]) {
+  const purposes = callPurposes(events);
+  return (e: Pick<VsmEvent, "type" | "data"> & { task_id?: string | null; call_id?: string | null }): STag => {
+    const own = stagOf(e);
+    if (own !== "none" || !e.call_id) return own;
+    const p = purposes.get(e.call_id);
+    return (p && CALL_ROLE[p]) || "none";
+  };
+}
+
+/** Every system tag seen in a run's events (the run card glyph, when events are at hand). */
+export function systemsOf(events: Pick<VsmEvent, "type" | "call_id" | "data" | "task_id">[]): Set<STag> {
+  const tag = stagResolver(events);
+  const out = new Set<STag>();
+  for (const e of events) {
+    const t = tag(e);
+    if (t !== "none") out.add(t);
+  }
+  return out;
+}

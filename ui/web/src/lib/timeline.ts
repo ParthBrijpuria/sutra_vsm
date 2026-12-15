@@ -28,6 +28,8 @@ export const KNOWN_TYPES = new Set([
   "work_mode_chosen", "charter_repair", "plan_proposed", "plan_accepted", "load_sample", "task_status",
   "task_started", "task_finished", "task_check", "task_rework", "merge_done", "read_outside_packet",
   "interface_proposed", "interface_decided", "replan", "requirement_added",
+  // One mode: a unit's own choice and the kernel's check of it
+  "unit_choice", "unit_choice_checked",
 ]);
 
 export function isKnown(ev: VsmEvent): boolean {

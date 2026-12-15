@@ -6,8 +6,9 @@ import { HeartPulse } from "lucide-react";
 import type { Unit, VsmEvent } from "../../api";
 import { decisionStep } from "../../lib/restructure";
 import { checkText, overText, triggerText } from "../../lib/unfold";
+import { stagOf, stagResolver, type STag as Tag } from "../../lib/stag";
 import {
-  Badge, EmptyState, KeyValue, Section, Select, Sheet, Stat, Table, Tokens, Tooltip, type Column,
+  Badge, EmptyState, KeyValue, Section, Select, Sheet, Stat, STag, Table, Tokens, Tooltip, type Column,
 } from "../../ui";
 import { EventDetail } from "../EventDetail";
 import { eventAction, eventSummary, shortUnit } from "../lib/events";
@@ -20,6 +21,19 @@ import type { RunTabProps } from "../types";
 import "./rd-regulation.css";
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+/** Each panel's system: the tag of the event type it folds (lib/stag.ts, the one mapping). */
+const PANEL_EVENT = {
+  alarms: "alarm_raised", health: "health_signal", load: "load_sample", commitments: "commitment_sample",
+  spot: "spot_check", functions: "functions_table", versions: "orggraph_version",
+} as const;
+export const PANEL_TAG = Object.fromEntries(
+  Object.entries(PANEL_EVENT).map(([k, type]) => [k, stagOf({ type, data: {} })]),
+) as Record<keyof typeof PANEL_EVENT, Tag>;
+
+function PanelTitle({ panel, children }: { panel: keyof typeof PANEL_EVENT; children: ReactNode }) {
+  return <span className="rd-reg-title" data-panel={panel}><STag tag={PANEL_TAG[panel]} />{children}</span>;
+}
 const fmtRatio = (r: number | null | undefined) => (r == null ? "–" : r.toFixed(r < 1 ? 2 : 1));
 
 export function RegulationTab({ id, detail, events }: RunTabProps) {
@@ -33,6 +47,7 @@ export function RegulationTab({ id, detail, events }: RunTabProps) {
   const [eventSeq, setEventSeq] = useState<number | null>(null);
   const t0 = events[0]?.time;
   const inspected = eventSeq != null ? events.find((e) => e.seq === eventSeq) : undefined;
+  const tagOf = useMemo(() => stagResolver(events), [events]);
 
   return (
     <div className="rd-reg">
@@ -49,40 +64,40 @@ export function RegulationTab({ id, detail, events }: RunTabProps) {
           delta={versions.rollbacks ? { value: "rolled back", tone: "err" } : undefined} />
       </div>
 
-      <Section title="Alarms" description="Algedonic signals: raised by code or a unit, routed up until someone can act.">
+      <Section title={<PanelTitle panel="alarms">Alarms</PanelTitle>} description="Algedonic signals: raised by code or a unit, routed up until someone can act.">
         <AlarmsTable alarms={alarms} onOpen={setEventSeq} />
       </Section>
 
-      <Section title="Health" description="Signals per unit over a sliding window. Click a count for its evidence and threshold.">
+      <Section title={<PanelTitle panel="health">Health</PanelTitle>} description="Signals per unit over a sliding window. Click a count for its evidence and threshold.">
         <HealthGrid rows={health.rows} onCell={(u, s) => setEvidence({ unit: u, signal: s })} />
       </Section>
 
-      <Section title="Load" description="Management against work tokens per unit, and how fast managers decide.">
+      <Section title={<PanelTitle panel="load">Load</PanelTitle>} description="Management against work tokens per unit, and how fast managers decide.">
         <LoadMeter unit={unit} events={events} />
       </Section>
 
-      <Section title="Commitments" description="Each child's progress (done checks met) against its share of budget spent.">
+      <Section title={<PanelTitle panel="commitments">Commitments</PanelTitle>} description="Each child's progress (done checks met) against its share of budget spent.">
         <Commitments events={events} />
       </Section>
 
-      <Section title="Spot checks and integration" description="The parent re-runs a child's done checks on the merged result (S3*).">
+      <Section title={<PanelTitle panel="spot">Spot checks and integration</PanelTitle>} description="The parent re-runs a child's done checks on the merged result (S3*).">
         <SpotChecks events={events} rootId={unit?.unit_id} onOpen={setEventSeq} />
       </Section>
 
-      <Section title="Functions table" description="Who may decide, propose or never touch each function, per unit and version.">
+      <Section title={<PanelTitle panel="functions">Functions table</PanelTitle>} description="Who may decide, propose or never touch each function, per unit and version.">
         <FunctionsTable events={events} />
       </Section>
 
-      <Section title="Org-graph versions" description="Every version of the org graph, with diffs for structural changes and rollbacks.">
+      <Section title={<PanelTitle panel="versions">Org-graph versions</PanelTitle>} description="Every version of the org graph, with diffs for structural changes and rollbacks.">
         <Versions versions={versions.versions} onOpen={setEventSeq} />
       </Section>
 
       <Sheet open={!!evidence} onClose={() => setEvidence(null)} width={560}
         title={evidence ? `${HEALTH_SIGNALS.find((s) => s.id === evidence.signal)?.label ?? evidence.signal} · ${shortUnit(evidence.unit)}` : ""}>
-        {evidence && <Evidence {...evidence} events={events} triggers={health.triggers} onOpen={setEventSeq} />}
+        {evidence && <Evidence {...evidence} events={events} triggers={health.triggers} onOpen={setEventSeq} tagOf={tagOf} />}
       </Sheet>
       <Sheet open={!!inspected} onClose={() => setEventSeq(null)} width={560} title={inspected ? eventAction(inspected) : ""}>
-        {inspected && <EventDetail ev={inspected} runId={id} t0={t0} />}
+        {inspected && <EventDetail ev={inspected} runId={id} t0={t0} tag={tagOf(inspected)} />}
       </Sheet>
     </div>
   );
@@ -154,8 +169,8 @@ function HealthGrid({ rows, onCell }: { rows: HealthRow[]; onCell: (unit: string
   );
 }
 
-function Evidence({ unit, signal, events, triggers, onOpen }: {
-  unit: string; signal: string; events: VsmEvent[]; triggers: Map<number, number>; onOpen: (seq: number) => void;
+function Evidence({ unit, signal, events, triggers, onOpen, tagOf }: {
+  unit: string; signal: string; events: VsmEvent[]; triggers: Map<number, number>; onOpen: (seq: number) => void; tagOf: (e: VsmEvent) => Tag;
 }) {
   const meta = HEALTH_SIGNALS.find((s) => s.id === signal);
   const samples = events.filter((e) => e.type === "health_signal" && (e.data?.unit_id ?? e.unit_id) === unit && normaliseSignal(e.data?.signal) === signal);
@@ -185,6 +200,7 @@ function Evidence({ unit, signal, events, triggers, onOpen }: {
                   <li key={seq}>
                     <button type="button" className="rd-reg-evrow" onClick={() => onOpen(seq)} disabled={!e}>
                       <span className="ui-mono ui-faint">#{seq}</span>
+                      {e ? <STag tag={tagOf(e)} /> : <span />}
                       <span className="rd-reg-evact">{e ? eventAction(e) : "not loaded"}</span>
                       <span className="rd-reg-evsum">{e ? eventSummary(e) : ""}</span>
                     </button>
@@ -323,6 +339,7 @@ function SpotChecks({ events, rootId, onOpen }: { events: VsmEvent[]; rootId?: s
               <li key={e.seq}>
                 <button type="button" className="rd-reg-evrow" onClick={() => onOpen(e.seq)}>
                   <span className="ui-mono ui-faint">{shortUnit(e.unit_id) === e.unit_id ? "root" : shortUnit(e.unit_id)}</span>
+                  <STag tag={stagOf(e)} />
                   <span className="rd-reg-evact">Integration round {d.round ?? "?"}</span>
                   <span className="rd-reg-evsum">Fix requested · {items.join(" · ") || "none"}</span>
                 </button>
@@ -333,6 +350,7 @@ function SpotChecks({ events, rootId, onOpen }: { events: VsmEvent[]; rootId?: s
             <li key={e.seq}>
               <button type="button" className="rd-reg-evrow" onClick={() => onOpen(e.seq)}>
                 <span className="ui-mono ui-faint">root</span>
+                <STag tag={stagOf(e)} />
                 <span className="rd-reg-evact">Parent fix</span>
                 <span className="rd-reg-evsum">{eventSummary(e)}</span>
               </button>

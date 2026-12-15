@@ -18,3 +18,4 @@
 }
 .rd-link:hover { text-decoration: underline; }
 .rd-link:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--r-sm); }
+.rd-ev-sys { font-size: var(--text-12); margin-right: var(--s-1); }

@@ -4,10 +4,20 @@ import { buildDecisions } from "./rc/decisions";
 import { runLabel } from "../components/common";
 import { RUN_TABS, RUN_TAB_LABELS, type RunTab } from "../lib/router";
 import { runOutcome } from "../lib/timeline";
+import { choicePast, toolOf } from "../lib/choice";
+
+/** The root's choice: its last accepted unit_choice (one mode), else the old structure word. */
+function rootChoice(events: VsmEvent[], u: RunDetail["unit"]): string | null {
+  if (!u) return null;
+  const checked = [...events].reverse().find((e) => e.type === "unit_choice_checked" && (e.data?.unit_id ?? e.unit_id) === u.unit_id &&
+    (e.data?.accepted || e.data?.next === "fallback"));
+  const tool = checked ? (checked.data.accepted ? toolOf(checked.data.tool) : "work_myself") : toolOf(u.work_mode?.mode);
+  return tool ? choicePast(tool) : null;
+}
 
 /** Event types that count as a "decision" (Decisions tab + its count). */
 export const DECISION_TYPES = new Set([
-  "work_mode_chosen", "unfold_decision", "child_decision", "interface_decided", "plan_accepted",
+  "unit_choice", "unit_choice_checked", "work_mode_chosen", "unfold_decision", "child_decision", "interface_decided", "plan_accepted",
   "s4_proposal", "s5_decision", "restructure_proposed", "restructure_applied", "restructure_rolled_back",
   "renegotiation", "human_answer",
 ]);
@@ -46,7 +56,8 @@ export function runSummary(detail: RunDetail, events: VsmEvent[]): RunSummary {
     title,
     goal: (u?.charter?.goal || u?.goal || h.title || title || "").trim(),
     status: u?.status ?? o.status,
-    mode: u?.work_mode?.mode ?? (h.mode === "plain" ? "plain" : null),
+    // The root's own choice, in words ("divided into viable units"); plain runs (Stage 0) say so.
+    mode: rootChoice(events, u) ?? (h.mode === "plain" ? "plain" : null),
     depth: depths.length ? Math.max(...depths) : null,
     units: ids.size,
     // Same source as the v1 Budget card: the report's whole-tree spend once finished.

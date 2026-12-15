@@ -8,8 +8,13 @@ import type { RunDetail, VsmEvent } from "../../api";
 import { decisionStep, diffEntries, label as nice, type OrgDiff } from "../../lib/restructure";
 import { decisionText, triggerText } from "../../lib/unfold";
 import { useQuery, runHref } from "../../lib/router";
-import { Badge, EmptyState, Id, KeyValue, Money, RelTime } from "../../ui";
-import { buildDecisions, chainTone, decisionCounts, DECISION_FILTERS, type DecisionCard, type DecisionCat } from "../rc/decisions";
+import { choicePast, choicePhrase, toolOf, TOOL_TAG, type ChoiceTool } from "../../lib/choice";
+import { stagOf, type STag as Tag } from "../../lib/stag";
+import { Badge, EmptyState, Id, KeyValue, Money, RelTime, STag } from "../../ui";
+import {
+  buildDecisions, chainTone, choiceCount, choiceOutcome, decisionCounts, DECISION_FILTERS,
+  type ChoiceAttempt, type DecisionCard, type DecisionCat,
+} from "../rc/decisions";
 import { indexUnits, shortUnit, type UnitIndex } from "../rc/model";
 import { Disclosure, Items, Label, PassIcon } from "../rc/parts";
 import type { RunTabProps } from "../types";
@@ -38,7 +43,7 @@ export function DecisionsTab({ id, detail, events }: RunTabProps) {
         ))}
       </div>
       {!cards.length ? (
-        <EmptyState icon={Scale} title="No decisions recorded yet." description="Work-mode choices, S2, S4/S5 and restructures appear here as they happen." />
+        <EmptyState icon={Scale} title="No decisions recorded yet." description="Each unit's choice, S2, S4/S5 and restructures appear here as they happen." />
       ) : !shown.length ? (
         <EmptyState compact icon={Scale} title="No decisions of this kind." />
       ) : (
@@ -50,13 +55,14 @@ export function DecisionsTab({ id, detail, events }: RunTabProps) {
   );
 }
 
-function Shell({ kind, title, unit, by, outcome, time, children, ctx, testid }: {
-  kind: string; title: ReactNode; unit: string | null; by?: ReactNode; outcome?: ReactNode; time?: string; children?: ReactNode; ctx: Ctx; testid?: string;
+function Shell({ kind, tag, title, unit, by, outcome, time, children, ctx, testid }: {
+  kind: string; tag: Tag; title: ReactNode; unit: string | null; by?: ReactNode; outcome?: ReactNode; time?: string; children?: ReactNode; ctx: Ctx; testid?: string;
 }) {
   return (
-    <article className="rc-dcard" data-testid={testid}>
+    <article className="rc-dcard" data-testid={testid} data-stag={tag}>
       <header className="rc-dcard-head">
         <div className="rc-dcard-title">
+          <STag tag={tag} />
           <span className="rc-dcard-kind">{kind}</span>
           <span className="rc-dcard-name">{title}</span>
           {unit && <a className="rc-unit-link ui-mono" href={runHref(ctx.id, "organisation", { unit })}>{shortUnit(unit, ctx.root)}</a>}
@@ -80,11 +86,11 @@ const signed = (n: number | null | undefined) => (n == null ? "—" : (n >= 0 ? 
 
 function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
   switch (c.kind) {
-    case "mode": return <ModeCard card={c} ctx={ctx} />;
+    case "choice": return <ChoiceCard card={c} ctx={ctx} />;
     case "child": {
       const d = c.event.data;
       return (
-        <Shell kind="Unfold" title="Child failed" unit={c.unit} by={who(c.event.unit_id, ctx)} ctx={ctx} time={c.time}
+        <Shell kind="Child unit" tag={stagOf(c.event)} title="Child failed" unit={c.unit} by={who(c.event.unit_id, ctx)} ctx={ctx} time={c.time}
           outcome={<Badge tone={d.action === "retry" ? "warn" : "err"} dot>{d.action === "retry" ? "Retry" : d.action === "absorb" ? "Absorbed" : "Failed"}</Badge>}>
           <p className="rc-p">{decisionText(d)}</p>
           {d.reason && <p className="rc-small rc-muted">Rule · {d.reason}</p>}
@@ -94,7 +100,7 @@ function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
     case "renegotiation": {
       const d = c.event.data;
       return (
-        <Shell kind="Unfold" title={`Renegotiation · ${nice(d.action)}`} unit={c.unit} by={who(d.source === "parent" ? c.event.unit_id : d.unit_id, ctx)} ctx={ctx} time={c.time}
+        <Shell kind="Child unit" tag={stagOf(c.event)} title={`Renegotiation · ${nice(d.action)}`} unit={c.unit} by={who(d.source === "parent" ? c.event.unit_id : d.unit_id, ctx)} ctx={ctx} time={c.time}
           outcome={d.usd != null ? <Money value={d.usd} /> : undefined}>
           <p className="rc-p">{[d.reason, triggerText(d)].filter(Boolean).join(" · ")}</p>
           {d.trigger && typeof d.trigger === "object" && (
@@ -107,7 +113,7 @@ function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
       const p = c.proposed?.data, d = c.decided?.data;
       const prop = p?.proposal ?? {};
       return (
-        <Shell kind="S2" title={<>Interface <span className="ui-mono">{p?.interface ?? d?.interface}</span></>} unit={c.unit}
+        <Shell kind="Interface" tag="S2" title={<>Interface <span className="ui-mono">{p?.interface ?? d?.interface}</span></>} unit={c.unit}
           by={who(c.decided?.unit_id, ctx)} ctx={ctx} time={c.time} outcome={yes(d ? !!d.accept : null)}>
           {prop.change && <code className="rc-code-inline">{prop.change}</code>}
           {prop.why && <p className="rc-small rc-muted">Why · {prop.why}</p>}
@@ -123,7 +129,7 @@ function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
     case "s4": {
       const p = c.proposal!.data, r = c.ruling?.data, t = c.trigger?.data;
       return (
-        <Shell kind="S4 → S5" title={`Proposal · ${nice(p.action)}`} unit={c.unit} by={r ? who(r.by, ctx) : undefined} ctx={ctx} time={c.time}
+        <Shell kind="Proposal → ruling" tag="S4" title={`Proposal · ${nice(p.action)}`} unit={c.unit} by={r ? who(r.by, ctx) : undefined} ctx={ctx} time={c.time}
           outcome={r ? yes(r.decision === "accept", ["Accepted", r.decision === "human" ? "Asked you" : "Refused"]) : yes(null)}>
           {t && <p className="rc-small rc-muted">Triggered by {nice(t.trigger)}{t.events?.length ? ` (${t.events.length} events)` : ""}</p>}
           <p className="rc-p">{p.why}</p>
@@ -140,7 +146,7 @@ function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
     case "s5": {
       const d = c.event.data;
       return (
-        <Shell kind="S5" title={`Ruling · ${nice(d.subject)}`} unit={c.unit} by={who(d.by, ctx)} ctx={ctx} time={c.time}
+        <Shell kind="Ruling" tag="S5" title={`Ruling · ${nice(d.subject)}`} unit={c.unit} by={who(d.by, ctx)} ctx={ctx} time={c.time}
           outcome={yes(d.decision === "accept", ["Accepted", d.decision === "human" ? "Asked you" : "Refused"])}>
           <p className="rc-small">Rule <span className="ui-mono">{d.rule}</span> · {d.detail}</p>
         </Shell>
@@ -151,108 +157,251 @@ function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
   }
 }
 
-function ModeCard({ card: c, ctx }: { card: Extract<DecisionCard, { kind: "mode" }>; ctx: Ctx }) {
-  const wm = c.chosen?.data ?? {};
-  const uf = c.unfold?.data;
-  const plan = c.plan?.data;
+type Cand = {
+  kind?: string; name: string; passed: boolean; chosen: boolean; net: number; terms?: Record<string, number>;
+  children?: { cid: string; title: string; activities: string[]; owns?: string[]; done_checks?: string[]; budget_usd?: number }[];
+  rules?: { rule: string; passed: boolean; hard?: boolean; detail: string }[];
+  coupling_ratio?: number;
+};
+type Rule = { rule: string; passed: boolean; hard?: boolean; detail?: string };
+
+/** A candidate's name in the tools' words: "unfold 3 (by area)" → "divide 3 (by area)". */
+function candName(k: Cand): string {
+  const tool = toolOf(k.kind) ?? toolOf(k.name);
+  if (!tool) return k.name;
+  const rest = k.name.replace(/^(unfold|delegate|execute|work_myself|hand_out|divide)\b\s*/, "");
+  return [TOOL_TAG[tool] === "itself" ? "work itself" : tool.replace("_", " "), rest].filter(Boolean).join(" ");
+}
+
+const unitName = (id: string | null | undefined, ctx: Ctx) => (id ? shortUnit(id, ctx.root) : "the unit");
+const because = (reason: unknown) => (typeof reason === "string" && reason.trim() ? ` because ${reason.trim().replace(/\.$/, "")}` : "");
+const hardFailures = (check: ChoiceAttempt["check"]) => ((check?.data?.rules ?? []) as Rule[]).filter((r) => r.hard && !r.passed);
+
+/** The kernel's answer in a few words: "accepted", "refused: disjoint ownership", … */
+function checkText(a: ChoiceAttempt): string {
+  const d = a.check?.data;
+  if (!d) return "not checked yet";
+  if (d.accepted) return "accepted";
+  const why = d.refused || hardFailures(a.check).map((r) => r.rule).join(", ") || "a hard limit failed";
+  const next = d.next === "re_choose" ? "; asked to choose again" : d.next === "fallback" ? "; the kernel fell back to working itself" : "";
+  return `refused: ${why}${next}`;
+}
+
+function ChoiceCard({ card: c, ctx }: { card: Extract<DecisionCard, { kind: "choice" }>; ctx: Ctx }) {
+  const out = choiceOutcome(c);
+  const last = c.attempts.at(-1);
+  const first = c.attempts[0];
   const unit = c.unit ? ctx.idx.byId.get(c.unit) : undefined;
-  const candidates = (uf?.candidates ?? []) as {
-    kind?: string; name: string; passed: boolean; chosen: boolean; net: number; terms: Record<string, number>;
-    children: { cid: string; title: string; activities: string[]; owns?: string[]; done_checks?: string[]; budget_usd?: number }[];
-    rules: { rule: string; passed: boolean; hard?: boolean; detail: string }[];
-  }[];
-  const inputs = Object.entries((wm.inputs ?? {}) as Record<string, unknown>);
-  const mode = wm.mode ?? uf?.chosen ?? (plan ? "delegate" : "—");
+  const who = unitName(c.unit, ctx);
+  const mid = c.when === "mid_work";
+  const byTask = mid && c.by && c.by !== c.unit ? c.by : null;
+  const actor = byTask ? `${byTask} (in ${who})` : who;
+  // The tool the unit itself picked last (the fallback replaces it, the sentence keeps the unit's words).
+  const asked = toolOf(last?.choice?.data?.tool) ?? out.tool;
+  const shown: ChoiceTool | null = out.state === "fallback" ? "work_myself" : out.tool ?? asked;
+  const n = choiceCount(c, shown);
+  const reason = (out.state === "legacy" ? c.chosen?.data?.reason ?? c.unfold?.data?.reason : last?.choice?.data?.reason) as string | undefined;
+  const forced = c.attempts.some((a) => a.choice?.data?.forced);
+  const requested = c.chosen?.data?.requested ?? c.unfold?.data?.requested;
+
+  let sentence: string;
+  if (mid) {
+    const pick = choicePhrase(toolOf(first?.choice?.data?.tool) ?? asked, choiceCount(c, toolOf(first?.choice?.data?.tool), first));
+    const firstRefusal = c.attempts.find((x) => x.check && !x.check.data?.accepted);
+    const verdict = out.state === "accepted" ? (firstRefusal && c.attempts.length > 1
+        ? `The kernel refused (${checkText(firstRefusal).replace(/^refused: /, "").replace(/; asked to choose again$/, "")}), so it chose again to ${choicePhrase(out.tool, n)}, which the kernel accepted`
+        : "The kernel accepted")
+      : out.state === "fallback" ? "The kernel refused every try and fell back to working itself"
+      : out.state === "refused" ? `The kernel refused (${checkText(last!).replace(/^refused: /, "")})`
+      : "The kernel's check is pending";
+    sentence = `${actor} found its job bigger than planned and chose to ${pick}${because(first?.choice?.data?.reason)}. ${verdict}.`;
+  } else if (shown === "work_myself" && out.state !== "fallback") {
+    sentence = `${actor} worked itself${because(reason)}.`;
+  } else if (out.state === "fallback") {
+    sentence = `${actor} chose to ${choicePhrase(asked, choiceCount(c, asked, last))}${because(reason)}; the kernel refused every try and fell back to working itself.`;
+  } else {
+    sentence = `${actor} chose to ${choicePhrase(shown, n)}${because(reason)}.`;
+  }
+  const refusedTries = c.attempts.filter((a) => a.check && !a.check.data?.accepted).length;
+  if (!mid && out.state === "accepted" && refusedTries)
+    sentence += ` The kernel refused ${refusedTries === 1 ? "the first try" : `${refusedTries} tries`} and accepted try ${c.attempts.length}.`;
+
+  const outcome = out.state === "legacy" ? <Badge title="Logged before units chose for themselves: the kernel's code picked the structure">older run</Badge>
+    : out.state === "accepted" ? <Badge tone="ok" dot>{c.attempts.length > 1 ? `Accepted on try ${c.attempts.length}` : "Kernel accepted"}</Badge>
+    : out.state === "fallback" ? <Badge tone="warn" dot>Kernel fell back</Badge>
+    : out.state === "refused" ? <Badge tone="err" dot>Kernel refused</Badge>
+    : <Badge tone="warn" dot>Check pending</Badge>;
+
+  // Evidence: the choice's own (new runs), else the old structure events.
+  const ev = (last?.choice?.data?.evidence ?? first?.choice?.data?.evidence ?? {}) as { inputs?: Record<string, unknown>; candidates?: Cand[] };
+  const inputs = Object.entries((ev.inputs ?? c.chosen?.data?.inputs ?? c.unfold?.data?.inputs ?? {}) as Record<string, unknown>);
+  const candidates = (ev.candidates?.length ? ev.candidates : c.unfold?.data?.candidates ?? []) as Cand[];
+  const inputsMap = Object.fromEntries(inputs);
+  const chosenCand = candidates.find((k) => k.chosen);
+  const highlights = [
+    chosenCand && `net ${signed(chosenCand.net)}`,
+    inputsMap.projected_delegate_decisions != null && inputsMap.breaking_decisions != null &&
+      `decisions ${inputsMap.projected_delegate_decisions} vs breaking point ${inputsMap.breaking_decisions}`,
+    chosenCand?.coupling_ratio != null ? `coupling ${chosenCand.coupling_ratio.toFixed(2)}` : inputsMap.links != null && `${inputsMap.links} coupling links`,
+  ].filter(Boolean) as string[];
   const org = unit?.org;
+  const title = mid ? `Mid-work · ${byTask ?? who}` : (shown ? choicePast(shown, n) : "Choice");
+
   return (
-    <Shell kind="Work mode" title={<b className="ui-mono">{mode}</b>} unit={c.unit} by={<b>code</b>} ctx={ctx} time={c.time}
-      outcome={wm.requested && wm.requested !== "auto" && wm.requested !== mode ? <Badge tone="warn">asked for {wm.requested}</Badge> : <Badge>requested {wm.requested ?? "auto"}</Badge>}
-      testid="decision-mode">
-      {wm.reason && <p className="rc-p">{wm.reason}</p>}
-      {inputs.length > 0 && (
-        <Disclosure summary="Inputs" meta={inputs.length}>
-          <KeyValue className="rc-kv" items={inputs.map(([k, v]) => ({ label: nice(k), value: Array.isArray(v) ? v.join(", ") || "–" : typeof v === "object" ? JSON.stringify(v) : String(v), mono: true }))} />
-        </Disclosure>
+    <Shell kind={mid ? "Mid-work choice" : "Choice"} tag="S3" title={title} unit={c.unit}
+      by={out.state === "legacy" ? <b>code</b> : <span className="ui-mono">{byTask ?? who}</span>} ctx={ctx} time={c.time}
+      outcome={<>{forced && <Badge tone="warn" title="Replaced by the hidden debug flag; hard limits still checked">forced</Badge>}{outcome}</>}
+      testid="decision-choice">
+      <p className="rc-p" data-testid="choice-sentence">{sentence}</p>
+      {out.state === "legacy" && requested && requested !== "auto" && toolOf(requested) !== shown && (
+        <p className="rc-small rc-muted">The run asked for {choicePhrase(toolOf(requested))}.</p>
       )}
-      {plan && (
-        <div className="rc-row-meta rc-small">
-          <Badge tone="ok" dot>Plan accepted</Badge>
-          <span className="rc-muted">{c.plan!.summary}</span>
-        </div>
-      )}
-      {candidates.length > 0 && (
-        <div className="rc-cands" data-testid="unfold-candidates">
-          <Label right={<span className="rc-muted rc-small">net = sum of terms; hard rules must pass</span>}>Candidates</Label>
-          {candidates.map((k, i) => {
-            const hardFail = k.rules.filter((r) => r.hard && !r.passed);
-            const passed = k.rules.filter((r) => r.passed).length;
+
+      {c.attempts.length > 0 && (
+        <ol className="rc-tries" data-testid="choice-attempts">
+          {c.attempts.map((a, i) => {
+            const t = toolOf(a.choice?.data?.tool ?? a.check?.data?.tool);
+            const ok = a.check ? !!a.check.data?.accepted : null;
+            const fails = hardFailures(a.check);
             return (
-              <div key={i} className={"rc-cand" + (k.chosen ? " is-chosen" : "")} data-testid="candidate">
-                <div className="rc-cand-head">
-                  <PassIcon passed={k.passed} />
-                  <b>{k.name}</b>
-                  {k.chosen && <Badge tone="ok">chosen</Badge>}
-                  {!!hardFail.length && <Badge tone="err">hard rule failed</Badge>}
-                  <span className="rc-spacer" />
-                  <span className="ui-mono rc-net" data-sign={k.net >= 0 ? "pos" : "neg"}>net {signed(k.net)}</span>
+              <li key={i} className="rc-try" data-state={ok == null ? "pending" : ok ? "ok" : "err"}>
+                <div className="rc-try-row">
+                  <STag tag="S3" />
+                  <span className="rc-try-n ui-mono">#{a.choice?.data?.attempt ?? a.check?.data?.attempt ?? i + 1}</span>
+                  <span className="rc-try-what">
+                    {a.choice?.data?.by === "kernel" ? "kernel: " : ""}{choicePhrase(t, choiceCount(c, t, a))}
+                  </span>
+                  {a.choice?.data?.reason && i > 0 && <span className="rc-small rc-muted rc-try-why">{a.choice.data.reason}</span>}
                 </div>
-                <div className="rc-terms">
-                  {Object.entries(k.terms).map(([t, v]) => <span key={t} className="rc-term"><span className="rc-muted">{nice(t)}</span> <span className="ui-mono">{signed(v)}</span></span>)}
+                <div className="rc-try-row">
+                  <STag tag={a.check ? stagOf(a.check) : "S5"} />
+                  <span className="rc-try-n" />
+                  <span className={"rc-try-check" + (ok === false ? " is-refused" : "")}>Kernel {checkText(a)}</span>
                 </div>
-                <Disclosure summary="Rules" meta={`${passed}/${k.rules.length} passed`} defaultOpen={!!hardFail.length}>
-                  <ul className="rc-rules">
-                    {k.rules.map((r, j) => (
-                      <li key={j}>
-                        <PassIcon passed={r.passed} />
-                        <span>{r.rule}</span>
-                        {r.hard && <Badge tone={r.passed ? "neutral" : "err"}>hard</Badge>}
-                        <span className="rc-muted rc-small">{r.detail}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </Disclosure>
-                {!!k.children.length && (
-                  <Disclosure summary="Children" meta={k.children.length}>
-                    <ul className="rc-items">
-                      {k.children.map((ch) => (
-                        <li key={ch.cid}>
-                          <b className="ui-mono">{ch.cid}</b> {ch.title}
-                          <div className="rc-small rc-muted">
-                            activities {ch.activities.join(", ") || "–"}{ch.done_checks?.length ? ` · ${ch.done_checks.length} done checks` : ""}{ch.budget_usd != null ? ` · $${ch.budget_usd}` : ""}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                {(fails.length > 0 || (a.check && ((a.check.data?.rules ?? []) as Rule[]).length > 0)) && (
+                  <Disclosure summary="Hard limits and advice" meta={`${((a.check?.data?.rules ?? []) as Rule[]).filter((r) => r.passed).length}/${((a.check?.data?.rules ?? []) as Rule[]).length} passed`}
+                    defaultOpen={fails.length > 0}>
+                    <Rules rules={(a.check?.data?.rules ?? []) as Rule[]} />
                   </Disclosure>
                 )}
-              </div>
+              </li>
             );
           })}
-          {org?.activities && (
-            <Disclosure summary="Activities and drivers" meta={org.activities.length}>
-              <table className="rc-table" aria-label="Activities">
-                <thead><tr><th>Activity</th><th>Outputs</th><th>Checks</th><th>Depends</th><th>Drivers</th></tr></thead>
-                <tbody>
-                  {org.activities.map((a) => {
-                    const d = org.drivers?.drivers.find((x) => x.id === a.id);
-                    return (
-                      <tr key={a.id}>
-                        <td><b className="ui-mono">{a.id}</b> {a.name}<div className="rc-small rc-muted">uncertainty {a.uncertainty}</div></td>
-                        <td className="ui-mono rc-small">{a.outputs.join(", ")}</td>
-                        <td className="ui-mono rc-small">{a.done_checks.length}</td>
-                        <td className="ui-mono rc-small">{a.depends_on.join(", ") || "–"}</td>
-                        <td className="rc-small">{d ? Object.entries(d.labels).map(([k, v]) => `${nice(k)} ${v}`).join(" · ") : "–"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {org.drivers && <p className="rc-small rc-muted">Coupling · {org.drivers.coupling.total} links{org.drivers.coupling.links.length ? `: ${org.drivers.coupling.links.slice(0, 8).map((l) => `${l.a}–${l.b} ${nice(l.kind)}`).join(", ")}` : ""}</p>}
-            </Disclosure>
+          {out.state === "fallback" && (
+            <li className="rc-try" data-state="warn">
+              <div className="rc-try-row">
+                <STag tag="S5" />
+                <span className="rc-try-n" />
+                <span className="rc-try-check">Fallback · the unit works itself (always passes the limits)</span>
+              </div>
+            </li>
           )}
+        </ol>
+      )}
+
+      {c.plan && (
+        <div className="rc-row-meta rc-small">
+          <Badge tone="ok" dot>Plan accepted</Badge>
+          <span className="rc-muted">{c.plan.summary}</span>
         </div>
       )}
+
+      {(inputs.length > 0 || candidates.length > 0) && (
+        <Disclosure summary="Evidence" meta={highlights.join(" · ") || `${inputs.length} inputs`}>
+          <div className="rc-cands" data-testid="choice-evidence">
+            {inputs.length > 0 && (
+              <KeyValue className="rc-kv" items={inputs.map(([k, v]) => ({ label: nice(k), value: Array.isArray(v) ? v.join(", ") || "–" : typeof v === "object" && v ? JSON.stringify(v) : String(v), mono: true }))} />
+            )}
+            {candidates.length > 0 && <Label right={<span className="rc-muted rc-small">net = sum of terms; the hard limits bind, the rest is advice</span>}>Candidates</Label>}
+            {candidates.map((k, i) => <Candidate key={i} k={k} />)}
+            {org?.activities && <Activities org={org} />}
+          </div>
+        </Disclosure>
+      )}
     </Shell>
+  );
+}
+
+function Rules({ rules }: { rules: Rule[] }) {
+  return (
+    <ul className="rc-rules">
+      {rules.map((r, j) => (
+        <li key={j}>
+          <PassIcon passed={r.passed} />
+          <span>{r.rule}</span>
+          {r.hard ? <Badge tone={r.passed ? "neutral" : "err"}>hard</Badge> : <Badge>advice</Badge>}
+          <span className="rc-muted rc-small">{r.detail}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Candidate({ k }: { k: Cand }) {
+  const rules = k.rules ?? [];
+  const hardFail = rules.filter((r) => r.hard && !r.passed);
+  const passed = rules.filter((r) => r.passed).length;
+  const children = k.children ?? [];
+  return (
+    <div className={"rc-cand" + (k.chosen ? " is-chosen" : "")} data-testid="candidate">
+      <div className="rc-cand-head">
+        <PassIcon passed={k.passed} />
+        <b>{candName(k)}</b>
+        {k.chosen && <Badge tone="ok">chosen</Badge>}
+        {!!hardFail.length && <Badge tone="err">hard limit failed</Badge>}
+        <span className="rc-spacer" />
+        <span className="ui-mono rc-net" data-sign={k.net >= 0 ? "pos" : "neg"}>net {signed(k.net)}</span>
+      </div>
+      <div className="rc-terms">
+        {Object.entries(k.terms ?? {}).map(([t, v]) => <span key={t} className="rc-term"><span className="rc-muted">{nice(t)}</span> <span className="ui-mono">{signed(v)}</span></span>)}
+        {k.coupling_ratio != null && <span className="rc-term"><span className="rc-muted">coupling</span> <span className="ui-mono">{k.coupling_ratio.toFixed(2)}</span></span>}
+      </div>
+      {rules.length > 0 && (
+        <Disclosure summary="Rules" meta={`${passed}/${rules.length} passed`} defaultOpen={!!hardFail.length}>
+          <Rules rules={rules} />
+        </Disclosure>
+      )}
+      {!!children.length && (
+        <Disclosure summary="Parts" meta={children.length}>
+          <ul className="rc-items">
+            {children.map((ch) => (
+              <li key={ch.cid}>
+                <b className="ui-mono">{ch.cid}</b> {ch.title}
+                <div className="rc-small rc-muted">
+                  activities {ch.activities?.join(", ") || "–"}{ch.done_checks?.length ? ` · ${ch.done_checks.length} done checks` : ""}{ch.budget_usd != null ? ` · $${ch.budget_usd}` : ""}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
+function Activities({ org }: { org: NonNullable<NonNullable<ReturnType<UnitIndex["byId"]["get"]>>["org"]> }) {
+  if (!org.activities) return null;
+  return (
+    <Disclosure summary="Activities and drivers" meta={org.activities.length}>
+      <table className="rc-table" aria-label="Activities">
+        <thead><tr><th>Activity</th><th>Outputs</th><th>Checks</th><th>Depends</th><th>Drivers</th></tr></thead>
+        <tbody>
+          {org.activities.map((a) => {
+            const d = org.drivers?.drivers.find((x) => x.id === a.id);
+            return (
+              <tr key={a.id}>
+                <td><b className="ui-mono">{a.id}</b> {a.name}<div className="rc-small rc-muted">uncertainty {a.uncertainty}</div></td>
+                <td className="ui-mono rc-small">{a.outputs.join(", ")}</td>
+                <td className="ui-mono rc-small">{a.done_checks.length}</td>
+                <td className="ui-mono rc-small">{a.depends_on.join(", ") || "–"}</td>
+                <td className="rc-small">{d ? Object.entries(d.labels).map(([k, v]) => `${nice(k)} ${v}`).join(" · ") : "–"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {org.drivers && <p className="rc-small rc-muted">Coupling · {org.drivers.coupling.total} links{org.drivers.coupling.links.length ? `: ${org.drivers.coupling.links.slice(0, 8).map((l) => `${l.a}–${l.b} ${nice(l.kind)}`).join(", ")}` : ""}</p>}
+    </Disclosure>
   );
 }
 
@@ -278,7 +427,7 @@ function RestructureCard({ card: c, ctx }: { card: Extract<DecisionCard, { kind:
   const by = checked.find((s) => s.data.by)?.data.by ?? proposed?.data.by;
   const tone = chainTone(c.chain.outcome);
   return (
-    <Shell kind="Restructure" title={op} unit={c.unit} by={by ? who(by, ctx) : undefined} ctx={ctx} time={c.time} testid="restructure-chain"
+    <Shell kind="Restructure" tag={proposed ? stagOf(proposed) : "S4"} title={op} unit={c.unit} by={by ? who(by, ctx) : undefined} ctx={ctx} time={c.time} testid="restructure-chain"
       outcome={<>{c.planId && <span className="rc-small rc-muted">plan <Id value={c.planId} /></span>}<Badge tone={tone} dot>{c.chain.outcome}</Badge></>}>
       <ol className="rc-chain">
         {steps.map((s) => {
@@ -352,7 +501,7 @@ function HumanCard({ card: c, ctx }: { card: Extract<DecisionCard, { kind: "huma
   const qs = ((c.ask?.data.questions ?? c.answer?.data.questions ?? []) as { question: string; source?: string; plan?: { op?: string; unit?: string } }[]);
   const answer = c.answer?.data.answer as string | undefined;
   return (
-    <Shell kind="Human" title={c.restructure ? "Restructure question" : `${qs.length || ""} ${qs.length === 1 ? "question" : "questions"}`.trim()} unit={c.unit}
+    <Shell kind="Human" tag={c.ask ? stagOf(c.ask) : "S5"} title={c.restructure ? "Restructure question" : `${qs.length || ""} ${qs.length === 1 ? "question" : "questions"}`.trim()} unit={c.unit}
       by={answer ? <b>you</b> : undefined} ctx={ctx} time={c.time}
       outcome={answer ? <Badge tone="ok" dot>Answered</Badge> : <Badge tone="warn" dot>Waiting for you</Badge>}>
       <ol className="rc-qa">

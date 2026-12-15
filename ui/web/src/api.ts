@@ -27,11 +27,17 @@ export interface RunRow {
   budget_usd?: number;
   rework_rounds?: number;
   audit_passed?: boolean;
-  /** Tree shape (log/store.py): the root's work mode, distinct units started, deepest unit (root = 0).
+  /** Tree shape (log/store.py): the root's structure word (old vocabulary; see lib/choice.ts), distinct units started, deepest unit (root = 0).
    *  Optional: older indexes and plain runs leave them out or null. */
   work_mode?: string | null;
   units?: number | null;
   depth?: number | null;
+  /** Tasks and workers of a root that handed out tasks (log/store.py, Stage 2 load meter). */
+  tasks?: number | null;
+  workers?: number | null;
+  /** One mode: the VSM systems active in the run (S1..S5, "S3*", "alarm"), folded from its events.
+   *  Not in log/store.py yet; when present the run card glyph is exact, otherwise estimated. */
+  systems?: string[] | null;
   run_id: string;
   task: string | null;
   role: string | null;
@@ -91,6 +97,8 @@ export interface TaskInfo {
 }
 
 export type Engine = "claude" | "codex";
+/** Old runs only: the structure word the kernel logged before one mode (work_mode_chosen, the runs row).
+ *  New runs are started without it: each unit chooses for itself. */
 export type WorkMode = "auto" | "execute" | "delegate" | "unfold";
 
 export interface Meta {
@@ -152,7 +160,9 @@ export const api = {
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
   },
-  startRun: async (body: { engine: Engine; model?: string; mode: WorkMode } & (
+  /** Start a run. No mode: each unit chooses to work itself, hand out tasks or divide.
+   *  `budget_usd` is the whole run's money budget (omitted = the task's default). */
+  startRun: async (body: { engine: Engine; model?: string; budget_usd?: number } & (
     | { goal: string; task?: never; plant_gap?: never }
     | { task: string; goal?: never; plant_gap?: boolean }
   )) => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { statusLabel, statusTone, type Tone } from "./format";
+import { statusHint, statusLabel, statusTone, type Tone } from "./format";
 
 /** 8px status dot. Tone "live" pulses (stops under reduced motion). */
 export function Dot({ tone = "neutral", label, className }: { tone?: Tone; label?: string; className?: string }) {
@@ -35,7 +35,7 @@ export function StatusBadge({ status, label, className }: {
     <span
       className={`ui-badge ui-status ui-tone-${tone}` + (className ? ` ${className}` : "")}
       data-status={status ?? "running"}
-      title={status ?? "running"}
+      title={statusHint(status) ?? status ?? "running"}
     >
       <Dot tone={tone} />
       {label ?? statusLabel(status)}

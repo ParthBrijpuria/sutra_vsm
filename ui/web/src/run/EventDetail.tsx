@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import type { VsmEvent } from "../api";
-import { Badge, CodeBlock, DiffView, Icon, KeyValue, Money, Duration, Tokens, type KeyValueItem } from "../ui";
+import { stagOf, STAG_NAME, type STag as Tag } from "../lib/stag";
+import { Badge, CodeBlock, DiffView, Icon, KeyValue, Money, Duration, STag, Tokens, type KeyValueItem } from "../ui";
 import { eventKind, eventSummary, isErrorEvent, KIND_LABELS, shortUnit } from "./lib/events";
 import "./rd-event.css";
 
@@ -69,8 +70,10 @@ function Body({ ev, result }: { ev: VsmEvent; result?: VsmEvent }) {
   }
 }
 
-export function EventDetail({ ev, result, runId, t0 }: { ev: VsmEvent; result?: VsmEvent; runId: string; t0?: string }) {
+/** `tag` comes from the caller's stagResolver (it knows the call's purpose); else stagOf alone. */
+export function EventDetail({ ev, result, runId, t0, tag }: { ev: VsmEvent; result?: VsmEvent; runId: string; t0?: string; tag?: Tag }) {
   const kind = eventKind(ev);
+  const sys = tag ?? stagOf(ev);
   const items: KeyValueItem[] = [
     { label: "Seq", value: "#" + ev.seq, mono: true },
     { label: "Type", value: ev.type, mono: true },
@@ -85,6 +88,8 @@ export function EventDetail({ ev, result, runId, t0 }: { ev: VsmEvent; result?: 
   return (
     <div className="rd-ev">
       <div className="rd-ev-head">
+        <STag tag={sys} />
+        <span className="rd-ev-sys ui-faint">{sys === "none" ? "Kernel" : STAG_NAME[sys]}</span>
         <Badge tone={isErrorEvent(ev, result) ? "err" : "neutral"}>{KIND_LABELS[kind]}</Badge>
         {!ev.meaningful && <Badge>hidden by default</Badge>}
       </div>

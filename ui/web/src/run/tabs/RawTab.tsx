@@ -1,5 +1,6 @@
 // Raw tab (DESIGN.md §4.9): every model call (a row opens its raw engine log), the run header
 // (engine versions, permissions), guard blocks and the full event JSON, paged.
+import { choicePhrase, toolOf } from "../../lib/choice";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, ShieldCheck } from "lucide-react";
 import type { RunDetail, VsmEvent } from "../../api";
@@ -131,7 +132,7 @@ function Header({ detail }: { detail: RunDetail }) {
     ["Engine", <span className="ui-mono">{[h.engine, h.cli_version].filter(Boolean).join(" · ") || "–"}</span>],
     ["Model requested", <span className="ui-mono">{h.model_requested ?? "–"}</span>],
     ...(h.roles ? [["Roles", <span className="ui-mono">{Object.entries(h.roles as Record<string, string>).map(([k, v]) => `${k}: ${v}`).join(" · ")}</span>] as [ReactNode, ReactNode]] : []),
-    ["Mode", <span>{[h.mode, h.work_mode_requested && `requested ${h.work_mode_requested}`].filter(Boolean).join(" · ") || "–"}</span>],
+    ["Run kind", <span>{[h.mode, h.work_mode_requested && h.work_mode_requested !== "auto" && `asked to ${choicePhrase(toolOf(h.work_mode_requested))}`].filter(Boolean).join(" · ") || "–"}</span>],
     ["Permissions", <span>{permissionText(perm)}</span>],
     ...(perm.allowed ? [["Allowed", list("allowed rules", perm.allowed)] as [ReactNode, ReactNode]] : []),
     ...(perm.denied ? [["Denied", list("denied rules", perm.denied)] as [ReactNode, ReactNode]] : []),

@@ -10,7 +10,7 @@ export interface TreeNode {
   label: ReactNode;
   /** Status → dot tone (null = running). Omit for no dot. */
   status?: string | null;
-  /** Mode tag (execute / delegate / unfold). */
+  /** The unit's choice tag ("itself", "hands out", "divides"; lib/choice.ts choiceTag). */
   mode?: string | null;
   /** Mini meter: spent vs budget. */
   meter?: { value: number | null | undefined; max: number | null | undefined };
@@ -21,7 +21,7 @@ export interface TreeNode {
 
 type Flat = { node: TreeNode; depth: number; parent: string | null; hasKids: boolean };
 
-/** Indented org tree: expand/collapse, status dot, mode tag and mini meter per node.
+/** Indented org tree: expand/collapse, status dot, choice tag and mini meter per node.
  *  Selecting a node calls onSelect (open the inspector). WAI-ARIA tree keyboard support:
  *  ↑/↓ move, → expand / first child, ← collapse / parent, Enter/Space select, Home/End. */
 export function TreeView({ nodes, selected, onSelect, defaultExpanded = "all", label = "Tree", className }: {

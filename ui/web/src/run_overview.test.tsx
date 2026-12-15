@@ -38,9 +38,9 @@ test("unfold run: what happened, hidden tests, failed audit, report, charter and
   const { el, unmount, deliverable, fetchMock } = await render(run, unfoldFiles, unfoldTests);
   try {
     const what = el.querySelector(".rc-what")!.textContent!;
-    expect(what).toContain("The root unfolded into 3 child units");
-    expect(what).toContain("Code chose “unfold 3 (by area)” with net +2.13");
-    expect(what).toContain("c1 and c2 delegated to parallel workers; c3 executed directly");
+    expect(what).toContain("The root divided into 3 viable units");
+    expect(what).toContain("The best-scored split was “divide 3 (by area)” with net +2.13");
+    expect(what).toContain("c1 and c2 handed out tasks to parallel workers; c3 worked itself");
     expect(what).toContain("The integration audit asked for fixes in");
     expect(what).toContain("1 alarm raised");
     expect(what).toContain("The audit failed after 2 rework rounds");
@@ -68,7 +68,7 @@ test("execute run: one worker, 17/17 hidden tests, passed audit", async () => {
   const { el, unmount } = await render(run, executeFiles, executeTests);
   try {
     const what = el.querySelector(".rc-what")!.textContent!;
-    expect(what).toContain("One worker did the work directly (execute).");
+    expect(what).toContain("The root worked itself: one worker did the work directly.");
     expect(what).toContain("The audit passed");
     expect(what).toContain("Outcome: Finished");
     expect(el.querySelector('[aria-label="Hidden tests"]')!.textContent).toContain("17/17");
@@ -84,7 +84,7 @@ test("delegate run without hidden tests says the audit is the only check", async
   const { el, unmount, fetchMock } = await render(run, { available: false, kind: null, entry: null, url: null, zip_url: "", files: [] }, null);
   try {
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(el.querySelector(".rc-what")!.textContent).toContain("The unit delegated: a planner split the work into 3 tasks (width 2), run by 2 parallel workers.");
+    expect(el.querySelector(".rc-what")!.textContent).toContain("The root handed out 3 tasks: a planner split the work (width 2), run by 2 parallel workers.");
     expect(el.querySelector('[aria-label="Hidden tests"]')!.textContent).toContain("No hidden tests");
     expect(el.textContent).toContain("The deliverable appears here when the unit finishes.");
   } finally {

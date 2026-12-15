@@ -1,0 +1,560 @@
+{
+ "about": "B2 contract sample: real run 830da318 plus unit_choice / unit_choice_checked events per docs/one_mode_plan.md. Each entry is inserted after the real event `after` (seq after+0.01, +0.02, … in order); `evidence_from` copies evidence (inputs from work_mode_chosen, candidates from unfold_decision) from those real events. Root: a refusal (shared file) and a re-choice; c1/c2 hand out, c3 works itself; T3 in c2 chooses to divide mid-work, is refused (budget per child) and works itself.",
+ "insert": [
+  {
+   "after": 63,
+   "evidence_from": [
+    64,
+    65
+   ],
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318",
+    "summary": "root chose divide (4 parts), try 1",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318",
+     "tool": "divide",
+     "when": "start",
+     "attempt": 1,
+     "by": "u-830da318",
+     "forced": false,
+     "reason": "60 done checks over three packages; as one manager it would take about 18 decisions, past the breaking point of 14",
+     "parts": [
+      {
+       "title": "Ledger core",
+       "owns": [
+        "ledger/",
+        "tests/test_ledger.py"
+       ]
+      },
+      {
+       "title": "Bank importer",
+       "owns": [
+        "importers/bank/",
+        "tests/test_bank.py"
+       ]
+      },
+      {
+       "title": "Receipt importer",
+       "owns": [
+        "importers/receipts/",
+        "importers/__init__.py",
+        "tests/test_receipts.py"
+       ]
+      },
+      {
+       "title": "Reports",
+       "owns": [
+        "reports/",
+        "tests/test_reports.py",
+        "importers/__init__.py"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "after": 63,
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318",
+    "summary": "divide refused: disjoint ownership",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318",
+     "tool": "divide",
+     "accepted": false,
+     "attempt": 1,
+     "rules": [
+      {
+       "rule": "max depth 3",
+       "passed": true,
+       "detail": "children at depth 1 (max 3)",
+       "hard": true
+      },
+      {
+       "rule": "units left",
+       "passed": true,
+       "detail": "4 new units, 11 left of 12 (8 live max)",
+       "hard": true
+      },
+      {
+       "rule": "min budget per child",
+       "passed": true,
+       "detail": "$2.96 each ≥ $0.40",
+       "hard": true
+      },
+      {
+       "rule": "disjoint ownership",
+       "passed": false,
+       "detail": "parts p3 and p4 both own importers/__init__.py",
+       "hard": true
+      },
+      {
+       "rule": "inside the unit's slice",
+       "passed": true,
+       "detail": "every part owns paths under the root",
+       "hard": true
+      },
+      {
+       "rule": "strictly smaller, checkable",
+       "passed": true,
+       "detail": "26, 26 and 3 of 60 done checks",
+       "hard": true
+      },
+      {
+       "rule": "max children",
+       "passed": true,
+       "detail": "4 ≤ 5",
+       "hard": true
+      },
+      {
+       "rule": "rights",
+       "passed": true,
+       "detail": "root may restructure (functions table v1)",
+       "hard": true
+      },
+      {
+       "rule": "breaking point",
+       "passed": true,
+       "detail": "as one manager: 18 projected decisions vs breaking point 14",
+       "hard": false
+      },
+      {
+       "rule": "coupling",
+       "passed": true,
+       "detail": "coupling 0.21 < 0.34",
+       "hard": false
+      }
+     ],
+     "refused": "disjoint ownership: parts p3 and p4 both own importers/__init__.py",
+     "next": "re_choose"
+    }
+   }
+  },
+  {
+   "after": 63,
+   "evidence_from": [
+    64,
+    65
+   ],
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318",
+    "summary": "root chose divide (3 parts), try 2",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318",
+     "tool": "divide",
+     "when": "start",
+     "attempt": 2,
+     "by": "u-830da318",
+     "forced": false,
+     "reason": "keeping both importers in one unit removes the shared file the kernel refused",
+     "parts": [
+      {
+       "title": "Ledger core",
+       "owns": [
+        "ledger/",
+        "tests/test_ledger.py"
+       ]
+      },
+      {
+       "title": "Importers: bank and receipts",
+       "owns": [
+        "importers/__init__.py",
+        "importers/bank/",
+        "importers/receipts/",
+        "tests/test_bank.py",
+        "tests/test_receipts.py"
+       ]
+      },
+      {
+       "title": "Reports",
+       "owns": [
+        "reports/",
+        "tests/test_reports.py"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "after": 63,
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318",
+    "summary": "divide accepted",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318",
+     "tool": "divide",
+     "accepted": true,
+     "attempt": 2,
+     "rules": [
+      {
+       "rule": "max depth 3",
+       "passed": true,
+       "detail": "children at depth 1 (max 3)",
+       "hard": true
+      },
+      {
+       "rule": "units left",
+       "passed": true,
+       "detail": "3 new units, 11 left of 12 (8 live max)",
+       "hard": true
+      },
+      {
+       "rule": "min budget per child",
+       "passed": true,
+       "detail": "$2.96 each ≥ $0.40",
+       "hard": true
+      },
+      {
+       "rule": "disjoint ownership",
+       "passed": true,
+       "detail": "no path owned twice",
+       "hard": true
+      },
+      {
+       "rule": "inside the unit's slice",
+       "passed": true,
+       "detail": "every part owns paths under the root",
+       "hard": true
+      },
+      {
+       "rule": "strictly smaller, checkable",
+       "passed": true,
+       "detail": "26, 26 and 3 of 60 done checks",
+       "hard": true
+      },
+      {
+       "rule": "max children",
+       "passed": true,
+       "detail": "3 ≤ 5",
+       "hard": true
+      },
+      {
+       "rule": "rights",
+       "passed": true,
+       "detail": "root may restructure (functions table v1)",
+       "hard": true
+      },
+      {
+       "rule": "breaking point",
+       "passed": true,
+       "detail": "as one manager: 18 projected decisions vs breaking point 14",
+       "hard": false
+      },
+      {
+       "rule": "coupling",
+       "passed": true,
+       "detail": "coupling 0.21 < 0.34",
+       "hard": false
+      }
+     ],
+     "refused": null,
+     "next": "proceed"
+    }
+   }
+  },
+  {
+   "after": 107,
+   "evidence_from": [
+    108,
+    109
+   ],
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318.c3",
+    "parent_unit_id": "u-830da318",
+    "summary": "c3 chose work_myself",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318.c3",
+     "tool": "work_myself",
+     "when": "start",
+     "attempt": 1,
+     "by": "u-830da318.c3",
+     "forced": false,
+     "reason": "a small job: 3 done checks in one package, nothing worth handing out"
+    }
+   }
+  },
+  {
+   "after": 107,
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318.c3",
+    "parent_unit_id": "u-830da318",
+    "summary": "work_myself accepted",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318.c3",
+     "tool": "work_myself",
+     "accepted": true,
+     "attempt": 1,
+     "rules": [
+      {
+       "rule": "work_myself always passes",
+       "passed": true,
+       "detail": "no limit to check",
+       "hard": true
+      }
+     ],
+     "refused": null,
+     "next": "proceed"
+    }
+   }
+  },
+  {
+   "after": 157,
+   "evidence_from": [
+    158
+   ],
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318.c1",
+    "parent_unit_id": "u-830da318",
+    "summary": "c1 chose hand_out (5 tasks)",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318.c1",
+     "tool": "hand_out",
+     "when": "start",
+     "attempt": 1,
+     "by": "u-830da318.c1",
+     "forced": false,
+     "tasks": 5,
+     "reason": "26 done checks over 4 activities that can run 2 at a time; a plan pays for itself"
+    }
+   }
+  },
+  {
+   "after": 157,
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318.c1",
+    "parent_unit_id": "u-830da318",
+    "summary": "hand_out accepted",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318.c1",
+     "tool": "hand_out",
+     "accepted": true,
+     "attempt": 1,
+     "rules": [
+      {
+       "rule": "a plan with at least 2 tasks",
+       "passed": true,
+       "detail": "5 tasks, width 2",
+       "hard": true
+      },
+      {
+       "rule": "min budget per task",
+       "passed": true,
+       "detail": "$0.58 a task ≥ $0.10",
+       "hard": true
+      },
+      {
+       "rule": "decisions of its own",
+       "passed": true,
+       "detail": "6 projected decisions vs breaking point 14",
+       "hard": false
+      }
+     ],
+     "refused": null,
+     "next": "proceed"
+    }
+   }
+  },
+  {
+   "after": 180,
+   "evidence_from": [
+    181
+   ],
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318.c2",
+    "parent_unit_id": "u-830da318",
+    "summary": "c2 chose hand_out (3 tasks)",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318.c2",
+     "tool": "hand_out",
+     "when": "start",
+     "attempt": 1,
+     "by": "u-830da318.c2",
+     "forced": false,
+     "tasks": 3,
+     "reason": "bank and receipts are separate libraries with their own CLIs; they can be built in parallel"
+    }
+   }
+  },
+  {
+   "after": 180,
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318.c2",
+    "parent_unit_id": "u-830da318",
+    "summary": "hand_out accepted",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318.c2",
+     "tool": "hand_out",
+     "accepted": true,
+     "attempt": 1,
+     "rules": [
+      {
+       "rule": "a plan with at least 2 tasks",
+       "passed": true,
+       "detail": "3 tasks, width 2",
+       "hard": true
+      },
+      {
+       "rule": "min budget per task",
+       "passed": true,
+       "detail": "$0.97 a task ≥ $0.10",
+       "hard": true
+      }
+     ],
+     "refused": null,
+     "next": "proceed"
+    }
+   }
+  },
+  {
+   "after": 422,
+   "task_id": "T3",
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318.c2",
+    "parent_unit_id": "u-830da318",
+    "summary": "T3 chose divide mid-work (2 parts)",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318.c2",
+     "tool": "divide",
+     "when": "mid_work",
+     "attempt": 1,
+     "by": "T3",
+     "forced": false,
+     "reason": "the receipt grammar alone has 13 done checks; the parser and the CLI can be built apart",
+     "parts": [
+      {
+       "title": "Receipt parser",
+       "owns": [
+        "importers/receipts/parser.py",
+        "importers/receipts/__init__.py"
+       ]
+      },
+      {
+       "title": "Receipt CLI",
+       "owns": [
+        "importers/receipts/__main__.py"
+       ]
+      }
+     ],
+     "evidence": {
+      "inputs": {
+       "done_checks": 13,
+       "files_named": 3,
+       "share_usd": 0.61,
+       "min_child_usd": 0.4,
+       "depth_left": 2
+      }
+     }
+    }
+   }
+  },
+  {
+   "after": 422,
+   "task_id": "T3",
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318.c2",
+    "parent_unit_id": "u-830da318",
+    "summary": "divide refused: min budget per child",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318.c2",
+     "tool": "divide",
+     "accepted": false,
+     "attempt": 1,
+     "rules": [
+      {
+       "rule": "max depth 3",
+       "passed": true,
+       "detail": "new units at depth 2 (max 3)",
+       "hard": true
+      },
+      {
+       "rule": "min budget per child",
+       "passed": false,
+       "detail": "T3's share $0.61 over 2 children is $0.30 < $0.40",
+       "hard": true
+      },
+      {
+       "rule": "disjoint ownership",
+       "passed": true,
+       "detail": "no path owned twice",
+       "hard": true
+      }
+     ],
+     "refused": "min budget per child: $0.30 < $0.40",
+     "next": "re_choose"
+    }
+   }
+  },
+  {
+   "after": 422,
+   "task_id": "T3",
+   "event": {
+    "type": "unit_choice",
+    "unit_id": "u-830da318.c2",
+    "parent_unit_id": "u-830da318",
+    "summary": "T3 chose work_myself, try 2",
+    "data": {
+     "s": "S3",
+     "unit_id": "u-830da318.c2",
+     "tool": "work_myself",
+     "when": "mid_work",
+     "attempt": 2,
+     "by": "T3",
+     "forced": false,
+     "reason": "the share can't fund two units; finish the receipts package in this task"
+    }
+   }
+  },
+  {
+   "after": 422,
+   "task_id": "T3",
+   "event": {
+    "type": "unit_choice_checked",
+    "unit_id": "u-830da318.c2",
+    "parent_unit_id": "u-830da318",
+    "summary": "work_myself accepted",
+    "data": {
+     "s": "S5",
+     "unit_id": "u-830da318.c2",
+     "tool": "work_myself",
+     "accepted": true,
+     "attempt": 2,
+     "rules": [
+      {
+       "rule": "work_myself always passes",
+       "passed": true,
+       "detail": "no limit to check",
+       "hard": true
+      }
+     ],
+     "refused": null,
+     "next": "proceed"
+    }
+   }
+  }
+ ]
+}

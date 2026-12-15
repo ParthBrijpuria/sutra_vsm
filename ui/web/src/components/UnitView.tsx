@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { choicePast, choicePhrase, toolOf } from "../lib/choice";
 import { Delegation } from "./Delegation";
 import { Unfold } from "./Unfold";
 import { Regulation } from "./Regulation";
@@ -318,8 +319,8 @@ export function UnitView({
       <Budget unit={u} />
       {u.work_mode && (
         <div className="unit-card" data-testid="work-mode">
-          S3 work mode · <strong>{u.work_mode.mode}</strong>
-          {u.work_mode.requested !== "auto" ? ` (asked for ${u.work_mode.requested})` : ""} ·{" "}
+          S3 choice · <strong>{choicePast(toolOf(u.work_mode.mode))}</strong>
+          {u.work_mode.requested !== "auto" ? ` (the run asked to ${choicePhrase(toolOf(u.work_mode.requested))})` : ""} ·{" "}
           <span className="muted">{u.work_mode.reason}</span>
         </div>
       )}

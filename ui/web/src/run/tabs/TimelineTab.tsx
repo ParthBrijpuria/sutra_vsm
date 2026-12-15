@@ -9,8 +9,9 @@ import {
 import type { VsmEvent } from "../../api";
 import { groupByUnit, type Row } from "../../lib/timeline";
 import { useQuery } from "../../lib/router";
+import { stagResolver, type STag as Tag } from "../../lib/stag";
 import {
-  Button, Checkbox, EmptyState, Icon, IconButton, Money, SearchInput, Segmented, Select, Sheet, Skeleton,
+  Button, Checkbox, EmptyState, Icon, IconButton, Money, SearchInput, Segmented, Select, Sheet, Skeleton, STag,
 } from "../../ui";
 import { EventDetail, elapsedText } from "../EventDetail";
 import { EVENT_KINDS, eventAction, eventKind, eventSummary, isErrorEvent, KIND_LABELS, shortUnit, type EventKind } from "../lib/events";
@@ -91,6 +92,7 @@ function TimelineList({ runId, events }: { runId: string; events: VsmEvent[] }) 
   const shown = rows.slice(0, limit);
   const groups = useMemo(() => groupByUnit(shown), [shown]);
   const titles = useMemo(() => new Map(unitOptions(events).map((u) => [u.id, u.label])), [events]);
+  const tagOf = useMemo(() => stagResolver(events), [events]);
   const t0 = events[0]?.time;
   const selectedSeq = query.get("ev");
   const selIndex = selectedSeq == null ? -1 : rows.findIndex((r) => String(r.ev.seq) === selectedSeq);
@@ -127,7 +129,7 @@ function TimelineList({ runId, events }: { runId: string; events: VsmEvent[] }) 
                 return (
                   <Fragment key={r.ev.seq}>
                     {newCall && <CallHead ev={r.ev} events={events} />}
-                    <EventRow row={r} t0={t0} selected={selected?.ev.seq === r.ev.seq} onOpen={() => open(r)} />
+                    <EventRow row={r} t0={t0} tag={tagOf(r.ev)} selected={selected?.ev.seq === r.ev.seq} onOpen={() => open(r)} />
                   </Fragment>
                 );
               })}
@@ -150,7 +152,7 @@ function TimelineList({ runId, events }: { runId: string; events: VsmEvent[] }) 
             <IconButton label="Next event" icon={<Icon icon={ChevronRight} />} disabled={selIndex < 0 || selIndex >= rows.length - 1} onClick={() => open(rows[selIndex + 1])} />
           </div>
         )}>
-        {selected && <EventDetail ev={selected.ev} result={selected.result} runId={runId} t0={t0} />}
+        {selected && <EventDetail ev={selected.ev} result={selected.result} runId={runId} t0={t0} tag={tagOf(selected.ev)} />}
       </Sheet>
     </>
   );
@@ -169,7 +171,7 @@ function CallHead({ ev, events }: { ev: VsmEvent; events: VsmEvent[] }) {
   return <div className="rd-tl-call ui-mono" role="presentation">{parts.join(" · ")}</div>;
 }
 
-function EventRow({ row, t0, selected, onOpen }: { row: Row; t0?: string; selected: boolean; onOpen: () => void }) {
+function EventRow({ row, t0, tag, selected, onOpen }: { row: Row; t0?: string; tag: Tag; selected: boolean; onOpen: () => void }) {
   const { ev, result } = row;
   const kind = eventKind(ev);
   const err = isErrorEvent(ev, result);
@@ -180,6 +182,7 @@ function EventRow({ row, t0, selected, onOpen }: { row: Row; t0?: string; select
       <button type="button" className={"rd-tl-row" + (err ? " is-err" : "") + (selected ? " is-selected" : "") + (ev.meaningful ? "" : " is-quiet")}
         onClick={onOpen} aria-label={`${eventAction(ev)}: ${eventSummary(ev)}`}>
         <span className="rd-tl-time ui-mono">{elapsedText(t0, ev.time)}</span>
+        <STag tag={tag} className="rd-tl-stag" />
         <span className={"rd-tl-kind rd-kind-" + kind} title={KIND_LABELS[kind]}><Icon icon={KIND_ICON[kind]} size={14} /></span>
         <span className="rd-tl-act" title={ev.type}>{eventAction(ev)}</span>
         <span className={"rd-tl-sum" + (bash ? " ui-mono" : "")}>{eventSummary(ev) || ev.summary}</span>

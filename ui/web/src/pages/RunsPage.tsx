@@ -1,5 +1,5 @@
 // Runs (#/runs), DESIGN.md §4.2. Replaces v1's history sidebar: every filter lives in the hash
-// query (#/runs?status=done&mode=unfold&q=csv), sorting is client-side, rows link to the run.
+// query (#/runs?status=done&shape=divide&q=csv), sorting is client-side, rows link to the run.
 import { useEffect, useMemo, useState } from "react";
 import { Plus, SearchX } from "lucide-react";
 import { api, type RunRow } from "../api";
@@ -8,10 +8,10 @@ import {
   ALL_STATUSES, Button, Callout, Dot, EmptyState, Icon, Id, Money, Duration, Page, PageHeader, RelTime, SearchInput, Select,
   StatusBadge, Table, statusLabel, type Column, type SortState,
 } from "../ui";
-import { isLive, MODES, modeOf, needsYou, runName, SINCE, startedWithin, TestsCell, TreeShape } from "./runInfo";
+import { isLive, MODES, modeOf, needsYou, runName, shapeFilter, SHAPE_LABEL, SINCE, startedWithin, TestsCell, TreeShape } from "./runInfo";
 import "./pages.css";
 
-const FILTER_KEYS = ["q", "status", "mode", "task", "since"] as const;
+const FILTER_KEYS = ["q", "status", "shape", "task", "since"] as const;
 
 const COLUMNS: Column<RunRow>[] = [
   {
@@ -30,7 +30,7 @@ const COLUMNS: Column<RunRow>[] = [
     ),
     sortValue: (r) => runName(r).toLowerCase(),
   },
-  { key: "mode", header: "Mode", cell: (r) => <TreeShape row={r} compact />, sortValue: (r) => modeOf(r), hideOnMobile: true, width: 170 },
+  { key: "shape", header: "Shape", cell: (r) => <TreeShape row={r} compact />, sortValue: (r) => modeOf(r), hideOnMobile: true, width: 170 },
   {
     key: "tests", header: "Tests", numeric: true, width: 80, cell: (r) => <TestsCell row={r} />,
     sortValue: (r) => (r.tests_total ? (r.tests_passed ?? 0) / r.tests_total : null),
@@ -48,7 +48,7 @@ const COLUMNS: Column<RunRow>[] = [
 
 function matches(r: RunRow, f: Record<(typeof FILTER_KEYS)[number], string>, now: number) {
   if (f.status === "attention" ? !(isLive(r) || needsYou(r)) : f.status === "running" ? !isLive(r) : f.status && r.status !== f.status) return false;
-  if (f.mode && modeOf(r) !== f.mode) return false;
+  if (f.shape && modeOf(r) !== f.shape) return false;
   if (f.task && r.task !== f.task) return false;
   if (f.since && SINCE[f.since] && !startedWithin(r, SINCE[f.since].ms, now)) return false;
   if (f.q) {
@@ -60,7 +60,7 @@ function matches(r: RunRow, f: Record<(typeof FILTER_KEYS)[number], string>, now
 
 export function RunsPage() {
   const [query, setQuery] = useQuery();
-  const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, query.get(k) ?? ""])) as Record<(typeof FILTER_KEYS)[number], string>;
+  const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, k === "shape" ? shapeFilter(query) : query.get(k) ?? ""])) as Record<(typeof FILTER_KEYS)[number], string>;
   const sortParam = query.get("sort");
   const sort: SortState = sortParam
     ? { key: sortParam.replace(/^-/, ""), dir: sortParam.startsWith("-") ? "desc" : "asc" }
@@ -69,7 +69,7 @@ export function RunsPage() {
   const [rows, setRows] = useState<RunRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // One list for every filter: they are applied here, so mode and date need no new endpoint.
+  // One list for every filter: they are applied here, so shape and date need no new endpoint.
   useEffect(() => {
     let alive = true;
     const load = () => api.runs().then((r) => { if (alive) { setRows(r); setErr(null); } })
@@ -85,7 +85,7 @@ export function RunsPage() {
 
   const now = Date.now();
   const shown = useMemo(() => rows?.filter((r) => matches(r, f, now)) ?? null,
-    [rows, f.q, f.status, f.mode, f.task, f.since]); // eslint-disable-line react-hooks/exhaustive-deps
+    [rows, f.q, f.status, f.shape, f.task, f.since]); // eslint-disable-line react-hooks/exhaustive-deps
   const tasks = useMemo(() => [...new Set((rows ?? []).map((r) => r.task).filter((t): t is string => !!t && t !== "goal"))].sort(), [rows]);
   const statuses = useMemo(() => {
     const seen = new Set((rows ?? []).map((r) => r.status).filter(Boolean) as string[]);
@@ -95,7 +95,7 @@ export function RunsPage() {
   const live = rows?.filter(isLive).length ?? 0;
   const waiting = rows?.filter(needsYou).length ?? 0;
   const filtered = FILTER_KEYS.some((k) => f[k]);
-  const clear = () => setQuery(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
+  const clear = () => setQuery({ ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])), mode: null });
 
   return (
     <Page className="pg-runs">
@@ -128,9 +128,9 @@ export function RunsPage() {
           <option value="running">Running</option>
           {statuses.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </Select>
-        <Select aria-label="Mode" value={f.mode} onChange={(e) => setQuery({ mode: e.target.value || null })} className="pg-filter">
-          <option value="">Any mode</option>
-          {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+        <Select aria-label="Shape" value={f.shape} onChange={(e) => setQuery({ shape: e.target.value || null, mode: null })} className="pg-filter">
+          <option value="">Any shape</option>
+          {MODES.map((m) => <option key={m} value={m}>{SHAPE_LABEL[m]}</option>)}
         </Select>
         <Select aria-label="Task" value={f.task} onChange={(e) => setQuery({ task: e.target.value || null })} className="pg-filter">
           <option value="">Any task</option>

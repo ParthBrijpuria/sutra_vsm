@@ -42,7 +42,7 @@
 .rd-cv-card:hover { border-color: var(--border-strong); }
 .rd-cv-card-head { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; color: var(--fg); font-size: var(--text-13); }
 .rd-cv-card-head b { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rd-cv-sys { font-size: var(--text-12); color: var(--fg-faint); flex: none; }
+.rd-cv-sys { flex: none; }
 .rd-cv-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-cv-status { margin-top: auto; font-weight: var(--weight-medium); font-size: var(--text-12); }
 .rd-tone-ok.rd-cv-status { color: var(--ok); }
@@ -65,7 +65,7 @@
 .rd-cv-events { list-style: none; margin: 0; padding: 0; display: grid; }
 .rd-cv-ev {
   all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
-  display: grid; grid-template-columns: 56px minmax(72px, 120px) minmax(0, 1fr); gap: var(--s-2); align-items: center;
+  display: grid; grid-template-columns: 56px 34px minmax(72px, 120px) minmax(0, 1fr); gap: var(--s-2); align-items: center;
   min-height: 28px; padding: 2px var(--s-2); border-radius: var(--r-sm); font-size: var(--text-12);
 }
 .rd-cv-ev:hover { background: var(--surface-hover); }
