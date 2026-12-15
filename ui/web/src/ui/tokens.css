@@ -1,19 +1,12 @@
-/* Workbench v2 design tokens (ui/DESIGN.md §1).
+/* UI v3 design tokens: the Sutra identity (ui/DESIGN.md §1, from the "Sutra Pro, redesigned" deck).
+ * Black, grey, white and one blue. Blue is only for the one primary action on a screen and the
+ * selected nav item. Green / amber / red carry state; everything else is neutral.
  * Components use these custom properties only, never raw hex values.
- * Theme: :root[data-theme="light" | "dark"]. With no attribute, or data-theme="system",
- * the theme follows prefers-color-scheme. The app writes the *resolved* theme
- * ("light" / "dark") on <html>, see src/ui/theme.ts. */
+ * Theme: :root[data-theme="light" | "dark"]. Dark is the primary theme (src/ui/theme.ts defaults to
+ * it). With no attribute yet, or data-theme="system", the theme follows prefers-color-scheme.
+ * Inter (UI text) is loaded in main.tsx from @fontsource-variable/inter; Geist Mono (money, times,
+ * durations, tokens, ids, code) is self-hosted below from the `geist` package. Both OFL. */
 
-/* Geist Sans + Geist Mono (OFL), self-hosted from the `geist` npm package. The package's
- * `exports` map hides the font files, so they are referenced by relative path; Vite
- * fingerprints and emits them at build time. */
-@font-face {
-  font-family: "Geist";
-  src: url("../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
 @font-face {
   font-family: "Geist Mono";
   src: url("../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
@@ -23,8 +16,8 @@
 }
 
 :root {
-  /* type */
-  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* type: Inter for all UI text, mono only for numbers-with-units, ids and code */
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   --text-12: 12px;
   --text-13: 13px;
@@ -36,7 +29,8 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-title: 600;
-  --tracking-tight: -0.01em;
+  --tracking-tight: -0.02em;   /* 20–24px headings */
+  --tracking-tighter: -0.03em; /* 32px and up */
 
   /* space: 4px grid */
   --s-1: 4px;
@@ -54,18 +48,21 @@
   --gutter: 24px;
   --content-max: 1200px;
   --topbar-h: 56px;
+  --sidebar-w: 248px;
 
-  /* radius */
-  --r-sm: 6px;
-  --r-md: 8px;
+  /* shape: 8px for controls and chips, 12px for cards and panels */
+  --r-sm: 8px;
+  --r-md: 12px;
   --r-full: 9999px;
 
   /* control heights */
   --h-sm: 28px;
   --h-md: 32px;
 
-  /* focus + motion */
+  /* focus: always blue */
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* motion: hover/colour transitions only; the six state motions live in motion.css */
   --ease: cubic-bezier(.2, 0, 0, 1);
   --dur: 150ms;
   --dur-pop: 120ms;
@@ -74,55 +71,28 @@
   :root { --gutter: 16px; }
 }
 
-/* ---------- light (default) ---------- */
-:root,
-:root[data-theme="light"] {
-  --bg: #ffffff;
-  --bg-subtle: #fafafa;
-  --surface: #ffffff;
-  --surface-hover: #f5f5f5;
-  --border: #ebebeb;
-  --border-strong: #d4d4d4;
-  --fg: #0a0a0a;
-  --fg-muted: #666666;
-  --fg-faint: #8f8f8f;
-  --accent: #0070f3;
-  --accent-bg: #e9f2fe;
-  --ok: #0a7c42;
-  --ok-bg: #e8f7ee;
-  --warn: #a35200;
-  --warn-bg: #fff4e5;
-  --err: #d93036;
-  --err-bg: #fdecec;
-  --add: #0a7c42;
-  --add-bg: #e8f7ee;
-  --del: #d93036;
-  --del-bg: #fdecec;
-  --on-danger: #ffffff;
-  --overlay: rgba(0, 0, 0, .32);
-  --shadow-pop: 0 4px 12px rgba(0, 0, 0, .08);
-  --skeleton: #f0f0f0;
-  --skeleton-hi: #f8f8f8;
-  color-scheme: light;
-}
-
-/* ---------- dark ---------- */
-:root[data-theme="dark"] {
+/* ---------- dark (primary) ---------- */
+:root[data-theme="dark"], .theme-dark {
   --bg: #000000;
   --bg-subtle: #0a0a0a;
-  --surface: #0a0a0a;
-  --surface-hover: #111111;
-  --border: #1f1f1f;
-  --border-strong: #333333;
-  --fg: #ededed;
-  --fg-muted: #a1a1a1;
-  --fg-faint: #6b6b6b;
-  --accent: #3291ff;
-  --accent-bg: #0a1d33;
+  --surface: #131313;
+  --surface-hover: #1a1a1a;
+  --chip: #262626;
+  --border: #2e2e2e;
+  --border-strong: #3a3a3a;
+  --fg: #f5f5f5;
+  --fg-body: #d4d4d4;
+  --fg-muted: #a3a3a3;
+  --fg-faint: #8f8f8f;
+  --accent: #346bf1;
+  --accent-hover: #2a5fe0;
+  --accent-fg: #7da2ff;      /* links and the soft accent */
+  --accent-bg: #0d1a3a;
+  --on-accent: #ffffff;
   --ok: #3ecf8e;
   --ok-bg: #0b2a1a;
-  --warn: #f5a623;
-  --warn-bg: #2b1d05;
+  --warn: #f5b82e;
+  --warn-bg: #2b2005;
   --err: #ff6166;
   --err-bg: #2d0e0f;
   --add: #3ecf8e;
@@ -131,97 +101,103 @@
   --del-bg: #2d0e0f;
   --on-danger: #0a0a0a;
   --overlay: rgba(0, 0, 0, .64);
-  --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6);
-  --skeleton: #141414;
-  --skeleton-hi: #1c1c1c;
+  --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .5);
+  --skeleton: #1a1a1a;
+  --skeleton-hi: #1a1a1a;
   color-scheme: dark;
 }
 
-/* "system" (or no attribute yet): follow the OS. Same values as the dark block. */
+/* ---------- light (derived: same blue, same state hues, white surfaces) ---------- */
+:root, :root[data-theme="light"], .theme-light {
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --surface: #ffffff;
+  --surface-hover: #f5f5f5;
+  --chip: #f0f0f0;
+  --border: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --fg: #0a0a0a;
+  --fg-body: #262626;
+  --fg-muted: #5c5c5c;
+  --fg-faint: #737373;
+  --accent: #346bf1;
+  --accent-hover: #2a5fe0;
+  --accent-fg: #2856d1;
+  --accent-bg: #edf2fe;
+  --on-accent: #ffffff;
+  --ok: #15803d;
+  --ok-bg: #e8f7ee;
+  --warn: #b45309;
+  --warn-bg: #fff4e5;
+  --err: #dc2626;
+  --err-bg: #fdecec;
+  --add: #15803d;
+  --add-bg: #e8f7ee;
+  --del: #dc2626;
+  --del-bg: #fdecec;
+  --on-danger: #ffffff;
+  --overlay: rgba(0, 0, 0, .32);
+  --shadow-pop: 0 0 0 1px var(--border), 0 4px 12px rgba(0, 0, 0, .06);
+  --skeleton: #f0f0f0;
+  --skeleton-hi: #f0f0f0;
+  color-scheme: light;
+}
+/* the dark block must win over the bare :root default above */
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* "system" (or no attribute yet) on a dark OS: the dark values. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    --bg: #000000;
-    --bg-subtle: #0a0a0a;
-    --surface: #0a0a0a;
-    --surface-hover: #111111;
-    --border: #1f1f1f;
-    --border-strong: #333333;
-    --fg: #ededed;
-    --fg-muted: #a1a1a1;
-    --fg-faint: #6b6b6b;
-    --accent: #3291ff;
-    --accent-bg: #0a1d33;
-    --ok: #3ecf8e;
-    --ok-bg: #0b2a1a;
-    --warn: #f5a623;
-    --warn-bg: #2b1d05;
-    --err: #ff6166;
-    --err-bg: #2d0e0f;
-    --add: #3ecf8e;
-    --add-bg: #0b2a1a;
-    --del: #ff6166;
-    --del-bg: #2d0e0f;
-    --on-danger: #0a0a0a;
-    --overlay: rgba(0, 0, 0, .64);
-    --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6);
-    --skeleton: #141414;
-    --skeleton-hi: #1c1c1c;
+    --bg: #000000; --bg-subtle: #0a0a0a; --surface: #131313; --surface-hover: #1a1a1a; --chip: #262626;
+    --border: #2e2e2e; --border-strong: #3a3a3a; --fg: #f5f5f5; --fg-body: #d4d4d4; --fg-muted: #a3a3a3; --fg-faint: #8f8f8f;
+    --accent: #346bf1; --accent-hover: #2a5fe0; --accent-fg: #7da2ff; --accent-bg: #0d1a3a; --on-accent: #ffffff;
+    --ok: #3ecf8e; --ok-bg: #0b2a1a; --warn: #f5b82e; --warn-bg: #2b2005; --err: #ff6166; --err-bg: #2d0e0f;
+    --add: #3ecf8e; --add-bg: #0b2a1a; --del: #ff6166; --del-bg: #2d0e0f; --on-danger: #0a0a0a;
+    --overlay: rgba(0, 0, 0, .64); --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .5);
+    --skeleton: #1a1a1a; --skeleton-hi: #1a1a1a;
     color-scheme: dark;
   }
 }
 
 /* Theme-scoped preview boxes (the style guide shows both themes side by side). */
-.theme-light {
-  --bg: #ffffff; --bg-subtle: #fafafa; --surface: #ffffff; --surface-hover: #f5f5f5;
-  --border: #ebebeb; --border-strong: #d4d4d4; --fg: #0a0a0a; --fg-muted: #666666; --fg-faint: #8f8f8f;
-  --accent: #0070f3; --accent-bg: #e9f2fe; --ok: #0a7c42; --ok-bg: #e8f7ee; --warn: #a35200; --warn-bg: #fff4e5;
-  --err: #d93036; --err-bg: #fdecec; --add: #0a7c42; --add-bg: #e8f7ee; --del: #d93036; --del-bg: #fdecec; --on-danger: #ffffff;
-  --shadow-pop: 0 4px 12px rgba(0, 0, 0, .08); --skeleton: #f0f0f0; --skeleton-hi: #f8f8f8;
-  color-scheme: light; background: var(--bg); color: var(--fg);
-}
-.theme-dark {
-  --bg: #000000; --bg-subtle: #0a0a0a; --surface: #0a0a0a; --surface-hover: #111111;
-  --border: #1f1f1f; --border-strong: #333333; --fg: #ededed; --fg-muted: #a1a1a1; --fg-faint: #6b6b6b;
-  --accent: #3291ff; --accent-bg: #0a1d33; --ok: #3ecf8e; --ok-bg: #0b2a1a; --warn: #f5a623; --warn-bg: #2b1d05;
-  --err: #ff6166; --err-bg: #2d0e0f; --add: #3ecf8e; --add-bg: #0b2a1a; --del: #ff6166; --del-bg: #2d0e0f; --on-danger: #0a0a0a;
-  --shadow-pop: 0 0 0 1px var(--border), 0 8px 24px rgba(0, 0, 0, .6); --skeleton: #141414; --skeleton-hi: #1c1c1c;
-  color-scheme: dark; background: var(--bg); color: var(--fg);
-}
+.theme-light, .theme-dark { background: var(--bg); color: var(--fg); }
 
-/* ---------- VSM systems (one mode): the S-tag colours of Beer's legend (refs/vsm_beer_diagram.png):
-   S1 green, S2 yellow, S3 blue, S3* teal, S4 orange, S5 pink, alarm red. Used by every tag, box, channel and glyph. */
-:root, :root[data-theme="light"] {
-  --sys-s1: #16a34a;  --sys-s1-bg: #e9f7ee;
-  --sys-s2: #b7791f;  --sys-s2-bg: #fdf5e1;
-  --sys-s3: #2f6fdb;  --sys-s3-bg: #eaf1fd;
-  --sys-s3x: #0e93a8; --sys-s3x-bg: #e4f6f9;
-  --sys-s4: #e0662a;  --sys-s4-bg: #fdefe6;
-  --sys-s5: #d63e66;  --sys-s5-bg: #fcebf0;
-  --sys-alarm: #e5323b; --sys-alarm-bg: #fdecec;
-  --sys-none: #666666; --sys-none-bg: #f2f2f2;
-  --sys-env: #8a94a3;  --sys-env-bg: #eef1f5;
+/* ---------- VSM systems: Beer's legend (refs/vsm_beer_diagram.png), desaturated to sit on black.
+   S1 green, S2 yellow, S3 blue, S3* teal, S4 orange, S5 pink, alarm red.
+   ONLY for the VSM diagram/zoom view and for small S-tags (labelled text chips). Never for state:
+   state is a bare dot in --ok / --warn / --err. Outside the VSM view: neutral + one blue + state. */
+:root, :root[data-theme="light"], .theme-light {
+  --sys-s1: #2f7044;  --sys-s1-bg: #edf5ef;
+  --sys-s2: #7a5c17;  --sys-s2-bg: #f8f2e3;
+  --sys-s3: #4a66b0;  --sys-s3-bg: #eef1f9;
+  --sys-s3x: #26696f; --sys-s3x-bg: #e9f4f5;
+  --sys-s4: #96502c;  --sys-s4-bg: #f8eee8;
+  --sys-s5: #9a4560;  --sys-s5-bg: #f8edf0;
+  --sys-alarm: #b8363d; --sys-alarm-bg: #fbeced;
+  --sys-none: #5c5c5c; --sys-none-bg: #f0f0f0;
+  --sys-env: #6b7280;  --sys-env-bg: #f0f1f3;
 }
-:root[data-theme="dark"] {
-  --sys-s1: #4cc46b;  --sys-s1-bg: #0d2615;
-  --sys-s2: #e8b43a;  --sys-s2-bg: #2a2008;
-  --sys-s3: #7c9cf0;  --sys-s3-bg: #111a33;
-  --sys-s3x: #3bbfcf; --sys-s3x-bg: #082529;
-  --sys-s4: #f0884a;  --sys-s4-bg: #2d1607;
-  --sys-s5: #e85a78;  --sys-s5-bg: #2d0d16;
-  --sys-alarm: #ff4d5e; --sys-alarm-bg: #2d0e0f;
-  --sys-none: #a1a1a1; --sys-none-bg: #161616;
-  --sys-env: #6b7686;  --sys-env-bg: #1b2430;
+:root[data-theme="dark"], .theme-dark {
+  --sys-s1: #79b88b;  --sys-s1-bg: #14201a;
+  --sys-s2: #cdb26a;  --sys-s2-bg: #211d12;
+  --sys-s3: #8fa3d6;  --sys-s3-bg: #151b2b;
+  --sys-s3x: #6fb3ba; --sys-s3x-bg: #121f21;
+  --sys-s4: #d39a78;  --sys-s4-bg: #241913;
+  --sys-s5: #cf8ea2;  --sys-s5-bg: #24161b;
+  --sys-alarm: #e86a70; --sys-alarm-bg: #2a1213;
+  --sys-none: #a3a3a3; --sys-none-bg: #1a1a1a;
+  --sys-env: #8a919c;  --sys-env-bg: #1a1c20;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    --sys-s1: #4cc46b;  --sys-s1-bg: #0d2615;
-    --sys-s2: #e8b43a;  --sys-s2-bg: #2a2008;
-    --sys-s3: #7c9cf0;  --sys-s3-bg: #111a33;
-    --sys-s3x: #3bbfcf; --sys-s3x-bg: #082529;
-    --sys-s4: #f0884a;  --sys-s4-bg: #2d1607;
-    --sys-s5: #e85a78;  --sys-s5-bg: #2d0d16;
-    --sys-alarm: #ff4d5e; --sys-alarm-bg: #2d0e0f;
-    --sys-none: #a1a1a1; --sys-none-bg: #161616;
-    --sys-env: #6b7686;  --sys-env-bg: #1b2430;
+    --sys-s1: #79b88b;  --sys-s1-bg: #14201a;
+    --sys-s2: #cdb26a;  --sys-s2-bg: #211d12;
+    --sys-s3: #8fa3d6;  --sys-s3-bg: #151b2b;
+    --sys-s3x: #6fb3ba; --sys-s3x-bg: #121f21;
+    --sys-s4: #d39a78;  --sys-s4-bg: #241913;
+    --sys-s5: #cf8ea2;  --sys-s5-bg: #24161b;
+    --sys-alarm: #e86a70; --sys-alarm-bg: #2a1213;
+    --sys-none: #a3a3a3; --sys-none-bg: #1a1a1a;
+    --sys-env: #8a919c;  --sys-env-bg: #1a1c20;
   }
 }

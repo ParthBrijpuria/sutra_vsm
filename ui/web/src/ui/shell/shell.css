@@ -52,7 +52,6 @@
 .sh-palette {
   width: min(640px, 100%); max-height: min(560px, 76vh); display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
-  animation: ui-pop var(--dur-pop) var(--ease);
 }
 .sh-palette-search { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4); height: 52px; border-bottom: 1px solid var(--border); }
 .sh-palette-input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: var(--text-14); padding: 0; }

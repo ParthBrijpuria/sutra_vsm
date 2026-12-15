@@ -8,7 +8,7 @@
 :root, .theme-light, .theme-dark {
   --panel: var(--surface); --panel-2: var(--bg-subtle); --line: var(--border); --line-2: var(--border-strong);
   --text: var(--fg); --muted: var(--fg-muted); --faint: var(--fg-faint); --accent-ink: var(--bg);
-  --st-ok: var(--ok); --st-running: var(--accent);
+  --st-ok: var(--ok); --st-running: var(--ok);
   --st-bad_answer: var(--warn); --st-over_budget: var(--warn); --st-budget_short: var(--warn); --st-out_of_turns: var(--warn); --st-usage_limited: var(--warn);
   --st-timed_out: var(--err); --st-auth_error: var(--err); --st-infra_error: var(--err);
   --mono: var(--font-mono);
@@ -55,7 +55,7 @@ button.ghost:hover { background: var(--surface-hover); color: var(--fg); }
 .st-out_of_turns { --c: var(--st-out_of_turns); } .st-timed_out { --c: var(--st-timed_out); }
 .st-usage_limited { --c: var(--st-usage_limited); } .st-auth_error { --c: var(--st-auth_error); }
 .st-infra_error { --c: var(--st-infra_error); } .st-running { --c: var(--st-running); }
-.st-running .dot { animation: pulse 1.2s infinite; }
+.st-running .dot { position: relative; } /* pings via .mo-ping where rendered */
 
 /* tables */
 table.grid { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -83,8 +83,7 @@ aside .prose { padding:18px; color:var(--muted); line-height:1.65; }
 .stats > div { flex-direction:row-reverse; }
 .stats b { font:12px var(--mono); }
 .live { display: inline-flex; align-items: center; gap: 5px; color: var(--st-running); font-size: 12px; }
-.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--st-running); animation: pulse 1.2s infinite; }
-@keyframes pulse { 50% { opacity: .3; } }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--st-running); }
 
 .switch { display:flex; background:var(--bg); border:1px solid var(--line-2); border-radius:8px; padding:2px; }
 .switch button { text-transform:capitalize; background:none; color:var(--muted); border:0; height:26px; padding:0 10px; }
@@ -154,4 +153,3 @@ details .prose { margin-top: 6px; padding: 8px 10px; background: var(--panel-2);
   .t-time { grid-row:1; }
   .page > .grid td, .grid.compact td { white-space:nowrap; }
 }
-@media(prefers-reduced-motion:reduce) { .pulse, .st-running .dot { animation:none; } }

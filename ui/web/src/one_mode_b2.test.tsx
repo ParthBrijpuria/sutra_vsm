@@ -238,10 +238,11 @@ describe("S-tags: one mapping, on every row, card and panel", () => {
     expect(PANEL_TAG.functions).toBe(stagOf({ type: "functions_table", data: {} }));
   });
 
-  test("STag colours come from the --sys-* tokens", () => {
+  test("STag colours come from the --sys-* tokens (v3: text colour only, on the neutral chip)", () => {
     const html = renderToStaticMarkup(<>{STAGS.map((t) => <STag key={t} tag={t} />)}</>);
-    expect(html).toContain('style="color:var(--sys-s3x);background:var(--sys-s3x-bg)"');
-    expect(html).toContain('style="color:var(--sys-alarm);background:var(--sys-alarm-bg)"');
+    expect(html).toContain('style="color:var(--sys-s3x)"');
+    expect(html).toContain('style="color:var(--sys-alarm)"');
+    expect(html).not.toContain("-bg)"); // the chip is --chip (components.css), never a system tint
   });
 });
 

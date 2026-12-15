@@ -14,28 +14,46 @@ import "./styleguide.css";
 
 const COLORS: [token: string, light: string, dark: string, use: string][] = [
   ["--bg", "#ffffff", "#000000", "page"],
-  ["--bg-subtle", "#fafafa", "#0a0a0a", "sunken, table header, code"],
-  ["--surface", "#ffffff", "#0a0a0a", "cards, popovers"],
-  ["--surface-hover", "#f5f5f5", "#111111", "row / item hover"],
-  ["--border", "#ebebeb", "#1f1f1f", "hairlines"],
-  ["--border-strong", "#d4d4d4", "#333333", "card hover, inputs"],
-  ["--fg", "#0a0a0a", "#ededed", "primary text"],
-  ["--fg-muted", "#666666", "#a1a1a1", "secondary text"],
-  ["--fg-faint", "#8f8f8f", "#6b6b6b", "hints, placeholders"],
-  ["--accent", "#0070f3", "#3291ff", "focus, links, selected tab, live"],
-  ["--ok", "#0a7c42", "#3ecf8e", "passed, done"],
-  ["--ok-bg", "#e8f7ee", "#0b2a1a", "ok tint"],
-  ["--warn", "#a35200", "#f5a623", "needs human, over budget"],
-  ["--warn-bg", "#fff4e5", "#2b1d05", "warn tint"],
-  ["--err", "#d93036", "#ff6166", "failed, refused"],
-  ["--err-bg", "#fdecec", "#2d0e0f", "err tint"],
-  ["--add", "#0a7c42", "#3ecf8e", "diff added"],
-  ["--del", "#d93036", "#ff6166", "diff removed"],
+  ["--bg-subtle", "#fafafa", "#0a0a0a", "sunken areas, code"],
+  ["--surface", "#ffffff", "#131313", "raised: popovers, dialogs, composer"],
+  ["--surface-hover", "#f5f5f5", "#1a1a1a", "row / item hover"],
+  ["--chip", "#f0f0f0", "#262626", "chips and tags"],
+  ["--border", "#e5e5e5", "#2e2e2e", "hairlines (1px)"],
+  ["--border-strong", "#d4d4d4", "#3a3a3a", "inputs, outlined buttons"],
+  ["--fg", "#0a0a0a", "#f5f5f5", "headings, primary text"],
+  ["--fg-body", "#262626", "#d4d4d4", "body text"],
+  ["--fg-muted", "#5c5c5c", "#a3a3a3", "secondary text"],
+  ["--fg-faint", "#737373", "#8f8f8f", "hints, placeholders"],
+  ["--accent", "#346bf1", "#346bf1", "THE one action · selected nav · focus"],
+  ["--accent-fg", "#2856d1", "#7da2ff", "links, soft accent"],
+  ["--ok", "#15803d", "#3ecf8e", "state: working, done"],
+  ["--warn", "#b45309", "#f5b82e", "state: needs you"],
+  ["--err", "#dc2626", "#ff6166", "state: failed, alarm"],
 ];
 
-const TYPE: [size: number, use: string, mono?: boolean][] = [
-  [32, "KPI number", true], [24, "Run goal"], [20, "Page title"], [16, "Section title"], [14, "Emphasised body, inputs"],
-  [13, "Body (default)"], [12, "Caption, badge, table meta"],
+const TYPE: [size: number, use: string, weight: number, tracking?: string, mono?: boolean][] = [
+  [32, "KPI number (mono)", 500, "-0.03em", true], [24, "Page title, run goal", 600, "-0.02em"], [20, "Card title", 600, "-0.02em"],
+  [16, "Section title", 600, "-0.01em"], [14, "Body (default)", 400], [13, "Table rows, controls", 400], [12, "Caption, tag, meta", 500],
+];
+
+/** Replays a one-shot motion (rise, tick, load) by remounting its child. */
+function Replay({ children, label }: { children: (key: number) => ReactNode; label: string }) {
+  const [k, setK] = useState(0);
+  return (
+    <span className="sg-replay">
+      {children(k)}
+      <Button size="sm" variant="ghost" onClick={() => setK((x) => x + 1)} aria-label={`Replay: ${label}`}>Replay</Button>
+    </span>
+  );
+}
+
+const MOTIONS: [state: string, motion: string, timing: string, demo: (k: number) => ReactNode][] = [
+  ["Working", "the status dot pings", "2 s loop, 8 steps", () => <span className="sg-mo-row"><Dot tone="live" label="working" /> Running · part 1 of 2</span>],
+  ["Needs you", "dot turns amber and pulses", "2 s loop, 6 steps", () => <span className="sg-mo-row"><Dot tone="warn" attention label="needs you" /> Waiting for your answer</span>],
+  ["Running step", "light sweeps across the text", "2.2 s loop, 30 steps", () => <span className="mo-sweep">root is writing the ledger package</span>],
+  ["New row", "rises 4px and fades in", "0.18 s", (k) => <span key={k} className="mo-rise sg-mo-row"><Dot tone="ok" label="done" /> Charter written · 6 done checks</span>],
+  ["Step done", "the tick draws itself", "0.2 s", (k) => <span className="sg-mo-row"><svg key={k} className="mo-tick sg-tick" width="16" height="16" viewBox="0 0 16 16" aria-hidden><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg> Hidden tests 24/24</span>],
+  ["Page loading", "a bar creeps to 90%", "5.3 s", (k) => <span className="sg-load-track"><span key={k} className="mo-load mo-load-inline" /></span>],
 ];
 
 interface Row { id: string; status: string | null; goal: string; shape: string; cost: number; dur: number; tokens: number; started: string }
@@ -128,39 +146,74 @@ export function StyleguidePage() {
 
   return (
     <Page className="sg">
-      <PageHeader title="Style guide" description="Tokens and components of the v2 workbench (src/ui). Use the theme toggle in the top bar to flip the whole page." />
+      <PageHeader title="Style guide" description="UI v3: the Sutra identity. Black, grey, white and one blue. Show one thing first; the rest is one click away. The theme toggle flips the whole page." />
 
-      <Section id="colour" title="Colour" description="Tokens in both themes. Colour carries meaning only: status, diffs, and one accent.">
+      <Section id="colour" title="Colour" description="Blue is only for the one primary action on a screen and the selected nav item, never decoration. Green, amber and red carry state. Everything else is neutral.">
         <div className="sg-themes">
-          <Swatches theme="light" />
           <Swatches theme="dark" />
+          <Swatches theme="light" />
         </div>
       </Section>
 
-      <Section id="type" title="Type" description="Geist Sans and Geist Mono. Weights 400 / 500, 600 for titles. Tabular numerals wherever numbers line up.">
+      <Section id="type" title="Type" description="Inter for all UI text, tight headings. Geist Mono only for money, times, durations, token counts, ids and code.">
         <Card padding={false}>
-          {TYPE.map(([px, use, mono]) => (
+          {TYPE.map(([px, use, weight, tracking, mono]) => (
             <div key={px} className="sg-type-row">
               <span className="ui-mono ui-faint sg-type-size">{px}</span>
-              <span className={mono ? "ui-mono" : undefined} style={{ fontSize: px, fontWeight: px >= 16 && !mono ? 600 : px === 32 ? 500 : 400, letterSpacing: px >= 20 ? "-0.01em" : undefined, lineHeight: 1.3 }}>
-                {mono ? "$4.82" : "Build three independent packages"}
+              <span className={mono ? "ui-mono" : undefined} style={{ fontSize: px, fontWeight: weight, letterSpacing: tracking, lineHeight: 1.3 }}>
+                {mono ? "$4.82" : px >= 20 ? "Build three independent packages" : "The run finished. One point is still open."}
               </span>
               <span className="ui-faint sg-type-use">{use}</span>
             </div>
           ))}
           <div className="sg-type-row">
             <span className="ui-mono ui-faint sg-type-size">mono</span>
-            <span className="ui-mono">830da318 · $0.315 · 6m 12s · 12.4k tokens · kernel/runner.py</span>
-            <span className="ui-faint sg-type-use">ids, costs, durations, paths</span>
+            <span className="ui-mono">830da318 · $0.315 · 6m 12s · 12.4k tokens · 09:29 · kernel/runner.py</span>
+            <span className="ui-faint sg-type-use">money, times, ids, code</span>
           </div>
         </Card>
       </Section>
 
-      <Section id="buttons" title="Buttons" description="primary (solid fg, inverts per theme) · secondary · ghost · danger; sm 28px / md 32px.">
+      <Section id="state" title="State dots and tags" description="State is a bare dot. A VSM system is a labelled text chip. The two never look alike.">
+        <div className="sg-grid">
+          <Demo title="State dots" note="bare, 8px">
+            <span className="sg-mo-row"><Dot tone="live" label="working" /> Working</span>
+            <span className="sg-mo-row"><Dot tone="warn" attention label="needs you" /> Needs you</span>
+            <span className="sg-mo-row"><Dot tone="ok" label="done" /> Done</span>
+            <span className="sg-mo-row"><Dot tone="err" label="failed" /> Failed</span>
+            <span className="sg-mo-row"><Dot label="waiting" /> Waiting</span>
+          </Demo>
+          <Demo title="Status pills" note="outlined, neutral text">
+            <StatusBadge status={null} /><StatusBadge status="needs_human" /><StatusBadge status="done" /><StatusBadge status="failed" />
+          </Demo>
+          <Demo title="Tags" note="#262626 chips, 8px corners">
+            <Badge>hands out</Badge><Badge>divides</Badge><Badge>3 tasks</Badge><Badge tone="warn">over budget</Badge><Badge tone="err">refused</Badge>
+          </Demo>
+          <Demo title="S-tags" note="VSM view and tags only; hover for the meaning">
+            {[...STAGS, "none" as const].map((t) => <STag key={t} tag={t} />)}
+          </Demo>
+        </div>
+      </Section>
+
+      <Section id="motion" title="Motion" description="Each state gets one motion, and nothing else moves. Stepped timings, so they tick like a terminal cursor. Reduced motion: static dots, no sweep.">
+        <Card padding={false}>
+          <div className="sg-mo-head"><span>State</span><span>Motion</span><span>Timing</span><span>Live</span></div>
+          {MOTIONS.map(([state, motion, timing, demo]) => (
+            <div key={state} className="sg-mo">
+              <span className="sg-mo-state">{state}</span>
+              <span className="ui-muted">{motion}</span>
+              <span className="ui-mono ui-faint">{timing}</span>
+              <span className="sg-mo-demo">{state === "New row" || state === "Step done" || state === "Page loading" ? <Replay label={state}>{demo}</Replay> : demo(0)}</span>
+            </div>
+          ))}
+        </Card>
+      </Section>
+
+      <Section id="buttons" title="Buttons" description="Primary is the one blue action on a screen. Secondary is outlined, ghost is text. 8px corners; sm 28px, md 32px.">
         <div className="sg-grid">
           <Demo title="Variants · md">
             <Button variant="primary" icon={<Icon icon={Plus} size={14} />}>New run</Button>
-            <Button>Secondary</Button>
+            <Button>Keep going</Button>
             <Button variant="ghost">Ghost</Button>
             <Button variant="danger" icon={<Icon icon={Trash2} size={14} />}>Cancel run</Button>
           </Demo>
@@ -193,47 +246,37 @@ export function StyleguidePage() {
         </div>
       </Section>
 
-      <Section id="badges" title="Badges and status" description="Every status maps to one tone (statusTone) and a plain label (statusLabel).">
-        <div className="sg-grid">
-          <Demo title="Badge tones">
-            <Badge>neutral</Badge><Badge tone="ok">ok</Badge><Badge tone="warn">warn</Badge><Badge tone="err">err</Badge><Badge tone="live" dot>live</Badge>
-          </Demo>
-          <Demo title="Dots">
-            <Dot tone="ok" label="ok" /><Dot tone="warn" label="warn" /><Dot tone="err" label="err" /><Dot tone="live" label="live" /><Dot label="neutral" />
-          </Demo>
-          <Demo title="StatusBadge · every status">
-            <div className="sg-wrap">
-              {ALL_STATUSES.map((s) => (
-                <span key={s} className="sg-status"><StatusBadge status={s === "running" ? null : s} /><span className="ui-mono ui-faint">{s}</span></span>
-              ))}
-              <span className="sg-status"><StatusBadge status="pending" /><span className="ui-mono ui-faint">other → neutral</span></span>
-            </div>
-          </Demo>
-        </div>
+      <Section id="badges" title="Every status" description="Every status maps to one tone (statusTone) and a plain label (statusLabel).">
+        <Demo title="StatusBadge · every status">
+          <div className="sg-wrap">
+            {ALL_STATUSES.map((s) => (
+              <span key={s} className="sg-status"><StatusBadge status={s === "running" ? null : s} /><span className="ui-mono ui-faint">{s}</span></span>
+            ))}
+            <span className="sg-status"><StatusBadge status="pending" /><span className="ui-mono ui-faint">other → neutral</span></span>
+          </div>
+        </Demo>
       </Section>
 
-      <Section id="systems" title="STag and VsmGlyph"
-        description="Every event, decision card and Regulation panel carries its VSM system tag, from the one mapping in lib/stag.ts, coloured by the --sys-* tokens.">
+      <Section id="systems" title="VSM systems"
+        description="Beer's legend, desaturated to sit on black. Only inside the VSM view and as S-tags; outside it, neutral, one blue and the state colours win.">
         <div className="sg-grid">
-          <Demo title="STag · every system">
+          <Demo title="S-tag · meaning">
             {[...STAGS, "none" as const].map((t) => (
               <span key={t} className="sg-status"><STag tag={t} /><span className="ui-faint">{t === "none" ? "kernel" : STAG_NAME[t]}</span></span>
             ))}
           </Demo>
-          <Demo title="--sys-* tokens">
+          <Demo title="--sys-* (VSM view only)">
             {STAGS.map((t) => <span key={t} className="sg-chip" title={`${stagVar(t).fg} on ${stagVar(t).bg}`} style={{ background: stagVar(t).fg }} />)}
           </Demo>
           <Demo title="VsmGlyph" note="lit = active in the run; grey = not">
             <VsmGlyph active={["S1"]} exact={false} size={28} />
             <VsmGlyph active={["S5", "S3", "S3*", "S1"]} size={28} />
-            <VsmGlyph active={["S5", "S3", "S3*", "S2", "S1"]} size={28} />
             <VsmGlyph active={["S5", "S4", "S3", "S3*", "S2", "S1", "alarm"]} size={28} />
-            <VsmGlyph active={["S5", "S4", "S3", "S3*", "S2", "S1"]} size={16} />
           </Demo>
         </div>
       </Section>
 
-      <Section id="cards" title="Card and Stat" description="Flat, 1px border, 8px radius; hover darkens only the border.">
+      <Section id="cards" title="Card and Stat" description="Hairline 1px border, 12px corners, no fill, no shadow. Hover strengthens only the border.">
         <div className="ui-stat-grid">
           <Stat label="Spend (30d)" value="$4.82" sub="41 runs" />
           <Stat label="Runs" value="41" delta={{ value: "+6", tone: "ok" }} sub="this week" href="#/styleguide" />
@@ -273,7 +316,7 @@ export function StyleguidePage() {
         </div>
       </Section>
 
-      <Section id="inputs" title="Inputs" description="32px, bordered, focus ring. Labels are real <label>s.">
+      <Section id="inputs" title="Inputs" description="32px, hairline border, 8px corners, a blue focus ring. Labels are real <label>s.">
         <div className="sg-form">
           <Input label="Model" placeholder="Engine default" hint="Optional. Leave empty for the engine default." />
           <Select label="Engine" defaultValue="claude">

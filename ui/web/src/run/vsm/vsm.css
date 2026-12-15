@@ -80,8 +80,8 @@
 .vsm-s1-label { font-size: 11.5px; fill: var(--fg); font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .vsm-sel { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 .vsm-unhealthy { fill: var(--warn); stroke: var(--bg); stroke-width: 2; }
-.vsm-s1, .vsm-mgmt, .vsm-env { animation: vsm-pop 260ms var(--ease) both; transform-box: fill-box; transform-origin: center; }
-@keyframes vsm-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+/* a box that appears is a new row: it rises 4px and fades in (motion.css mo-rise) */
+.vsm-s1, .vsm-mgmt, .vsm-env { animation: mo-rise .18s var(--ease) both; transform-box: fill-box; }
 
 .vsm-mgmt rect { fill: var(--surface); stroke: var(--sys-s1); stroke-width: 2; }
 .vsm-mgmt:hover rect, .vsm-mgmt:focus-visible rect { fill: var(--sys-s1-bg); }
@@ -100,13 +100,12 @@
 .vsm-alg-hit { fill: none; stroke: transparent; stroke-width: 14; }
 .vsm-alg-label { font-size: 12.5px; font-weight: 600; fill: var(--sys-alarm); }
 .vsm-alg:hover .vsm-alg-line { opacity: 1; stroke-width: 3; }
-.vsm-alg.is-open .vsm-alg-line { opacity: 1; stroke-width: 3; animation: vsm-alg-flow 900ms linear infinite, vsm-alg-pulse 1.4s ease-in-out infinite; }
-@keyframes vsm-alg-flow { to { stroke-dashoffset: -24; } }
-@keyframes vsm-alg-pulse { 50% { stroke-width: 5; opacity: .55; } }
+/* an open alarm is a state (red), shown by colour and weight; it does not move (v3: six motions only) */
+.vsm-alg.is-open .vsm-alg-line { opacity: 1; stroke-width: 4; }
 
 /* --- the replay step's box glows once ------------------------------------------------------ */
-.is-lit rect, .is-lit .vsm-s1-ring, .is-lit .vsm-alg-line { animation: vsm-lit 900ms var(--ease) both; }
-@keyframes vsm-lit { 0% { filter: drop-shadow(0 0 0 transparent); } 30% { filter: drop-shadow(0 0 6px var(--accent)); } 100% { filter: drop-shadow(0 0 2px var(--accent)); } }
+/* the part a caption names: a static neutral halo, no motion and no blue */
+.is-lit rect, .is-lit .vsm-s1-ring, .is-lit .vsm-alg-line { filter: drop-shadow(0 0 2px var(--fg-muted)); }
 
 /* --- miniature --------------------------------------------------------------------------- */
 .vsm-mini * { vector-effect: non-scaling-stroke; }
@@ -201,8 +200,7 @@
 .vsm-ev-detail { padding: var(--s-2) 0 var(--s-3) var(--s-3); }
 
 @media (prefers-reduced-motion: reduce) {
-  .vsm-s1, .vsm-mgmt, .vsm-env, .is-lit rect, .is-lit .vsm-s1-ring { animation: none !important; }
-  .vsm-alg.is-open .vsm-alg-line { animation: none; stroke-width: 4; }
+  .vsm-s1, .vsm-mgmt, .vsm-env { animation: none !important; }
 }
 @media (max-width: 720px) {
   .vsm-canvas { height: 64vh; }
