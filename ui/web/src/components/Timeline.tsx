@@ -1,6 +1,5 @@
-import { checkText, decisionText, fixText, overText, triggerText } from "../lib/unfold";
 import { Fragment, useState } from "react";
-import { decisionStep } from "../lib/restructure";
+import { eventAction as action, eventSummary } from "../run/lib/events";
 import type { VsmEvent } from "../api";
 import { buildRows, elapsed, groupByUnit, isKnown, jsonPreview, type Row } from "../lib/timeline";
 
@@ -51,52 +50,6 @@ function Detail({ row }: { row: Row }) {
       return <div className="prose">{ev.data.text}</div>;
     default:
       return <pre className="code">{JSON.stringify(ev.data, null, 2)}</pre>;
-  }
-}
-
-function action(ev: VsmEvent): string {
-  if (ev.type === "tool_call") return String(ev.data.tool ?? "tool");
-  return ev.type.replace(/_/g, " ");
-}
-
-function eventSummary(event: VsmEvent) {
-  const { unit_id, type, data: d = {}, summary } = event;
-  const id = d.unit_id;
-  switch (type) {
-    case "unit_created": return id + " · " + d.title + " · attempt " + d.attempt + (d.path ? " · depth " + d.depth : "");
-    case "cancel_propagated": return [d.by, d.reason, d.units.join(", "), d.killed + " processes killed"].join(" · ");
-    case "parent_context": return [id, d.purpose, d.children + " children", d.prompt_tokens + " estimated tokens",
-      d.tokens_in == null ? "usage unavailable" : d.tokens_in + " input tokens"].join(" · ");
-    case "alarm_raised": return [d.alarm_id, id, d.type, d.source, d.text, d.suppressed && "suppressed"].filter(Boolean).join(" · ");
-    case "alarm_routed": return d.alarm_id + " · " + d.to_unit + " · level " + (d.level ?? "human");
-    case "alarm_resolved": return [d.alarm_id, d.by, d.action].join(" · ");
-    case "s4_triggered": return id + " · " + d.trigger;
-    case "s4_proposal": return [id, "#" + d.n, d.action, d.why].join(" · ");
-    case "s5_decision": return [id, d.subject, d.decision, d.rule, d.detail].join(" · ");
-    case "functions_table": return "v" + d.version + " · " + d.rows.length + " units";
-    case "unit_status": return id + " · " + d.status;
-    case "budget_carved": return id + " · $" + d.usd + " · attempt " + d.attempt;
-    case "budget_returned": return id + " · spent $" + d.spent + " · " + (d.returned < 0 ? "overspent" : "returned") + " $" + Math.abs(d.returned)
-      + (d.over_usd > 0 ? " · overspent $" + d.over_usd : "");
-    case "over_carve": return id + " · " + overText(d);
-    case "child_decision": return [id, decisionText(d), d.reason].join(" · ");
-    case "parent_fix": return fixText(d);
-    case "integration_round": return "Round " + d.round + " · " + d.fix_units.map((f: { unit_id: string; paths?: string[] }) =>
-      f.unit_id === unit_id ? "Parent fix · " + f.paths?.join(", ") : f.unit_id).join(" · ");
-    case "orggraph_version": return [d.version != null && "v" + d.version, d.orggraph?.units && d.orggraph.units.length + " units", d.op, d.reason, d.approved_by].filter(Boolean).join(" · ");
-    case "unit_paused": return [id, d.safe === false ? "Pause failed" : "Paused", d.reason].join(" · ");
-    case "unit_resumed": return [id, d.reason, d.lost?.length && d.lost.length + " files changed"].filter(Boolean).join(" · ");
-    case "activities_proposed": return "Round " + d.round + " · " + (d.activities?.length ?? 0) + " activities · " + (d.errors?.length ?? 0) + " errors";
-    case "activities_accepted": return d.activities.map((a: {name: string}) => a.name).join(" · ");
-    case "drivers_set": return d.drivers.length + " activities · " + d.coupling.total + " coupling links";
-    case "unfold_decision": return d.reason;
-    case "registry_version": return "v" + d.version + " · " + d.reason;
-    case "interface_notified": return d.interface + " v" + d.version + " · " + d.units.join(", ") + (d.pushed?.length ? " · Pushed to " + d.pushed.join(", ") : "");
-    case "commitment_sample": return id + " · " + d.done + "/" + d.total + " done · " + Math.round(100 * d.spend) + "% spent";
-    case "renegotiation": return [id, d.action, triggerText(d), d.usd == null ? null : "$" + d.usd, d.reason].filter(Boolean).join(" · ");
-    case "child_report": return id + " · " + d.status + " · " + (d.detail || d.report?.summary || "");
-    case "spot_check": return id + (d.passed ? " · Pass · " : " · MISMATCH · ") + [checkText(d), d.detail].filter(Boolean).join(" · ");
-    default: return decisionStep(event) ?? summary;
   }
 }
 

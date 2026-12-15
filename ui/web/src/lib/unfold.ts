@@ -10,8 +10,8 @@ export function decisionText(d: Data) {
 }
 
 export function fixText(d: Data) {
-  return ["Parent fix", d.reason, d.status, "Allowed paths · " + (d.paths.join(", ") || "none"),
-    "Changed files · " + (d.files.join(", ") || "none")].join(" · ");
+  return ["Parent fix", d.reason, d.status, "Allowed paths · " + ((d.paths ?? []).join(", ") || "none"),
+    "Changed files · " + ((d.files ?? []).join(", ") || "none")].join(" · ");
 }
 
 export function overText(d: Data) {

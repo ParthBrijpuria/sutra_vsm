@@ -1,0 +1,18 @@
+/* Live bar (part D, prefix rd-live-). Sits in the sticky slot above the run tabs. */
+.rd-live { display: grid; gap: var(--s-2); padding: var(--s-2) 0; border-bottom: 1px solid var(--border); }
+.rd-live-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 32px; flex-wrap: wrap; }
+.rd-live-state { display: flex; align-items: center; gap: var(--s-2); min-width: 0; flex: 1; font-size: var(--text-13); }
+.rd-live-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-live-text b { font-weight: var(--weight-medium); }
+.rd-live-q { color: var(--fg-muted); }
+.rd-live-paused { gap: var(--s-1); flex: none; }
+.rd-live-actions { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+.rd-live-cancel { color: var(--err); }
+.rd-live-form { display: grid; gap: var(--s-2); padding-bottom: var(--s-1); }
+.rd-live-form .ui-textarea { width: 100%; min-height: 72px; resize: vertical; }
+.rd-live-formbar { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); }
+.rd-live-hint { margin-right: auto; font-size: var(--text-12); display: inline-flex; align-items: center; gap: var(--s-1); }
+@media (max-width: 719px) {
+  .rd-live-text { white-space: normal; }
+  .rd-live-hint { display: none; }
+}

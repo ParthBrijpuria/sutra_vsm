@@ -24,6 +24,10 @@ export const KNOWN_TYPES = new Set([
   "human_answer", "run_resumed", "worker_result", "check_result", "review_findings", "audit_verdict",
   "rework_sent", "guard_blocked", "report_mismatch", "unit_report", "unit_finished", "gap_planted",
   "freeze_done", "sandbox_deleted", "run_closed",
+  // Stage 2-5 kernel events (summaries come from the event itself)
+  "work_mode_chosen", "charter_repair", "plan_proposed", "plan_accepted", "load_sample", "task_status",
+  "task_started", "task_finished", "task_check", "task_rework", "merge_done", "read_outside_packet",
+  "interface_proposed", "interface_decided", "replan", "requirement_added",
 ]);
 
 export function isKnown(ev: VsmEvent): boolean {

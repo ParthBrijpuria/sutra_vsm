@@ -129,6 +129,24 @@ export const api = {
     });
     if (!r.ok) throw new Error((await r.json()).detail ?? r.statusText);
   },
+  /** Queue a requirement for the running kernel (the `vsm require` path). */
+  require: async (id: string, text: string) => {
+    const r = await fetch(`/api/runs/${id}/requirements`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
+  },
+  /** Stop a run this server is running (every unit, every process). 409 when it isn't running here. */
+  cancel: async (id: string, reason?: string) => {
+    const r = await fetch(`/api/runs/${id}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason ?? "" }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
+  },
   startRun: async (body: { engine: Engine; model?: string; mode: WorkMode } & (
     | { goal: string; task?: never; plant_gap?: never }
     | { task: string; goal?: never; plant_gap?: boolean }
