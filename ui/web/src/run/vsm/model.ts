@@ -8,7 +8,7 @@
 import { stagOf, type STag } from "../../lib/stag";
 import { choiceFromLegacy, choicesFromContract, choiceUnit } from "./choice";
 import type {
-  Alarm, BoxRef, S1Item, Systems, Tascoi, TaskState, UnitChoice, VsmEvent, VsmModel, VsmUnit,
+  Alarm, BoxRef, S1Item, Systems, Tascoi, TaskState, VsmEvent, VsmModel, VsmUnit,
 } from "./types";
 
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
@@ -150,10 +150,10 @@ export function buildVsm(events: VsmEvent[], cut: number = events.length): VsmMo
       }
       case "orggraph_version": {
         const g = d.orggraph;
-        const emitter = e.unit_id ?? rootId ?? "";
+        const emitter: string = e.unit_id ?? rootId ?? "";
         const ids = new Set<string>();
         for (const u of arr(g?.units)) {
-          const id = str(u?.unit_id);
+          const id: string = str(u?.unit_id);
           if (!id) continue;
           ids.add(id);
           const w = ensure(id, e.seq, u.parent ?? null);
@@ -515,7 +515,13 @@ function s1Items(w: Work, work: Map<string, Work>): S1Item[] {
   const used = new Set<string>();
   for (const t of u.tasks) {
     const promoted = byTask.get(t.id);
-    if (promoted) { items.push(unitItem(promoted)); used.add(promoted.unit.id); continue; }
+    if (promoted) {
+      // a promoted task keeps what S2/S3* already did for the task it replaced
+      const it = unitItem(promoted);
+      items.push({ ...it, coordinated: it.coordinated || t.merged, audited: it.audited || t.audited });
+      used.add(promoted.unit.id);
+      continue;
+    }
     items.push({
       key: "task:" + t.id, kind: "task", title: t.title, status: t.status, owns: t.owns, spent: t.spent, unitId: null,
       taskId: t.id, audited: t.audited, coordinated: t.merged, unhealthy: false, seq: t.seq,

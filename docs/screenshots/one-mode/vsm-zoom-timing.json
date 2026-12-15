@@ -1,0 +1,57 @@
+{
+ "shots": [
+  "/docs/screenshots/one-mode/vsm-830da318-level1-light.png",
+  "/docs/screenshots/one-mode/vsm-830da318-level2-c2-light.png",
+  "/docs/screenshots/one-mode/vsm-62fd9a8d-level1-light.png",
+  "/docs/screenshots/one-mode/vsm-62fd9a8d-replay-mid-light.png",
+  "/docs/screenshots/one-mode/vsm-contract-sample-c2-light.png",
+  "/docs/screenshots/one-mode/vsm-contract-sample-hover-light.png",
+  "/docs/screenshots/one-mode/vsm-contract-sample-sheet-light.png",
+  "/docs/screenshots/one-mode/vsm-830da318-level1-dark.png",
+  "/docs/screenshots/one-mode/vsm-830da318-level2-c2-dark.png",
+  "/docs/screenshots/one-mode/vsm-62fd9a8d-level1-dark.png",
+  "/docs/screenshots/one-mode/vsm-62fd9a8d-replay-mid-dark.png",
+  "/docs/screenshots/one-mode/vsm-contract-sample-c2-dark.png",
+  "/docs/screenshots/one-mode/vsm-contract-sample-hover-dark.png",
+  "/docs/screenshots/one-mode/vsm-contract-sample-sheet-dark.png",
+  "/docs/screenshots/one-mode/vsm-zoom-01.png",
+  "/docs/screenshots/one-mode/vsm-zoom-02.png",
+  "/docs/screenshots/one-mode/vsm-zoom-03.png",
+  "/docs/screenshots/one-mode/vsm-zoom-04.png",
+  "/docs/screenshots/one-mode/vsm-zoom-05.png",
+  "/docs/screenshots/one-mode/vsm-zoom-06.png",
+  "/docs/screenshots/one-mode/vsm-zoom-07.png"
+ ],
+ "zoom": [
+  {
+   "ms": 396,
+   "frames": 12,
+   "kind": "out"
+  },
+  {
+   "ms": 404,
+   "frames": 13,
+   "kind": "in"
+  },
+  {
+   "ms": 392,
+   "frames": 11,
+   "kind": "out"
+  },
+  {
+   "ms": 404,
+   "frames": 15,
+   "kind": "in"
+  },
+  {
+   "ms": 388,
+   "frames": 10,
+   "kind": "out"
+  },
+  {
+   "ms": 415,
+   "frames": 14,
+   "kind": "in"
+  }
+ ]
+}

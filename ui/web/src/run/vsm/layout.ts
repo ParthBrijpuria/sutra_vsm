@@ -38,6 +38,8 @@ export interface LevelLayout {
   s2: Rect;
   outside: Ellipse;
   rail: { x: number; y1: number; y2: number };
+  /** The S3* audit channel: a teal bus between the S1 circles and local management. */
+  audit: { x: number; y1: number; y2: number };
   control: { x: number; y1: number; y2: number };
   rows: Row[];
   /** The "+n more" stack row, when parts are hidden. */
@@ -67,6 +69,9 @@ const MGMT_W = 132;
 const MGMT_H = 46;
 const CX = MGMT_X + MGMT_W / 2; // control line and the S5/S4/S3 column
 const RAIL_X = 676;
+const AUDIT_X = 368; // between the S1 circles (right edge 334) and local management (402)
+/** Each S1's audit branch leaves the bus this far above the row's centre. */
+export const AUDIT_DY = 36;
 
 function row(index: number, i: number): Row {
   const y = TOP + ROW_H / 2 + i * ROW_H;
@@ -89,7 +94,7 @@ export function layoutLevel(n: number, opts: LayoutOptions = {}): LevelLayout {
   const s5 = { x: CX - boxW / 2, y: 18, w: boxW, h: 58 };
   const s4 = { x: CX - boxW / 2, y: 104, w: boxW, h: 58 };
   const s3 = { x: CX - boxW / 2, y: 190, w: boxW, h: 70 };
-  const s3x = { x: 214, y: 282, w: 82, h: 30 };
+  const s3x = { x: AUDIT_X - 38, y: 282, w: 76, h: 30 };
   const s2 = { x: RAIL_X - 41, y: 282, w: 82, h: 30 };
   const bottom = lastY + S1_R + 34;
   const right = PLATE_W - 34;
@@ -109,6 +114,7 @@ export function layoutLevel(n: number, opts: LayoutOptions = {}): LevelLayout {
     width: PLATE_W, height, s5, s4, s3, s3x, s2,
     outside: { cx: 150, cy: s4.y + s4.h / 2, rx: 118, ry: 50 },
     rail: { x: RAIL_X, y1: s2.y + s2.h, y2: lastY },
+    audit: { x: AUDIT_X, y1: s3x.y + s3x.h, y2: lastY - AUDIT_DY },
     control: { x: CX, y1: s3.y + s3.h, y2: lastY - MGMT_H / 2 },
     rows, more, algedonic,
     algedonicLabel: { x: (S1_CX + right) / 2, y: bottom + 18 },

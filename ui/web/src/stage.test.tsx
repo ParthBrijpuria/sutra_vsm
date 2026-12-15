@@ -122,7 +122,7 @@ test("resume reconnects after the first close and recovers when SSE ends early",
   const el = document.createElement("div");
   const root = createRoot(el);
   try {
-    await act(async () => root.render(<RunPage id={final.run_id} />));
+    await act(async () => root.render(<RunPage id={final.run_id} tab="overview" />));
     const field = el.querySelector("textarea")!;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
@@ -173,11 +173,11 @@ async function withOutput(data: Awaited<ReturnType<typeof api.deliverable>>, che
   }
 }
 
-test("retired tab falls back to Overview and only current tabs remain", async () => {
+test("retired tab falls back to VSM (the first tab) and only current tabs remain", async () => {
   await withOutput({ ...output, kind: "files" }, (el) => {
     expect(Array.from(el.querySelectorAll(".rp-tabs .ui-tab-label"), b => b.textContent))
-      .toEqual(["Overview", "Organisation", "Timeline", "Decisions", "Regulation", "Deliverable", "Raw"]);
-    expect(el.querySelector('.rp-tabs [aria-current="page"] .ui-tab-label')?.textContent).toBe("Overview");
+      .toEqual(["VSM", "Overview", "Organisation", "Timeline", "Decisions", "Regulation", "Deliverable", "Raw"]);
+    expect(el.querySelector('.rp-tabs [aria-current="page"] .ui-tab-label')?.textContent).toBe("VSM");
   }, "diff");
 });
 

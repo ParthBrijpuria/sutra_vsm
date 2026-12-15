@@ -66,7 +66,7 @@ export interface RunTabInfo {
   count?: number;
 }
 
-/** Tabs to show for this run, in order (§3): Overview, Organisation, Timeline, Deliverable and Raw
+/** Tabs to show for this run, in order (§3): VSM (first, the default), Overview, Organisation, Timeline, Deliverable and Raw
  *  always; Decisions when there is any decision (always for unit runs); Regulation for unit runs.
  *  `seen` keeps a tab once shown, so tabs never disappear mid-session. */
 export function visibleRunTabs(detail: RunDetail, events: VsmEvent[], seen?: Set<RunTab>): RunTabInfo[] {
@@ -75,6 +75,7 @@ export function visibleRunTabs(detail: RunDetail, events: VsmEvent[], seen?: Set
   const decisions = buildDecisions(events).length;
   const alarms = events.filter((e) => ALARM_TYPES.has(e.type)).length;
   const show: Record<RunTab, boolean> = {
+    vsm: true,
     overview: true,
     organisation: true,
     timeline: true,
@@ -91,4 +92,4 @@ export function visibleRunTabs(detail: RunDetail, events: VsmEvent[], seen?: Set
 }
 
 /** Full-bleed tabs (no 1200px max width). */
-export const WIDE_TABS = new Set<RunTab>(["organisation", "timeline"]);
+export const WIDE_TABS = new Set<RunTab>(["vsm", "organisation", "timeline"]);

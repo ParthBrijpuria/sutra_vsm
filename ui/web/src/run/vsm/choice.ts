@@ -54,7 +54,7 @@ export function choicesFromContract(events: VsmEvent[]): UnitChoice[] {
         cur = { when, by, attempts: [], final: null, fallback: false, parts: null, tasks: null, source: "unit_choice", seq: e.seq };
         out.push(cur);
       }
-      if (kernelFallback && cur.attempts.some((a) => a.tool === "work_myself" && a.accepted === true)) continue;
+      if (kernelFallback && cur!.attempts.some((a) => a.tool === "work_myself" && a.accepted === true)) continue;
       cur!.attempts.push({
         attempt, tool, reason: str(d.reason), accepted: null, refused: null, rules: [], next: null,
         forced: d.forced === true, seq: e.seq, checkSeq: null,

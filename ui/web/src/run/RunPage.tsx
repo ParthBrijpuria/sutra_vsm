@@ -19,10 +19,12 @@ import { RegulationTab } from "./tabs/RegulationTab";
 import { TimelineTab } from "./tabs/TimelineTab";
 import type { RunTabProps } from "./types";
 import { useRun } from "./useRun";
+import { VsmTab } from "./vsm/VsmTab";
 import "../stage.css";
 import "./run.css";
 
 const TAB_COMPONENTS: Record<RunTab, ComponentType<RunTabProps>> = {
+  vsm: VsmTab,
   overview: OverviewTab,
   organisation: OrganisationTab,
   timeline: TimelineTab,
@@ -33,13 +35,13 @@ const TAB_COMPONENTS: Record<RunTab, ComponentType<RunTabProps>> = {
 };
 
 /** `tab` is the raw route segment: a v2 tab, a legacy v1 tab (unit, canvas) or anything else
- *  (falls back to Overview). */
+ *  (falls back to VSM, the first tab). */
 export function RunPage({ id, tab }: { id: string; tab?: string }) {
   const { detail, events, live, err, resume } = useRun(id);
   const seen = useRef(new Set<RunTab>());
   const tabs = detail ? visibleRunTabs(detail, events, seen.current) : [];
   const requested = resolveRunTab(tab).tab;
-  const current: RunTab = tabs.find((t) => t.id === requested)?.id ?? "overview";
+  const current: RunTab = tabs.find((t) => t.id === requested)?.id ?? "vsm";
   const summary = detail ? runSummary(detail, events) : null;
   const tabKey = tabs.map((t) => t.id).join(",");
 
