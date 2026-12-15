@@ -69,8 +69,8 @@ function Tree({ unit, org, events, inspect }: Props) {
   channels.forEach(({ from, to, kind }, i) => {
     edges.push({ id: "interface-" + i, source: from, target: to, type: "smoothstep",
       sourceHandle: "out", targetHandle: "in", pathOptions: { offset: 25 + i * 26 },
-      label: kind.slice(10), labelBgStyle: { fill: "var(--panel)" }, labelStyle: { fill: "var(--accent)" },
-      style: { stroke: "var(--accent)" }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--accent)" } });
+      label: kind.slice(10), labelBgStyle: { fill: "var(--panel)" }, labelStyle: { fill: "var(--fg-muted)" },
+      style: { stroke: "var(--fg-muted)" }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--fg-muted)" } });
   });
   return <>
     <div className="org-scroll"><div style={{ width: width + 24, height: 440 + offset + channels.length * 26, margin: "auto" }}>

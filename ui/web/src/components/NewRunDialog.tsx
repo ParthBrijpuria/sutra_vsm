@@ -101,7 +101,7 @@ export function NewRunDialog({ initialTask, onCancel }: { initialTask?: string; 
                 <span className="pg-badges">
                   <Badge>{selected.size}</Badge>
                   <Badge>{selected.language}</Badge>
-                  {selected.has_acceptance ? <Badge tone="ok">Hidden tests</Badge> : <Badge tone="warn">Tests TODO</Badge>}
+                  {selected.has_acceptance ? <Badge>Hidden tests</Badge> : <Badge>Tests TODO</Badge>}
                 </span>
               )}
               <Button size="sm" variant="ghost" className="pg-newrun-usegoal" onClick={() => chooseTask("")}>Use my own goal</Button>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Bell, Menu as MenuIcon, Monitor, Moon, Plus, Search, Sun } from "lucide-react";
-import { api, type RunRow } from "../../api";
+import { Bell, Menu as MenuIcon, Monitor, Moon, Search, Sun } from "lucide-react";
+import type { RunRow } from "../../api";
 import { runLabel } from "../../components/common";
-import { Button, IconButton } from "../Button";
+import { IconButton } from "../Button";
 import { Dot } from "../Badge";
 import { Sheet } from "../Dialog";
 import { Icon } from "../Icon";
@@ -11,38 +11,13 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../Menu";
 import { Segmented } from "../Tabs";
 import { relTime, statusLabel, statusTone } from "../format";
 import { setThemePref, useTheme, type ThemePref } from "../theme";
+import { Mark, RunSidebar, type NavItem } from "./RunSidebar";
 
-export interface NavItem { id: string; label: string; href: string }
-
-/** The project's mark (two woven threads, "sutra"). Not a third-party logo. */
-export function Mark({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M2 7q2-2 4 0t4 0t4 0t4 0M2 12q2-2 4 0t4 0t4 0t4 0" />
-    </svg>
-  );
-}
+export { Mark, type NavItem };
 
 /** Runs that need you (needs_human) or are running (status null / "running"). */
 export function needsAttention(r: Pick<RunRow, "status">) {
   return r.status == null || r.status === "running" || r.status === "needs_human";
-}
-
-/** Polls api.runs() for the attention bell (every 10s, paused while the tab is hidden). */
-function useAttention() {
-  const [rows, setRows] = useState<RunRow[]>([]);
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      api.runs().then((r) => { if (alive) setRows(r.filter(needsAttention)); }).catch(() => {});
-    };
-    load();
-    const t = setInterval(load, 10_000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
-  // needs_human first, then running.
-  return [...rows].sort((a, b) => Number(b.status === "needs_human") - Number(a.status === "needs_human"));
 }
 
 const THEME_OPTIONS = [
@@ -56,8 +31,10 @@ export function ThemeToggle({ className }: { className?: string }) {
   return <Segmented label="Theme" options={THEME_OPTIONS} value={pref} onChange={setThemePref} className={"sh-theme" + (className ? ` ${className}` : "")} />;
 }
 
-function AttentionBell() {
-  const rows = useAttention();
+/** The alarm bell: how many runs need you or are running, and a menu of them (needs_human first). */
+function AttentionBell({ runs }: { runs: RunRow[] | null }) {
+  const rows = [...(runs ?? []).filter(needsAttention)]
+    .sort((a, b) => Number(b.status === "needs_human") - Number(a.status === "needs_human"));
   const waiting = rows.filter((r) => r.status === "needs_human").length;
   return (
     <Menu
@@ -66,9 +43,10 @@ function AttentionBell() {
       trigger={(p) => <IconButton {...p} label="Needs attention" icon={<Icon icon={Bell} />} badge={rows.length || undefined}
         className={waiting ? "sh-bell is-waiting" : "sh-bell"} />}
     >
-      <MenuLabel>{rows.length ? `${waiting} waiting for you · ${rows.length - waiting} running` : "Nothing needs you right now"}</MenuLabel>
+      <MenuLabel>{rows.length ? `${waiting} waiting for you · ${rows.length - waiting} running` : "Nothing needs you right now."}</MenuLabel>
       {rows.slice(0, 8).map((r) => (
-        <MenuItem key={r.run_id} href={`#/runs/${r.run_id}`} icon={<Dot tone={statusTone(r.status)} label={statusLabel(r.status)} />}>
+        <MenuItem key={r.run_id} href={`#/runs/${r.run_id}`}
+          icon={<Dot tone={statusTone(r.status)} attention={r.status === "needs_human"} label={statusLabel(r.status)} />}>
           <span className="sh-bell-row">
             <span className="sh-bell-title">{runLabel(r.task, r.title) ?? r.run_id.slice(0, 8)}</span>
             <span className="sh-bell-meta">{statusLabel(r.status)} · {relTime(r.started_at)}</span>
@@ -81,9 +59,15 @@ function AttentionBell() {
   );
 }
 
-/** 56px top bar: mark + nav on the left; ⌘K search, attention bell, theme toggle and the primary
- *  New run button on the right. Under 720px the nav moves into a menu sheet. */
-export function TopBar({ nav, active, onSearch }: { nav: NavItem[]; active: string | null; onSearch: () => void }) {
+/** 56px top bar above the page: ⌘K search, the alarm bell and the theme toggle. The page links and
+ *  New run live in the sidebar; under 1024px a menu button opens them in a sheet (with the mark). */
+export function TopBar({ nav, active, runId, runs, onSearch }: {
+  nav: NavItem[];
+  active: string | null;
+  runId?: string | null;
+  runs: RunRow[] | null;
+  onSearch: () => void;
+}) {
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     const close = () => setMenu(false);
@@ -93,41 +77,24 @@ export function TopBar({ nav, active, onSearch }: { nav: NavItem[]; active: stri
   return (
     <header className="sh-topbar">
       <div className="sh-topbar-inner">
-        <IconButton className="sh-only-mobile" label="Menu" icon={<Icon icon={MenuIcon} />} onClick={() => setMenu(true)} aria-expanded={menu} />
-        <a href="#/" className="sh-brand" aria-label="Sutra, overview">
+        <IconButton className="sh-narrow" label="Menu" icon={<Icon icon={MenuIcon} />} onClick={() => setMenu(true)} aria-expanded={menu} />
+        <a href="#/" className="sh-brand sh-narrow" aria-label="Sutra, overview">
           <Mark />
           <span>Sutra</span>
         </a>
-        <nav className="sh-nav sh-only-desktop" aria-label="Main">
-          {nav.map((n) => (
-            <a key={n.id} href={n.href} className={"sh-nav-link" + (active === n.id ? " is-active" : "")} aria-current={active === n.id ? "page" : undefined}>
-              {n.label}
-            </a>
-          ))}
-        </nav>
+        <button type="button" className="sh-search sh-only-desktop" onClick={onSearch} aria-label="Search (Ctrl+K)">
+          <Icon icon={Search} size={14} />
+          <span>Search…</span>
+          <Kbd keys={["Mod", "K"]} />
+        </button>
         <div className="sh-actions">
-          <button type="button" className="sh-search sh-only-desktop" onClick={onSearch} aria-label="Search (Ctrl+K)">
-            <Icon icon={Search} size={14} />
-            <span>Search…</span>
-            <Kbd keys={["Mod", "K"]} />
-          </button>
           <IconButton className="sh-only-mobile" label="Search" icon={<Icon icon={Search} />} onClick={onSearch} />
-          <AttentionBell />
+          <AttentionBell runs={runs} />
           <ThemeToggle className="sh-only-desktop" />
-          <Button variant="primary" size="sm" href="#/new" icon={<Icon icon={Plus} size={14} />} className="sh-newrun">
-            <span className="sh-newrun-label">New run</span>
-          </Button>
         </div>
       </div>
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Menu" side="left" width={300}>
-        <nav className="sh-mobile-nav" aria-label="Main">
-          {nav.map((n) => (
-            <a key={n.id} href={n.href} className={"sh-mobile-link" + (active === n.id ? " is-active" : "")} aria-current={active === n.id ? "page" : undefined}
-              onClick={() => setMenu(false)}>
-              {n.label}
-            </a>
-          ))}
-        </nav>
+      <Sheet open={menu} onClose={() => setMenu(false)} title="Menu" side="left" width={300} className="sh-menu-sheet">
+        <RunSidebar rows={runs} nav={nav} activePage={active} activeRunId={runId} inSheet />
         <div className="sh-mobile-foot">
           <span className="ui-muted">Theme</span>
           <ThemeToggle />

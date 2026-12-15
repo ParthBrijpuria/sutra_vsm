@@ -1,0 +1,59 @@
+/* UI v3 motion (ui/DESIGN.md §1, Motion). Each state gets one motion and nothing else moves.
+ * These are the ONLY six @keyframes in the app. Timings are stepped, so they tick like a terminal
+ * cursor (from T3 Code's stylesheet, as in the "Sutra Pro, redesigned" deck):
+ *
+ *   Working        the status dot pings          2 s loop, 8 steps     .mo-ping
+ *   Needs you      dot turns amber and pulses    2 s loop, 6 steps     .mo-pulse
+ *   Running step   light sweeps across the text  2.2 s loop, 30 steps  .mo-sweep
+ *   New row        rises 4px and fades in        0.18 s                .mo-rise
+ *   Step done      the tick draws itself         0.2 s                 .mo-tick
+ *   Page loading   a bar creeps to 90%           5.3 s                 .mo-load
+ *
+ * Under prefers-reduced-motion the dots are static and the sweep is off (plain text). */
+
+@keyframes mo-ping { 0% { transform: scale(1); opacity: .55; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes mo-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes mo-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes mo-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes mo-tick { from { stroke-dashoffset: var(--tick-len, 24); } to { stroke-dashoffset: 0; } }
+@keyframes mo-load { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
+
+/* Working: a ring pings out of the dot. Put on the dot itself (position: relative is set here). */
+.mo-ping { position: relative; }
+.mo-ping::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; background: var(--tone, currentColor);
+  animation: mo-ping 2s steps(8, end) infinite; pointer-events: none;
+}
+
+/* Needs you: the (amber) dot pulses. */
+.mo-pulse { animation: mo-pulse 2s steps(6, end) infinite; }
+
+/* Running step: a band of light sweeps across the text (the newest timeline line only). */
+@media (prefers-reduced-motion: no-preference) {
+  .mo-sweep {
+    color: transparent;
+    background-image: linear-gradient(90deg, var(--fg-muted) 0%, var(--fg-muted) 40%, var(--fg) 50%, var(--fg-muted) 60%, var(--fg-muted) 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    animation: mo-sweep 2.2s steps(30, end) infinite;
+  }
+}
+
+/* New row: rises 4px and fades in, once. */
+.mo-rise { animation: mo-rise .18s var(--ease) both; }
+
+/* Step done: the tick draws itself. Use on an <svg> check (path gets the dash). */
+.mo-tick path, .mo-tick polyline { stroke-dasharray: var(--tick-len, 24); animation: mo-tick .2s var(--ease) both; }
+
+/* Page loading: a 2px bar creeps to 90% and waits there until the page is ready. */
+.mo-load {
+  position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 1000; pointer-events: none;
+  background: var(--fg-muted); transform-origin: left center; transform: scaleX(.9);
+  animation: mo-load 5.3s cubic-bezier(.1, .6, .2, 1) both;
+}
+.mo-load-inline { position: relative; z-index: auto; display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mo-ping::after { animation: none; opacity: 0; }
+  .mo-pulse, .mo-rise, .mo-tick path, .mo-tick polyline, .mo-load { animation: none; }
+}

@@ -56,6 +56,8 @@ test("table lists every run newest first, rows link to the run, tree shape falls
   // a goal run has no hidden tests: "audit"
   const goal = RUNS.findIndex((r) => r.task === "goal");
   expect(text(trs[goal].cells[3])).toBe("audit");
+  // v3: no blue on the Runs page (New run is the sidebar's outlined button).
+  expect(m.host.querySelector(".ui-btn-primary")).toBeNull();
 });
 
 test("filters write to the hash query and are read back from it", async () => {

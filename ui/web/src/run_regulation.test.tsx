@@ -93,6 +93,9 @@ test("Stage 5: alarms and the functions table across versions", async () => {
   const alarms = foldAlarms(stage5.events);
   expect(section("Alarms").querySelectorAll("tbody tr")).toHaveLength(alarms.length);
   const tables = stage5.events.filter((e) => e.type === "functions_table");
+  // v3: the long table sits behind a disclosure under a one-line lead
+  expect(section("Functions table").textContent).toContain("units have rights in the latest table");
+  await act(async () => section("Functions table").querySelector<HTMLButtonElement>(".rc-disc-head")!.click());
   const picker = host.querySelector<HTMLSelectElement>('[aria-label="Functions table version"]')!;
   const rows = () => section("Functions table").querySelectorAll("tbody tr").length;
   expect(rows()).toBe(tables.at(-1)!.data.rows.length);

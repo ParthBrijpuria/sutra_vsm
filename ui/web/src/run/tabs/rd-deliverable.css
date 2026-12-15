@@ -1,5 +1,27 @@
-/* Deliverable tab (part D, prefix rd-dl-). */
+/* Deliverable tab (UI v3, prefix rd-dl-): closing summary first, files as chips, the rest below. */
 .rd-dl { display: grid; gap: var(--s-4); min-width: 0; }
+.rd-dl-head { display: grid; gap: var(--s-3); min-width: 0; padding: var(--s-5); border: 1px solid var(--border); border-radius: var(--r-md); }
+.rd-dl-headline {
+  margin: 0; display: flex; align-items: center; gap: var(--s-2);
+  font-size: var(--text-16); font-weight: var(--weight-title); letter-spacing: var(--tracking-tight); color: var(--fg);
+}
+.rd-dl-summary { margin: 0; font-size: var(--text-14); line-height: 22px; color: var(--fg-body); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; }
+.rd-dl-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rd-dl-chip {
+  all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1);
+  height: 28px; padding: 0 var(--s-2); border-radius: var(--r-sm); background: var(--chip); color: var(--fg);
+  font-size: var(--text-13); max-width: 260px; transition: background var(--dur) var(--ease);
+}
+.rd-dl-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-dl-chip .ui-icon { color: var(--fg-muted); flex: none; }
+.rd-dl-chip:hover { background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.rd-dl-chip:focus-visible { box-shadow: var(--focus-ring); }
+.rd-dl-chip-more { color: var(--fg-muted); }
+.rd-dl-how { border-top: 1px solid var(--border); padding-top: var(--s-2); }
+.rd-dl-howlist { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); font-size: var(--text-13); }
+.rd-dl-howlist a { color: var(--accent-fg); text-decoration: none; }
+.rd-dl-howlist a:hover { text-decoration: underline; }
+.rd-dl-outcome { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--text-13); color: var(--fg-body); }
 .rd-dl-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
 .rd-dl-actions { display: flex; gap: var(--s-2); }
 .rd-add { color: var(--add); }
@@ -7,7 +29,7 @@
 
 .rd-dl-files, .rd-dl-diff { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
 .rd-dl-tree, .rd-dl-diffnav {
-  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); padding: var(--s-2) 0;
+  border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-2) 0;
   position: sticky; top: calc(var(--topbar-h) + 104px); max-height: calc(100vh - var(--topbar-h) - 140px); overflow: auto;
 }
 .rd-dl-tree-head { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-2); font-size: var(--text-12); color: var(--fg-muted); border-bottom: 1px solid var(--border); margin-bottom: var(--s-1); }
@@ -20,9 +42,9 @@
 .rd-dl-dir { color: var(--fg-muted); }
 .rd-dl-file:hover, .rd-dl-dir:hover { background: var(--surface-hover); }
 .rd-dl-file:focus-visible, .rd-dl-dir:focus-visible { box-shadow: inset var(--focus-ring); }
-.rd-dl-file.is-selected { background: var(--surface-hover); box-shadow: inset 2px 0 0 var(--accent); }
+.rd-dl-file.is-selected { background: var(--surface-hover); }
 .rd-dl-ficon { color: var(--fg-faint); flex: none; }
-.rd-dl-fname { font-size: var(--text-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.rd-dl-fname { font-size: var(--text-13); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .rd-dl-fsize { font-size: var(--text-12); color: var(--fg-faint); flex: none; }
 .rd-dl-view { min-width: 0; }
 .rd-dl-diffs { display: grid; gap: var(--s-4); min-width: 0; }

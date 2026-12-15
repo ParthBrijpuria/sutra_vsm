@@ -82,7 +82,7 @@ export function CommandPalette({ open, onClose, onShortcuts }: { open: boolean; 
       id: `run-${r.run_id}`,
       group: "Runs",
       label: runLabel(r.task, r.title) ?? r.run_id.slice(0, 8),
-      leading: <Dot tone={statusTone(r.status)} label={statusLabel(r.status)} />,
+      leading: <Dot tone={statusTone(r.status)} attention={r.status === "needs_human"} label={statusLabel(r.status)} />,
       hint: <><span className="ui-mono">{r.run_id.slice(0, 8)}</span> · {statusLabel(r.status)} · {relTime(r.started_at)}</>,
       keywords: [r.run_id, r.task, r.title, r.engine, r.model, r.status, statusLabel(r.status)].filter(Boolean).join(" "),
       run: close(() => go(`/runs/${r.run_id}`)),

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Overview (#/): KPIs, needs attention, recent run cards, skeleton and empty states, on real run rows.
+// Overview (#/): the one lead line, needs-you cards with Answer, working rows, recent cards, quiet totals, on real run rows.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type RunDetail, type RunRow } from "./api";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -81,4 +81,23 @@ test("skeletons while loading, then a quiet empty state with one action", async 
   expect(m.host.querySelector(".ui-skeleton")).toBeNull();
   expect(text(m.host.querySelector(".ui-empty"))).toContain("No runs yet");
   expect(m.host.querySelector('.ui-empty a[href="#/new"]')).not.toBeNull();
+});
+
+test("the page leads with one line, and Answer on the first needs-you card is its one blue button", async () => {
+  vi.spyOn(api, "runs").mockResolvedValue(RUNS);
+  m = await mount(<OverviewPage />);
+  expect(text(m.host.querySelector("h1"))).toBe("3 runs need you. 1 run is working.");
+  const blue = [...m.host.querySelectorAll(".ui-btn-primary")];
+  expect(blue.map((b) => text(b))).toEqual(["Answer"]);
+  expect(blue[0].closest(".pg-needcard")).toBe(m.host.querySelector(".pg-needcard"));
+  // The needs-you, working, recent and totals sections come in that order.
+  expect([...m.host.querySelectorAll(".ui-section-title")].map((h) => text(h))).toEqual(["Needs you", "Working", "Recent", "Totals"]);
+});
+
+test("nothing waiting: the line says so and names what is working", async () => {
+  vi.spyOn(api, "runs").mockResolvedValue(RUNS.map((r) => (r.status === "needs_human" ? { ...r, status: "done" } : r)));
+  m = await mount(<OverviewPage />);
+  expect(text(m.host.querySelector("h1"))).toBe("Nothing needs you. 1 run is working.");
+  expect(m.host.querySelector(".pg-needcard")).toBeNull();
+  expect(m.host.querySelector(".ui-btn-primary")).toBeNull();
 });

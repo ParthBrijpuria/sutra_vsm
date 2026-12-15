@@ -1,49 +1,59 @@
-// Timeline tab (DESIGN.md §4.5): List and Canvas views (?view=), the event stream grouped by
-// unit, filters for text, unit, kind and "meaningful only" (all in the query), and a detail
-// drawer per event (?ev=<seq>) with the full data and a link to the raw call.
-import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
+// Timeline tab (DESIGN.md §4, Run page): List and Canvas views (?view=). The list reads one quiet line
+// per step: the S-tag of who did it (grouped under the unit), a plain line of what happened, and the
+// time. A finished model call collapses to one line with a tick; only the newest running line sweeps;
+// lines that arrive live rise in. Filters (text, unit, kind, "meaningful only") sit behind one control
+// and live in the query. Every line opens the detail drawer (?ev=<seq>) with the full data.
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { lazyRetry } from "../../lib/lazyRetry";
-import {
-  Activity, BellRing, Box, ChevronLeft, ChevronRight, Circle, GitBranch, HeartPulse, ListFilter, MessageSquare, Network,
-  ShieldAlert, ShieldCheck, User, Wallet, type LucideIcon,
-} from "lucide-react";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
 import type { VsmEvent } from "../../api";
-import { groupByUnit, type Row } from "../../lib/timeline";
+import { elapsed, groupByUnit, type Row } from "../../lib/timeline";
 import { useQuery } from "../../lib/router";
 import { stagResolver, type STag as Tag } from "../../lib/stag";
 import {
-  Button, Checkbox, EmptyState, Icon, IconButton, Money, SearchInput, Segmented, Select, Sheet, Skeleton, STag,
+  Button, Checkbox, Dot, EmptyState, Icon, IconButton, SearchInput, Segmented, Select, Sheet, Skeleton, STag,
 } from "../../ui";
-import { EventDetail, elapsedText } from "../EventDetail";
-import { EVENT_KINDS, eventAction, eventKind, eventSummary, isErrorEvent, KIND_LABELS, shortUnit, type EventKind } from "../lib/events";
+import { EventDetail } from "../EventDetail";
+import { EVENT_KINDS, eventAction, eventKind, KIND_LABELS, shortUnit, type EventKind } from "../lib/events";
+import { buildSteps, callIndex, newestRunning, stepLine, type Step } from "../lib/steps";
 import { filterRows, filtersFromQuery, unitOptions } from "../lib/timelineView";
 import type { RunTabProps } from "../types";
 import "./rd-timeline.css";
 
 const RunCanvas = lazyRetry(() => import("../timeline/RunCanvas").then((m) => ({ default: m.RunCanvas })));
 
-const KIND_ICON: Record<EventKind, LucideIcon> = {
-  calls: MessageSquare, audit: ShieldCheck, decisions: GitBranch, alarms: BellRing, health: HeartPulse,
-  restructure: Network, budget: Wallet, guard: ShieldAlert, human: User, units: Box, other: Circle,
-};
 const PAGE = 400;
 
-export function TimelineTab({ id, detail, events }: RunTabProps) {
+export function TimelineTab({ id, detail, events, live }: RunTabProps) {
   const [query, setQuery] = useQuery();
   const view = query.get("view") === "canvas" ? "canvas" : "list";
+  const f = filtersFromQuery(query);
+  const active = !!(f.q || f.unit || f.kind || !f.meaningful);
+  const [open, setOpen] = useState(active);
+  useEffect(() => { if (active) setOpen(true); }, [active]);
   return (
     <div className="rd-tl">
       <div className="rd-tl-bar">
         <Segmented label="Timeline view" value={view} onChange={(v) => setQuery({ view: v === "list" ? null : v, ev: null })}
           options={[{ value: "list", label: "List" }, { value: "canvas", label: "Canvas" }]} />
-        {view === "list" && <Filters events={events} query={query} setQuery={setQuery} />}
+        {view === "list" && (
+          <Button size="sm" variant="secondary" className="rd-tl-ftoggle" icon={<Icon icon={ListFilter} />}
+            aria-expanded={open} aria-controls="rd-tl-filters" onClick={() => setOpen(!open)}>
+            {active ? "Filtered" : "Filter"}
+          </Button>
+        )}
       </div>
+      {view === "list" && open && (
+        <div className="rd-tl-filters" id="rd-tl-filters" role="group" aria-label="Timeline filters">
+          <Filters events={events} query={query} setQuery={setQuery} />
+        </div>
+      )}
       {view === "canvas" ? (
         <Suspense fallback={<Skeleton height={480} width="100%" />}>
           <RunCanvas runId={id} events={events} unit={detail.unit} />
         </Suspense>
       ) : (
-        <TimelineList runId={id} events={events} />
+        <TimelineList runId={id} events={events} live={live} />
       )}
     </div>
   );
@@ -85,13 +95,18 @@ function Filters({ events, query, setQuery }: { events: VsmEvent[]; query: URLSe
   );
 }
 
-function TimelineList({ runId, events }: { runId: string; events: VsmEvent[] }) {
+function TimelineList({ runId, events, live }: { runId: string; events: VsmEvent[]; live: boolean }) {
   const [query, setQuery] = useQuery();
   const f = filtersFromQuery(query);
   const [limit, setLimit] = useState(PAGE);
+  // Lines whose rows arrive after the first render rise in; the first render stays still.
+  const born = useRef<number | null>(null);
+  if (born.current === null) born.current = events.reduce((m, e) => Math.max(m, e.seq), -1);
   const { rows, hidden, total } = useMemo(() => filterRows(events, f), [events, f.q, f.unit, f.kind, f.meaningful]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = rows.slice(0, limit);
-  const groups = useMemo(() => groupByUnit(shown), [shown]);
+  const shown = useMemo(() => rows.slice(0, limit), [rows, limit]);
+  const calls = useMemo(() => callIndex(events), [events]);
+  const groups = useMemo(() => groupByUnit(shown).map((g) => ({ ...g, steps: buildSteps(g.rows, calls, live) })), [shown, calls, live]);
+  const sweeping = useMemo(() => (live ? newestRunning(groups.map((g) => g.steps)) : null), [groups, live]);
   const titles = useMemo(() => new Map(unitOptions(events).map((u) => [u.id, u.label])), [events]);
   const tagOf = useMemo(() => stagResolver(events), [events]);
   const t0 = events[0]?.time;
@@ -100,7 +115,7 @@ function TimelineList({ runId, events }: { runId: string; events: VsmEvent[] }) 
   const selected: Row | undefined = selIndex >= 0 ? rows[selIndex] : selectedSeq != null ? findRow(events, selectedSeq) : undefined;
   const open = (r: Row | undefined) => setQuery({ ev: r ? String(r.ev.seq) : null });
 
-  if (!events.length) return <EmptyState icon={Activity} title="No events yet." compact />;
+  if (!events.length) return <EmptyState icon={Activity} title="Nothing has happened yet." compact />;
   return (
     <>
       <div className="rd-tl-count" aria-live="polite">
@@ -118,22 +133,15 @@ function TimelineList({ runId, events }: { runId: string; events: VsmEvent[] }) 
             <section key={g.unit ?? "_run"} className="rd-tl-group" style={{ ["--rd-depth" as string]: Math.max(0, g.depth - 1) }}>
               {(groups.length > 1 || g.unit) && (
                 <header className="rd-tl-ghead">
-                  <span className="rd-tl-gunit ui-mono">{g.unit ? (g.depth <= 1 && !g.parent ? "root" : shortUnit(g.unit)) : "run"}</span>
-                  {g.unit && titles.get(g.unit) && <span className="rd-tl-gtitle">{titles.get(g.unit)!.replace(/^[^·]*· /, "")}</span>}
-                  <span className="rd-tl-gline" aria-hidden />
-                  <span className="ui-faint ui-mono">{g.rows.length}</span>
+                  <span className="rd-tl-gunit" title={g.unit ?? undefined}>{g.unit ? (g.depth <= 1 && !g.parent ? "root" : shortUnit(g.unit)) : "run"}</span>
+                  {g.unit && titles.get(g.unit)?.includes(" · ") && <span className="rd-tl-gtitle">{titles.get(g.unit)!.replace(/^[^·]*· /, "")}</span>}
                 </header>
               )}
-              {g.rows.map((r, i) => {
-                const prev = g.rows[i - 1]?.ev;
-                const newCall = r.ev.call_id && r.ev.call_id !== prev?.call_id;
-                return (
-                  <Fragment key={r.ev.seq}>
-                    {newCall && <CallHead ev={r.ev} events={events} />}
-                    <EventRow row={r} t0={t0} tag={tagOf(r.ev)} selected={selected?.ev.seq === r.ev.seq} onOpen={() => open(r)} />
-                  </Fragment>
-                );
-              })}
+              {g.steps.map((s) => (
+                <StepLine key={s.key} step={s} t0={t0} tag={tagOf(s.head.ev)} tagOf={tagOf} sweep={s.key === sweeping}
+                  fresh={s.rows[0].ev.seq > (born.current ?? -1)} doneFresh={s.head.ev.seq > (born.current ?? -1)}
+                  selectedSeq={selected?.ev.seq} onOpen={open} />
+              ))}
             </section>
           ))}
           {rows.length > limit && (
@@ -164,34 +172,70 @@ function findRow(events: VsmEvent[], seq: string): Row | undefined {
   return ev ? { ev } : undefined;
 }
 
-function CallHead({ ev, events }: { ev: VsmEvent; events: VsmEvent[] }) {
-  const start = events.find((e) => e.type === "call_started" && e.call_id === ev.call_id);
-  const d = start?.data ?? ev.data ?? {};
-  const parts = [d.purpose, d.round != null && `R${d.round}`, ev.task_id, [d.engine, d.model].filter(Boolean).join(" ")].filter(Boolean);
-  if (!parts.length) return null;
-  return <div className="rd-tl-call ui-mono" role="presentation">{parts.join(" · ")}</div>;
+/** The green check that draws itself (motion.css .mo-tick) when the step finishes live. */
+export function Tick({ animate }: { animate?: boolean }) {
+  return (
+    <svg className={"rd-tl-tick" + (animate ? " mo-tick" : "")} width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="done">
+      <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
-function EventRow({ row, t0, tag, selected, onOpen }: { row: Row; t0?: string; tag: Tag; selected: boolean; onOpen: () => void }) {
-  const { ev, result } = row;
-  const kind = eventKind(ev);
-  const err = isErrorEvent(ev, result);
-  const cost = ev.type === "call_finished" ? ev.data?.cost_usd : undefined;
-  const bash = ev.type === "tool_call" && ev.data?.tool === "Bash";
+function Marker({ step, sweep, animate }: { step: Step; sweep: boolean; animate: boolean }) {
+  switch (step.state) {
+    case "done": return <Tick animate={animate} />;
+    case "running": return sweep ? <Dot tone="live" label="working" /> : <Dot tone="ok" label="working" />;
+    case "failed":
+    case "error": return <Dot tone="err" label="went wrong" />;
+    case "stopped": return <Dot tone="neutral" label="stopped" />;
+    default: return null;
+  }
+}
+
+function StepLine({ step, t0, tag, tagOf, sweep, fresh, doneFresh, selectedSeq, onOpen }: {
+  step: Step; t0?: string; tag: Tag; tagOf: (e: VsmEvent) => Tag; sweep: boolean; fresh: boolean; doneFresh: boolean;
+  selectedSeq?: number; onOpen: (r: Row) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { head } = step;
+  const inner = step.kind === "call" ? step.rows : [];
+  const selected = step.rows.some((r) => r.ev.seq === selectedSeq);
+  const bash = step.kind === "event" && head.ev.type === "tool_call" && head.ev.data?.tool === "Bash";
+  const cls = "rd-tl-row" + (step.state === "error" || step.state === "failed" ? " is-err" : "") + (selected ? " is-selected" : "") +
+    (step.kind === "event" && !head.ev.meaningful ? " is-quiet" : "");
   return (
-    <div role="listitem">
-      <button type="button" className={"rd-tl-row" + (err ? " is-err" : "") + (selected ? " is-selected" : "") + (ev.meaningful ? "" : " is-quiet")}
-        onClick={onOpen} aria-label={`${eventAction(ev)}: ${eventSummary(ev)}`}>
-        <span className="rd-tl-time ui-mono">{elapsedText(t0, ev.time)}</span>
-        <STag tag={tag} className="rd-tl-stag" />
-        <span className={"rd-tl-kind rd-kind-" + kind} title={KIND_LABELS[kind]}><Icon icon={KIND_ICON[kind]} size={14} /></span>
-        <span className="rd-tl-act" title={ev.type}>{eventAction(ev)}</span>
-        <span className={"rd-tl-sum" + (bash ? " ui-mono" : "")}>{eventSummary(ev) || ev.summary}</span>
-        <span className="rd-tl-end">
-          {result?.data?.is_error && <span className="rd-tl-flag">error</span>}
-          {cost != null && <Money value={cost} className="ui-faint" />}
-        </span>
-      </button>
+    <div role="listitem" className={"rd-tl-step" + (fresh ? " mo-rise" : "")}>
+      <div className="rd-tl-line">
+        <button type="button" className={cls} data-action={step.kind === "call" ? "call" : eventAction(head.ev)} onClick={() => onOpen(head)} aria-label={`${step.text}${step.note ? ` · ${step.note}` : ""}`}
+          title={step.kind === "call" ? undefined : eventAction(head.ev)}>
+          <span className="rd-tl-mark"><Marker step={step} sweep={sweep} animate={doneFresh} /></span>
+          <STag tag={tag} className="rd-tl-stag" />
+          <span className="rd-tl-text">
+            <span className={"rd-tl-sum" + (bash ? " ui-mono" : "") + (sweep ? " mo-sweep" : "")}>{step.text}</span>
+            {step.note && <span className="rd-tl-note"> · {step.note}</span>}
+          </span>
+          <span className="rd-tl-time ui-mono">{elapsed(t0, head.ev.time)}</span>
+        </button>
+        {inner.length > 1 && (
+          <IconButton size="sm" className={"rd-tl-expand" + (expanded ? " is-open" : "")} label={expanded ? "Hide the steps inside" : `Show the ${inner.length} steps inside`}
+            icon={<Icon icon={ChevronDown} />} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} />
+        )}
+      </div>
+      {expanded && (
+        <div className="rd-tl-inner" role="list" aria-label="Inside this call">
+          {inner.map((r) => (
+            <div role="listitem" key={r.ev.seq}>
+              <button type="button" className={"rd-tl-row rd-tl-sub" + (r.ev.seq === selectedSeq ? " is-selected" : "") + (r.ev.meaningful ? "" : " is-quiet")}
+                onClick={() => onOpen(r)} title={eventAction(r.ev)}>
+                <span className="rd-tl-mark" />
+                <STag tag={tagOf(r.ev)} className="rd-tl-stag" />
+                <span className="rd-tl-text"><span className={"rd-tl-sum" + (r.ev.type === "tool_call" && r.ev.data?.tool === "Bash" ? " ui-mono" : "")}>{stepLine(r.ev, r.result)}</span></span>
+                <span className="rd-tl-time ui-mono">{elapsed(t0, r.ev.time)}</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

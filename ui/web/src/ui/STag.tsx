@@ -4,13 +4,14 @@ import { STAG_NAME, STAGS, stagVar, type STag as Tag } from "../lib/stag";
 
 const TEXT: Record<Tag, string> = { S1: "S1", S2: "S2", S3: "S3", "S3*": "S3*", S4: "S4", S5: "S5", alarm: "alarm", none: "–" };
 
-/** Small mono pill: "S3" on its system's tint. `none` (kernel bookkeeping) is a quiet dash. */
+/** Small labelled text chip: "S3" in its (desaturated) system colour on the neutral chip. Always text,
+ *  never a bare dot, so it can't be confused with a state dot. `none` (kernel bookkeeping) is a dash. */
 export function STag({ tag, title, className }: { tag: Tag; title?: string; className?: string }) {
   const v = stagVar(tag);
   const name = tag === "none" ? "Kernel bookkeeping (no VSM system)" : `${tag === "alarm" ? "Algedonic" : tag} · ${STAG_NAME[tag]}`;
   return (
     <span className={"ui-stag" + (className ? ` ${className}` : "")} data-stag={tag} title={title ?? name}
-      style={{ color: v.fg, background: v.bg }}>
+      style={{ color: v.fg }}>
       {TEXT[tag]}
     </span>
   );

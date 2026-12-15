@@ -1,4 +1,4 @@
-// Theme store: light / dark / system, saved in localStorage["vsm-theme"] (default: system).
+// Theme store: light / dark / system, saved in localStorage["vsm-theme"] (default: dark, the primary theme).
 // The *resolved* theme is written to <html data-theme="light|dark">; tokens.css keys on it.
 import { useSyncExternalStore } from "react";
 
@@ -14,7 +14,7 @@ function readPref(): ThemePref {
     const t = hasWindow ? window.localStorage.getItem(KEY) : null;
     if (t === "light" || t === "dark" || t === "system") return t;
   } catch { /* storage unavailable */ }
-  return "system";
+  return "dark";
 }
 
 function systemDark(): boolean {
@@ -58,7 +58,7 @@ export function getTheme() {
   return snapshot;
 }
 
-const SERVER = { pref: "system" as ThemePref, resolved: "light" as ResolvedTheme };
+const SERVER = { pref: "dark" as ThemePref, resolved: "dark" as ResolvedTheme };
 
 /** `const { pref, resolved } = useTheme();` re-renders on change. */
 export function useTheme() {

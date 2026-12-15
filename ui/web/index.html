@@ -10,7 +10,8 @@
       (function () {
         try {
           var p = localStorage.getItem("vsm-theme");
-          var dark = p === "dark" || ((p !== "light") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          // Dark is the primary theme: no saved choice means dark.
+          var dark = p !== "light" && (p !== "system" || window.matchMedia("(prefers-color-scheme: dark)").matches);
           document.documentElement.dataset.theme = dark ? "dark" : "light";
         } catch (e) {}
       })();

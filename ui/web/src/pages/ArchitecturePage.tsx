@@ -1,11 +1,13 @@
-// Architecture (#/architecture), DESIGN.md §4.10: an S1–S5 map card on top, then
+// Architecture (#/architecture), DESIGN.md §4.10: an S1–S5 map card on top (a VSM view, so its
+// S-tags keep their system colours; nothing else on the page is coloured), then
 // docs/architecture.md at a readable width. ```mermaid blocks render as diagrams whose boxes
 // link to their source files (opened in the read-only source viewer).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileCode2 } from "lucide-react";
 import { api, type SourceEntry } from "../api";
 import { linkablePath, sourceHref, splitDoc, toUiLinks } from "../lib/architecture";
-import { Button, Callout, Card, Icon, Loading, Page, PageHeader, Skeleton, SkeletonText } from "../ui";
+import type { STag as Tag } from "../lib/stag";
+import { Button, Callout, Card, Icon, Loading, Page, PageHeader, Skeleton, SkeletonText, STag } from "../ui";
 import { Prose } from "./Prose";
 import "./pages.css";
 
@@ -38,7 +40,7 @@ export function VsmMapCard() {
       <ol className="pg-vsm-list">
         {VSM_MAP.map((s) => (
           <li key={s.id} className="pg-vsm-row">
-            <span className="pg-vsm-id ui-mono">{s.id}</span>
+            <span className="pg-vsm-id"><STag tag={s.id as Tag} /></span>
             <span className="pg-vsm-body">
               <span className="pg-vsm-name">{s.name}</span>
               <span className="pg-vsm-what">{s.what}</span>

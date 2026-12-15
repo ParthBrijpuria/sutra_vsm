@@ -205,11 +205,11 @@ describe("S-tags: one mapping, on every row, card and panel", () => {
     const rows = [...host.querySelectorAll(".rd-tl-row")];
     expect(rows.length).toBeGreaterThan(50);
     expect(rows.every((r) => r.querySelectorAll(".ui-stag").length === 1)).toBe(true);
-    const tagOf = (label: string) => rows.find((r) => r.querySelector(".rd-tl-act")!.textContent === label)!.querySelector(".ui-stag")!.getAttribute("data-stag");
+    const tagOf = (label: string) => rows.find((r) => r.getAttribute("data-action") === label)!.querySelector(".ui-stag")!.getAttribute("data-stag");
     expect(tagOf("unit choice")).toBe("S3");
     expect(tagOf("choice checked")).toBe("S5");
     expect(tagOf("plan accepted")).toBe("S2");
-    const choice = rows.find((r) => r.querySelector(".rd-tl-act")!.textContent === "choice checked" && r.textContent!.includes("refused"))!;
+    const choice = rows.find((r) => r.getAttribute("data-action") === "choice checked" && r.textContent!.includes("refused"))!;
     expect(choice.className).toContain("is-err");
     const ev = sample.events.find((e) => e.type === "unit_choice_checked")!;
     const html = renderToStaticMarkup(<EventDetail ev={ev} runId={sample.run_id} />);
@@ -221,7 +221,7 @@ describe("S-tags: one mapping, on every row, card and panel", () => {
     await decisions(stage5 as unknown as RunDetail);
     const cards = [...host.querySelectorAll(".rc-dcard")];
     expect(cards.length).toBeGreaterThan(3);
-    expect(cards.every((c) => c.querySelector(".rc-dcard-title > .ui-stag"))).toBe(true);
+    expect(cards.every((c) => c.querySelector(".rc-dcard-meta > .ui-stag"))).toBe(true);
     await decisions(sample);
     expect([...host.querySelectorAll(".rc-dcard")].map((c) => c.getAttribute("data-stag"))).toContain("S3");
   });
@@ -238,10 +238,11 @@ describe("S-tags: one mapping, on every row, card and panel", () => {
     expect(PANEL_TAG.functions).toBe(stagOf({ type: "functions_table", data: {} }));
   });
 
-  test("STag colours come from the --sys-* tokens", () => {
+  test("STag colours come from the --sys-* tokens (v3: text colour only, on the neutral chip)", () => {
     const html = renderToStaticMarkup(<>{STAGS.map((t) => <STag key={t} tag={t} />)}</>);
-    expect(html).toContain('style="color:var(--sys-s3x);background:var(--sys-s3x-bg)"');
-    expect(html).toContain('style="color:var(--sys-alarm);background:var(--sys-alarm-bg)"');
+    expect(html).toContain('style="color:var(--sys-s3x)"');
+    expect(html).toContain('style="color:var(--sys-alarm)"');
+    expect(html).not.toContain("-bg)"); // the chip is --chip (components.css), never a system tint
   });
 });
 

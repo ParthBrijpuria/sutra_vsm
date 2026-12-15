@@ -8,7 +8,7 @@ export type ButtonSize = "sm" | "md";
 type Common = {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** Shows a spinner, sets aria-busy and disables the button. */
+  /** Shows the working dot (pings), sets aria-busy and disables the button. */
   loading?: boolean;
   /** Leading icon, e.g. <Icon icon={Plus} />. */
   icon?: ReactNode;
@@ -34,7 +34,7 @@ export const Button = forwardRef<HTMLButtonElement | HTMLAnchorElement, ButtonPr
   const { variant = "secondary", size = "md", loading, icon, iconRight, kbd, children, className, ...rest } = props;
   const body = (
     <>
-      {loading ? <span className="ui-spinner" aria-hidden /> : icon}
+      {loading ? <span className="ui-spinner mo-ping" aria-hidden /> : icon}
       {children != null && <span className="ui-btn-label">{children}</span>}
       {iconRight}
       {kbd && (Array.isArray(kbd) ? <Kbd keys={kbd} className="ui-btn-kbd" /> : <Kbd className="ui-btn-kbd">{kbd}</Kbd>)}

@@ -1,4 +1,4 @@
-// Runs (#/runs), DESIGN.md §4.2. Replaces v1's history sidebar: every filter lives in the hash
+// Runs (#/runs), DESIGN.md §4 (v3: outlined status pills with a bare dot, no blue on the page). Replaces v1's history sidebar: every filter lives in the hash
 // query (#/runs?status=done&shape=divide&q=csv), sorting is client-side, rows link to the run.
 import { useEffect, useMemo, useState } from "react";
 import { Plus, SearchX } from "lucide-react";
@@ -99,15 +99,15 @@ export function RunsPage() {
 
   return (
     <Page className="pg-runs">
-      <PageHeader title="Runs" description="Every run in var/logs, newest first."
-        actions={<Button variant="primary" href="#/new" icon={<Icon icon={Plus} size={14} />} kbd="N">New run</Button>} />
+      {/* No blue on this page: New run lives in the sidebar (outlined) and on N. */}
+      <PageHeader title="Runs" description="Every run in var/logs, newest first." />
 
       {(live > 0 || waiting > 0) && (
         <div className="pg-attn-chips" role="group" aria-label="Runs that need attention">
           {waiting > 0 && (
             <button type="button" className={"pg-chip" + (f.status === "needs_human" ? " is-on" : "")} aria-pressed={f.status === "needs_human"}
               onClick={() => setQuery({ status: f.status === "needs_human" ? null : "needs_human" })}>
-              <Dot tone="warn" /> {waiting} {waiting === 1 ? "needs" : "need"} your answer
+              <Dot tone="warn" attention /> {waiting} {waiting === 1 ? "needs" : "need"} your answer
             </button>
           )}
           {live > 0 && (
@@ -141,7 +141,7 @@ export function RunsPage() {
           <option value="">Any time</option>
           {Object.entries(SINCE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </Select>
-        <span className="pg-filter-count ui-mono" aria-live="polite">
+        <span className="pg-filter-count" aria-live="polite">
           {shown ? (filtered ? `${shown.length} of ${rows!.length}` : `${shown.length}`) : "–"} runs
         </span>
         {filtered && <Button size="sm" variant="ghost" onClick={clear}>Clear</Button>}
@@ -165,7 +165,7 @@ export function RunsPage() {
         className="pg-runs-table"
         empty={filtered
           ? <EmptyState compact icon={SearchX} title="No runs match." action={<Button size="sm" onClick={clear}>Clear filters</Button>} />
-          : <EmptyState compact title="No runs yet." action={<Button size="sm" variant="primary" href="#/new">New run</Button>} />}
+          : <EmptyState compact title="No runs yet." action={<Button size="sm" href="#/new" icon={<Icon icon={Plus} size={14} />}>New run</Button>} />}
       />
     </Page>
   );

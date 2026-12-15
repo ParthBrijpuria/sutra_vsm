@@ -33,3 +33,15 @@
   .sg-type-row { grid-template-columns: 40px minmax(0, 1fr); }
   .sg-type-use { display: none; }
 }
+/* v3: motion table + state demos */
+.sg-mo-head, .sg-mo { display: grid; grid-template-columns: 140px minmax(0, 1.2fr) 170px minmax(0, 1.6fr); gap: var(--s-4); align-items: center; padding: var(--s-3) var(--s-4); }
+.sg-mo-head { font-size: var(--text-12); color: var(--fg-muted); border-bottom: 1px solid var(--border); }
+.sg-mo { border-bottom: 1px solid var(--border); min-height: 52px; }
+.sg-mo:last-child { border-bottom: 0; }
+.sg-mo-state { font-weight: var(--weight-medium); color: var(--fg); }
+.sg-mo-demo { min-width: 0; }
+.sg-mo-row { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--fg-body); }
+.sg-replay { display: inline-flex; align-items: center; gap: var(--s-3); width: 100%; }
+.sg-tick { color: var(--ok); flex: none; }
+.sg-load-track { position: relative; display: block; flex: 1; height: 2px; background: var(--border); border-radius: 2px; overflow: hidden; }
+@media (max-width: 719px) { .sg-mo-head, .sg-mo { grid-template-columns: 1fr; gap: var(--s-1); } .sg-mo-head { display: none; } }

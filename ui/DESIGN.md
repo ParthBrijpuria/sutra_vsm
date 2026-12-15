@@ -1,123 +1,146 @@
-# Workbench v2: design
+# Workbench v3: the Sutra identity
 
-The Sutra workbench, redesigned around what the kernel can do in Stages 0–5. It is a developer tool, but it should be calm, minimal and easy to use. Its feel comes from Vercel's dashboard and the Geist language. We take the feel only, not their logos or assets.
+UI v3 re-themes the v2 workbench (Stages 0–5 plus one mode) with Sutra's identity, taken from the design deck **"Sutra Pro, redesigned"** (11 Dec 2026). We take the deck's design language, not its screens: this app is a VSM workbench, not Sutra Pro's chat app. Every feature, route, endpoint and event contract of v2 stays. v3 is a restyle plus a few layout moves, not a rewrite.
+
+The v2 document this replaces is in git history (`ui/DESIGN.md` before the ui-v3 branch).
+
+**The one idea**
+
+> **Show one thing first. The rest is one click away.**
+
+Each screen leads with the one thing the person needs now. For a run, that is its state and the one action, if there is one. Labels, logs, raw events and numbers wait behind a click, a disclosure or a side panel. This is the test for every screen.
 
 **Principles**
 
-1. **Show what happened first, details on demand.** Every page opens with one plain sentence or number, and the evidence sits one click below it.
-2. **Every kernel feature is reachable.** Nothing is dropped from v1; it is regrouped. Stage 6 (Learning) stays hidden until it exists.
-3. **Quiet by default.** Use greys and hairlines. Colour appears only when it carries meaning: status, a diff, or a single accent for focus and links.
-4. **Same data contracts.** The UI reads the same `/api/*` endpoints and event schema. New endpoints are added only where a feature is truly missing (see §6).
+1. **One thing first.** One sentence or one state, then the evidence one click below.
+2. **Colour means something.** Black, grey and white. One blue, only for the one primary action on a screen and the selected nav item. Green is working, amber needs you, red failed. Nothing else is coloured.
+3. **One motion per state.** Six motions in the whole app (§1.5); nothing else moves.
+4. **Plain words.** Short full sentences that say what happened and what the person needs to do (§1.7).
+5. **Same data contracts.** The UI reads the same `/api/*` endpoints and event schema as v2 (§6).
 
 ---
 
 ## 1. Tokens
 
-All tokens are CSS custom properties in `src/ui/tokens.css`, keyed on `:root[data-theme="light"|"dark"]`. Components use tokens only, never raw hex values.
+All tokens are CSS custom properties in `src/ui/tokens.css`, keyed on `:root[data-theme="dark"|"light"]`. Components use tokens only, never raw hex values. **Dark is the primary theme** and the default when nothing is saved (`src/ui/theme.ts`, `index.html`). Light is derived from the same tokens: white surfaces, the same blue, the same state hues darkened for contrast. The theme toggle (light / system / dark) keeps working.
 
-### Colour
+### 1.1 Colour
 
-| Token | Light | Dark | Use |
+| Token | Dark | Light | Use |
 |---|---|---|---|
-| `--bg` | `#ffffff` | `#000000` | page |
-| `--bg-subtle` | `#fafafa` | `#0a0a0a` | sunken areas, table header, code |
-| `--surface` | `#ffffff` | `#0a0a0a` | cards, popovers |
-| `--surface-hover` | `#f5f5f5` | `#111111` | row/item hover |
-| `--border` | `#ebebeb` | `#1f1f1f` | hairlines (1px) |
-| `--border-strong` | `#d4d4d4` | `#333333` | card hover, inputs |
-| `--fg` | `#0a0a0a` | `#ededed` | primary text |
-| `--fg-muted` | `#666666` | `#a1a1a1` | secondary text |
-| `--fg-faint` | `#8f8f8f` | `#6b6b6b` | hints, placeholders, axis labels |
-| `--accent` | `#0070f3` | `#3291ff` | focus ring, links, selected-tab underline, live pulse, used rarely |
-| `--ok` / `--ok-bg` | `#0a7c42` / `#e8f7ee` | `#3ecf8e` / `#0b2a1a` | passed, done |
-| `--warn` / `--warn-bg` | `#a35200` / `#fff4e5` | `#f5a623` / `#2b1d05` | needs human, over budget, mismatch |
-| `--err` / `--err-bg` | `#d93036` / `#fdecec` | `#ff6166` / `#2d0e0f` | failed, refused, rolled back |
-| `--add` / `--del` | `#0a7c42` / `#d93036` | `#3ecf8e` / `#ff6166` | diff lines (with `*-bg` tints) |
+| `--bg` | `#000000` | `#ffffff` | page |
+| `--bg-subtle` | `#0a0a0a` | `#fafafa` | sunken areas, code |
+| `--surface` | `#131313` | `#ffffff` | raised: popovers, dialogs, the composer, side panels |
+| `--surface-hover` | `#1a1a1a` | `#f5f5f5` | row / item hover |
+| `--chip` | `#262626` | `#f0f0f0` | chips and tags |
+| `--border` | `#2e2e2e` | `#e5e5e5` | hairlines, 1px |
+| `--border-strong` | `#3a3a3a` | `#d4d4d4` | inputs, outlined buttons, status pills |
+| `--fg` | `#f5f5f5` | `#0a0a0a` | headings, primary text |
+| `--fg-body` | `#d4d4d4` | `#262626` | body text |
+| `--fg-muted` | `#a3a3a3` | `#5c5c5c` | secondary text |
+| `--fg-faint` | `#8f8f8f` | `#737373` | hints, placeholders, axis labels |
+| `--accent` | `#346bf1` | `#346bf1` | **the one primary action**, the selected nav item, focus rings |
+| `--accent-fg` | `#7da2ff` | `#2856d1` | links and the soft accent |
+| `--ok` | `#3ecf8e` | `#15803d` | state: working (filled, pings), done (hollow ring) |
+| `--warn` | `#f5b82e` | `#b45309` | state: needs you (pulses), over budget |
+| `--err` | `#ff6166` | `#dc2626` | state: failed, alarm |
+| `--add` / `--del` | = ok / err | = ok / err | diff lines (with `*-bg` tints) |
 
-The primary button is `--fg` on `--bg`, inverted per theme, as on Vercel. The accent is never a fill for large areas.
+**Blue rule.** `--accent` is never decoration: no blue borders, bars, icons or headings. A screen has at most one blue button. The top bar's **New run** is blue only where the page has no primary action of its own; on a run page that needs an answer, the answer is the blue button and New run turns outlined.
 
-Each run status maps to exactly one of four tones, in `statusTone()`:
+**State rule.** Every run status maps to one of four tones in `statusTone()`; the tone shows as a bare 8px dot, never as a filled panel:
 
-| Tone | Statuses |
-|---|---|
-| ok | `done`, `ok`, `passed` |
-| warn | `needs_human`, `over_budget`, `out_of_turns`, `bad_answer`, `usage_limited` |
-| err | `failed`, `timed_out`, `auth_error`, `infra_error`, `cancelled` |
-| live | `running`, null (accent, with a pulse) |
+| Tone | Statuses | Dot |
+|---|---|---|
+| live | `running`, null | green, pings |
+| ok | `done`, `ok`, `passed` | green hollow ring |
+| warn | `needs_human` (pulses), `over_budget`, `budget_short`, `out_of_turns`, `bad_answer`, `usage_limited` | amber |
+| err | `failed`, `timed_out`, `auth_error`, `infra_error`, `cancelled` | red |
 
-### Type
+**Contrast.** Every text colour holds at least 4.5:1 on `--bg`, `--surface` and `--chip` in both themes (checked when the tokens were set; e.g. `--fg-faint` 5.4:1 on `#1a1a1a`, white on `--accent` 4.65:1). Focus rings are blue and always visible.
 
-- **Fonts:** Geist Sans and Geist Mono, self-hosted from the `geist` npm package (OFL). Fallbacks: `system-ui` and `ui-monospace`.
-- **Scale:**
+### 1.2 VSM colours vs the one-blue rule
 
-  | Size | Use |
-  |---|---|
-  | 12 | caption, badge, table meta |
-  | 13 | body, default |
-  | 14 | emphasised body, inputs |
-  | 16 | section title |
-  | 20 | page title |
-  | 24 | run goal |
-  | 32 | KPI number |
+Beer's legend stays: **S1 green, S2 yellow, S3 blue, S3\* teal, S4 orange, S5 pink, alarm red** (`--sys-*`). In v3 they are desaturated to sit on black (light versions darkened to 4.5:1 on `--chip`), and they appear in exactly two places:
 
-- **Weights:** 400 and 500, and 600 for titles only.
-- **Spacing:** headings use `letter-spacing: -0.01em` at 20px and above.
-- **Monospace is used for:** ids, costs, tokens, durations, file paths, code, versions and numbers in tables. Tabular numerals (`font-variant-numeric: tabular-nums`) everywhere numbers line up.
+1. **inside the VSM diagram and its zoom view** (`src/run/vsm/**`);
+2. **as small S-tags**: labelled text chips (`<STag>`: "S3" in the system colour on `--chip`). Each has a one-line tooltip saying what the system does.
 
-### Space, radius, elevation, motion
+An S-tag is always text in a chip; a state is always a bare dot. They can't be confused. Everywhere outside the VSM view the deck's rule wins: neutral, one blue, and green/amber/red for state. Coloured bars, tinted rows and S-coloured borders outside the VSM view are removed.
 
-- **Space:** a 4px grid (`--s-1`=4 … `--s-12`=48). Page gutter 24px (16px under 720px). Content max width 1200px, except the full-bleed run tabs Organisation and Timeline.
-- **Radius:** `--r-sm` 6px (buttons, inputs, badges), `--r-md` 8px (cards, popovers), `--r-full` for dots and avatars.
-- **Elevation:** none on cards. `--shadow-pop` applies only to popovers, the ⌘K palette, toasts and menus: `0 4px 12px rgba(0,0,0,.08)` light, and `0 0 0 1px var(--border), 0 8px 24px rgba(0,0,0,.6)` dark.
-- **Focus:** `0 0 0 2px var(--bg), 0 0 0 4px var(--accent)` on `:focus-visible`, the same on every interactive element.
-- **Motion:** 150ms `cubic-bezier(.2,0,0,1)` for hover, border and colour changes. Popovers fade and scale from 98% over 120ms. Nothing loops except the live pulse and skeleton shimmer, and all motion stops under `prefers-reduced-motion`.
+### 1.3 Type
+
+- **Inter** (400–700, `@fontsource-variable/inter`, OFL) for all UI text.
+- **Geist Mono** (self-hosted from `geist`, OFL) **only** for money, times, durations, token counts, ids and code. Not for labels, tags, counts of things or S-tags.
+- Headings are tight, as in the deck: `-0.02em` at 16–24px, `-0.03em` at 32px. Body is a calm 14px.
+
+| Size | Weight | Use |
+|---|---|---|
+| 32 | 500 mono | KPI number |
+| 24 | 600 | page title, run goal |
+| 20 | 600 | card title |
+| 16 | 600 | section title |
+| 14 | 400 | body (default) |
+| 13 | 400 | table rows, controls |
+| 12 | 500 | caption, tag, meta |
+
+### 1.4 Shape, space, elevation
+
+- **Icons:** Lucide only (`lucide-react`), via `<Icon>`: 16px, one stroke width (1.5, absolute) everywhere.
+- **Borders:** hairline 1px. No heavy filled panels: cards are transparent with a border.
+- **Corners:** 8px (`--r-sm`) for controls and chips, 12px (`--r-md`) for cards and panels, full for dots and status pills.
+- **Shadows:** none on cards. Popovers, menus, the ⌘K palette and toasts get the faintest (`--shadow-pop`).
+- **Space:** a 4px grid (`--s-1`…`--s-12`), gutter 24px (16px under 720px).
+
+### 1.5 Motion
+
+Each state gets one motion, and nothing else moves. These are the only six `@keyframes` in the app (`src/ui/motion.css`). The timings are stepped, so they tick like a terminal cursor.
+
+| State | Motion | Timing | Class |
+|---|---|---|---|
+| Working (run / unit) | the status dot pings | 2 s loop, 8 steps | `.mo-ping` (on `<Dot tone="live">`) |
+| Needs you | the dot turns amber and pulses | 2 s loop, 6 steps | `.mo-pulse` (on `<Dot attention>`) |
+| Running step (newest timeline line) | light sweeps across the text | 2.2 s loop, 30 steps | `.mo-sweep` |
+| New row | rises 4px and fades in | 0.18 s | `.mo-rise` |
+| Step done | the tick draws itself | 0.2 s | `.mo-tick` |
+| Page loading | a bar creeps to 90% | 5.3 s | `.mo-load` |
+
+Removed in v3: the spinner (busy buttons show the working dot), skeleton shimmer (skeletons are static; the page bar shows loading), popover/dialog/sheet fade-and-scale, the VSM box pop (now `.mo-rise`), the VSM alarm flow and pulse (an open alarm is shown by colour and weight), and the VSM highlight glow (now a static neutral halo). Hover and colour changes keep a 150ms transition; the VSM zoom keeps its rAF camera move, because it follows the person's click and is not a state.
+
+`prefers-reduced-motion: reduce`: dots are static, there is no sweep, one-shot motions are skipped.
+
+### 1.6 Focus and keyboard
+
+`:focus-visible` gets a blue 2px ring with a 2px `--bg` gap, the same on every interactive element. Everything is reachable by keyboard; shortcuts are unchanged from v2 (§5).
+
+### 1.7 Voice
+
+- Plain, short, full sentences. Say what happened and what the person needs to do: "The run stopped. It needs your answer to go on."
+- No jargon in headings. VSM terms (S1–S5, S3\*, algedonic) appear as tags and in the VSM view, each with a one-line tooltip.
+- A decision card's title says what is wrong in about six words: "One check failed twice."
+- Empty states are one sentence plus one action: "No runs yet." + **New run**.
+- Numbers keep their units and mono: `$0.315`, `6m 12s`, `12.4k tokens`.
 
 ---
 
-## 2. Components (`src/ui/`)
+## 2. Components and shell
 
-Every component is small, typed, and exported from `src/ui/index.ts`. The `/styleguide` page shows every one of them in both themes.
+The v2 components in `src/ui/` stay, restyled by the tokens. Changes in v3:
 
-| Component | Notes |
+| Component | v3 |
 |---|---|
-| `Button` | `variant`: primary (solid fg), secondary (bordered), ghost, danger. `size`: sm 28px, md 32px. Supports `loading`, an icon slot and `kbd` hint. |
-| `IconButton` | Square ghost button. Its tooltip is required (it doubles as the aria-label). |
-| `Badge` | Neutral, ok, warn, err or live. Small caps 12px, 20px tall. |
-| `StatusBadge` | `status` → tone and plain label ("Needs your answer", "Over budget", …), with a dot. |
-| `Dot` | 8px status dot. `live` pulses. |
-| `Card` | Flat, 1px border, 8px radius. Hover darkens only the border. Optional `href` makes the whole card a link. |
-| `Stat` | KPI: label (12, muted), value (32, mono), optional delta or sub-line. |
-| `Table` | Sticky header on `--bg-subtle`, hairline rows, hover row, sortable columns, mono numeric cells, row as link. Shows `Skeleton` rows while loading. |
-| `Tabs` | Underline tabs (Vercel), with an accent 2px underline on the selected tab and optional counts. Each tab is routed: `href`, not state. |
-| `Segmented` | Small segmented control for view toggles (List / Canvas, Tree / Graph). |
-| `Input`, `SearchInput`, `Select`, `Textarea` | 32px, bordered, focus ring. `SearchInput` has a ⌘K hint where relevant. |
-| `Tooltip` | Hover/focus, 300ms delay, mono for exact values. |
-| `RelTime` | "3m ago", with the exact local time and ISO string in the tooltip. Updates every 30s. |
-| `Money`, `Duration`, `Tokens`, `Id` | Formatting atoms. `Id` is mono, truncated to 8 characters, and copies on click with a toast. |
-| `Meter` | Spent against budget: a thin 4px bar plus mono "$0.31 / $1.00". It turns warn above 90% and err above 100%. |
-| `KeyValue` | Two-column definition list for inspectors. |
-| `Section` | Title, optional description and right-side actions, then children. Spacing is consistent. |
-| `EmptyState` | Icon, one line, at most one action. Quiet. |
-| `Skeleton` | Shimmer block. Pages render a skeleton of their own layout while loading. |
-| `Callout` | Info, warn or err strip with an icon, for questions, refusals and errors. |
-| `Toast` | Bottom-right stack, auto-dismissed after 4s. `toast()` helper. |
-| `Dialog` / `Sheet` | Centred dialog (New run, confirm cancel) and a right-side sheet (unit inspector on narrow screens). Focus is trapped and Esc closes. |
-| `CommandPalette` | ⌘K / Ctrl+K. Groups: Pages, Runs (searches the runs list), Actions (New run, theme), and Run tabs when on a run page. Arrow keys, Enter and Esc work. |
-| `Kbd` | Key-cap hint. |
-| `CodeBlock`, `DiffView` | Mono, `--bg-subtle`, line numbers, add/del tints. `DiffView` is reused from the v1 diff rendering. |
-| `TreeView` | Indented org tree with expand/collapse, status dot, mode tag and mini meter per node. Selecting a node opens the inspector. |
-| `Icon` | `lucide-react` icons at 16px with a 1.5 stroke. No other icon sets. |
+| `Button` | `primary` is the blue action (`--accent`, white text); one per screen. `secondary` is outlined and transparent, `ghost` is text. `loading` shows the working dot instead of a spinner. |
+| `Badge` | a tag: `--chip` background, 8px corners; a tone colours only the text. |
+| `StatusBadge` | an outlined pill with neutral text; the state is its bare dot. |
+| `Dot` | bare 8px state dot: live pings, `attention` pulses amber, ok is a hollow ring. |
+| `STag` | a labelled text chip in its system colour on `--chip`, Inter not mono, with a one-line tooltip. |
+| `Card` | transparent, hairline border, 12px corners. |
+| `Skeleton` | static. |
+| new `QuestionCard` | one question at a time: "Question 2 of 4", the question, a suggested answer in the field, **Next question** (blue) and **Decide the rest for me**. |
+| new `DecisionCard` | one card per decision or alarm that needs the person: a short title (about six words), one line on what happened, short option buttons (the suggested one is blue), one line on what each option costs. |
+| new `RunSidebar` | runs grouped by state (Needs you · Working · Done/Failed) with counts, above the page links; page links are icons at the foot (name on hover, open page highlighted). |
 
-**Shell (`src/ui/shell/`)**
-- **Top bar, 56px, hairline bottom border:**
-  - left: the Sutra mark, then nav tabs (Overview · Runs · Tasks · Architecture);
-  - right:
-    - a ⌘K search button;
-    - an alarms bell with a count of runs that need you (`needs_human`) or are running;
-    - the theme toggle (light / dark / system);
-    - the primary **New run** button.
-- **Small screens:** under 720px the nav collapses into a menu sheet.
-- **No left sidebar:** v1's run history sidebar becomes the Runs page and the ⌘K palette.
+**Shell.** v2 had a top bar and no sidebar. v3 moves to the deck's layout on wide screens: a left sidebar (`--sidebar-w` 248px) with **New run**, the runs grouped by state, and the page icons (Overview, Runs, Tasks, Architecture) at its foot. The top bar keeps search (⌘K), the alarm count and the theme toggle. Under 1024px the sidebar collapses into the existing menu sheet.
 
 ---
 
@@ -154,190 +177,32 @@ Run tabs show only when they have something to show. Organisation, Timeline, Del
 
 ---
 
-## 4. Wireframes
 
-### 4.1 Shell + Overview (`#/`)
+## 4. Before → after, per page
 
-```
-┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ ≋ Sutra   Overview  Runs  Tasks  Architecture            [⌘K Search]  🔔2  ◐  [New run]│
-├──────────────────────────────────────────────────────────────────────────────────────┤
-│  Overview                                                                            │
-│  Local workbench · Stages 0–5                                                        │
-│                                                                                      │
-│  ┌ Spend (30d) ─┐ ┌ Runs ───────┐ ┌ Hidden-test pass ┐ ┌ Median cost ┐               │
-│  │ $4.82        │ │ 41          │ │ 87%   (26/30)    │ │ $0.11       │               │
-│  └──────────────┘ └─────────────┘ └──────────────────┘ └─────────────┘               │
-│                                                                                      │
-│  Needs attention                                                                     │
-│  ┌──────────────────────────────────────────────────────────────────────────────┐   │
-│  │ ● Needs your answer  "Build a CLI…"   2 questions          [Answer →]  4m ago│   │
-│  │ ● Running            demo-11  unfold · depth 2   $0.12 ▬▬▬▭▭       1m ago   │   │
-│  └──────────────────────────────────────────────────────────────────────────────┘   │
-│                                                                                      │
-│  Recent runs                                                       [View all →]      │
-│  ┌────────────────────┐ ┌────────────────────┐ ┌────────────────────┐                │
-│  │ demo-11  ● Failed  │ │ goal ● Done        │ │ demo-01 ● Done     │                │
-│  │ 3 packages…        │ │ "a todo CLI"       │ │ split_equally      │                │
-│  │ ⌥ unfold · 4 units │ │ ⌥ delegate · 5 tasks│ │ ⌥ execute · 1 unit │               │
-│  │ 24/24 tests  $0.32 │ │ audit only   $0.12 │ │ 17/17 tests  $0.06 │                │
-│  │ 2d ago             │ │ 3d ago             │ │ 3d ago             │                │
-│  └────────────────────┘ └────────────────────┘ └────────────────────┘                │
-└──────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-The tree shape glyph (`⌥ unfold · 4 units`) uses `work_mode`, `units` and `depth` from the run row (§6).
-
-### 4.2 Runs (`#/runs`)
-
-```
-  Runs                                                                   [New run]
-  [🔍 Search goal, task, id…        ]  Status ▾  Mode ▾  Task ▾  Date ▾        41 runs
-  ┌─────────────────────────────────────────────────────────────────────────────────┐
-  │ Status        Run                       Mode         Tests    Cost    Time   Started │
-  ├─────────────────────────────────────────────────────────────────────────────────┤
-  │ ● Failed      demo-11 · 830da318        unfold d2    24/24    $0.32   6m12s  2d ago │
-  │ ● Done        "a todo CLI" · 2de459f0   delegate     audit    $0.12   3m02s  3d ago │
-  │ ● Done        demo-01 · 534ae1ab        execute      17/17    $0.06   1m40s  3d ago │
-  └─────────────────────────────────────────────────────────────────────────────────┘
-```
-
-Filters are kept in the URL query (`#/runs?status=done&mode=unfold`). Sorting happens client-side. Empty filter results show "No runs match. Clear filters".
-
-### 4.3 Run page header + Overview tab
-
-```
-  Runs / demo-11 · 830da318                                         [⋯] [Re-run]
-  Build three independent Python packages for personal money tracking…        (24px)
-  ● Failed   unfold · depth 2 · 4 units   ▬▬▬▬▬▬▭▭ $0.32 / $1.00   6m 12s   2d ago   claude-haiku
-  ─────────────────────────────────────────────────────────────────────────────────
-  Overview  Organisation  Timeline  Decisions 7  Regulation 2  Deliverable  Raw
-  ─────────────────────────────────────────────────────────────────────────────────
-  ┌ What happened ──────────────────────────────┐ ┌ Organisation ────────────────┐
-  │ Root unfolded into 3 children (ledger,      │ │ ● root            unfold     │
-  │ importers, reports). importers was split…   │ │ ├ ● ledger        execute    │
-  │ Integration audit failed after 2 fix rounds.│ │ ├ ● importers     delegate   │
-  │                                             │ │ └ ● reports       execute    │
-  │ Hidden tests 24/24 ✓    Audit ✗ 2 rounds    │ │            [Open org →]      │
-  └─────────────────────────────────────────────┘ └──────────────────────────────┘
-  ┌ Final report ──────────────┐ ┌ Charter ─────────────────────────────────────┐
-  │ summary, checks ✓/✗,       │ │ goal · deliverable · done checks (sources)   │
-  │ open issues, evidence      │ │ constraints · out of scope · budget          │
-  └────────────────────────────┘ └──────────────────────────────────────────────┘
-  Questions & answers (when present) · Invented scope removed · Mismatch warnings
-```
-
-"What happened" is built in code from the run's events and report, with no LLM: mode decision, children, restructures, audit result, outcome.
-
-### 4.4 Organisation
-
-```
-  [Tree | Graph]  [Search units]                               v3 · 4 units · depth 2
-  ┌ Tree ───────────────────────────────┐ ┌ Inspector: importers ────────────────────┐
-  │ ▾ ● root          unfold   $0.10 ▬▬ │ │ ● Done · delegate · trust: normal        │
-  │   ▸ ● ledger      execute  $0.05 ▬  │ │ [Charter] [TASCOI] [Rights] [Audit] [Tasks]│
-  │   ▾ ● importers   delegate $0.08 ▬▬ │ │ Goal …                                   │
-  │       T1 csv  ✓   T2 ofx ✓          │ │ Done checks (with sources)               │
-  │   ▸ ● reports     execute  $0.04 ▬  │ │ Budget carved $0.20 · spent $0.08 · back │
-  └─────────────────────────────────────┘ │ Rights table (functions table)           │
-  Interfaces (registry v2): name · owner · │ Audit rounds, checks, findings, report   │
-  users · signature · history              └──────────────────────────────────────────┘
-```
-
-Graph view is the v1 xyflow canvas: units, interfaces, the task DAG for delegate units, and before/after org graphs on a restructure.
-
-### 4.5 Timeline
-
-```
-  [List | Canvas]  [Filter text]  Unit ▾  Kind ▾ (calls, audit, decisions, alarms, health…)  ☐ meaningful only
-  ── root ───────────────────────────────────────────────────────────────
-  00:00.0  ● charter        Charter written (6 done checks)                    $0.01
-  00:04.2  ⎇ unfold_decision Unfold into 3 children (net +0.42)
-  ── root.importers ─────────────────────────────────────────────────────
-  00:31.9  ▶ call_started   worker · T1 · haiku
-  …        click a row → detail drawer (full data, raw call link)
-```
-
-### 4.6 Decisions
-
-A vertical list of decision cards, newest last, each with *who decided* (function owner), *the numbers*, *the rule*, and *the outcome*.
-
-```
-  ┌ Work mode · root ──────────────────────────── decided by code ─┐
-  │ unfold  (requested auto)  projected context 182k > breaking 140k│
-  │ Candidates: 3-way ✓ net +0.42 (chosen) · 2-way ✓ +0.31 · …     │
-  │   rules ✓ max_children ✓ coupling ✗ budget  (expand for terms)   │
-  └─────────────────────────────────────────────────────────────────┘
-  ┌ Restructure · split c2 ─────────── plan 3f2a… ─── ● Rolled back ┐
-  │ signal budget_ahead_of_progress → diagnosis (local fix, then    │
-  │ structural) → checked: authority ✓ protocol ✓ → applied v4 →    │
-  │ measured 1 → 2 → rolled back to v3                              │
-  └─────────────────────────────────────────────────────────────────┘
-  S4 proposals / S5 rulings · interface proposals · renegotiations
-```
-
-Filter chips: All · Work mode · Unfold · S2 · S4/S5 · Restructure · Human.
-
-### 4.7 Regulation
-
-```
-  ┌ Mgmt : work ┐ ┌ Alarms ─┐ ┌ Health signals ┐ ┌ Org versions ┐
-  │ 0.38        │ │ 2 open  │ │ 5 (3 units)    │ │ v4 · 1 rollback│
-  └─────────────┘ └─────────┘ └────────────────┘ └──────────────┘
-  Alarms (algedonic): severity · unit · message · delivered to · state
-  Health: per-unit rows × 6 signals (heat cells), click → evidence events
-  Load meter: management vs work tokens per unit (bars) · decisions/min series
-  Commitments: progress vs spend over time per child (small multiples)
-  Spot checks · Functions table (version, rights per unit) · Org-graph versions with diffs and rollbacks
-```
-
-### 4.8 Deliverable
-
-```
-  [Files | Diff | Tests | Preview]                       [Open app ↗] [Download zip]
-  files list (tree, test files tagged)  │  file viewer / diff / tests list / iframe
-```
-
-### 4.9 Raw
-
-Calls table (seq, unit, purpose, VSM role, engine/model, turns, cost, duration, status) → row opens the raw log (`/api/runs/<id>/raw?call_id=`). Below it: the run header (engine versions, permissions), guard blocks, and the full event JSON (virtualised).
-
-### 4.10 Tasks, New run, Architecture, Style guide
-
-- **Tasks:** a card grid with id, size, language, an acceptance badge, the latest runs as dots, and the prompt excerpt. Clicking opens a sheet with the prompt, notes, change and limits, plus **Run this task**.
-- **New run:** a dialog with:
-  - Goal (textarea) or Demo task (select), as a segmented choice;
-  - engine and model;
-  - mode (auto, execute, delegate, unfold), with one-line explanations;
-  - plant gap (demo only);
-  - then Start, which lands on the live run.
-- **Architecture:** the markdown doc rendered at a readable width (680px), with an S1–S5 map card on top and source links to `#/source`.
-- **Style guide:** tokens (swatches in both themes), type scale, every component and its states, and empty and loading states.
-
----
+| Page | v2 (before) | v3 (after) |
+|---|---|---|
+| **Shell** | top bar with four text links; no sidebar | sidebar: runs by state above page icons; top bar keeps ⌘K, alarms, theme |
+| **Overview** | KPI row first, then needs-attention, then recent cards | one line first ("2 runs need you" / "Nothing needs you"), the needs-you cards, then working; KPIs move below |
+| **Runs** | table with coloured status badges | same table and filters; outlined status pills with a bare dot; mono only on cost, time and ids |
+| **Tasks** | card grid with tinted badges | same grid; neutral tags; **Run this task** is the sheet's one blue button |
+| **Architecture** | doc with an S1–S5 map card | unchanged layout; S-colours stay only in the map (a VSM view) |
+| **New run** | dialog, black primary | same dialog; **Start** is the blue action |
+| **Run page** | header + tabs; tabs compete for attention | header leads with the state pill and the one action. Timeline reads one quiet line per step with who did it (unit + S-tag); only the newest line sweeps; finished steps collapse to one line with a tick. Structure (organisation / VSM) and plan / budget sit in a side panel beside the timeline. Questions come one at a time (`QuestionCard`); decisions and alarms that need the person are one `DecisionCard`. The deliverable shows the closing summary, made files as chips, and how it was made one click away. Every v2 tab and route stays. |
+| **Live bar** | Answer / Add requirement / Cancel strip | Answer becomes the `QuestionCard`; Add requirement and Cancel stay, outlined |
+| **⌘K** | palette | same groups and keys; restyled |
+| **VSM tab** | Beer diagram, saturated colours, alarm flow animation | same logic and zoom; desaturated colours, static alarm, boxes rise in |
+| **Style guide** | tokens and components | tokens, type, buttons, tags, state dots and every motion live |
 
 ## 5. Interaction details
 
-- **Loading:** a skeleton of the page layout, never a spinner on a blank page.
+- **Loading:** the page bar creeps to 90% while the page loads; skeletons of the page layout are static.
 - **Errors:** a `Callout` with the message and a Retry button.
-- **Empty states:** one line and at most one action ("No runs yet" + New run).
-- **Times:** relative everywhere, with the exact time in the tooltip. Durations are mono `6m 12s`. Costs are mono `$0.315`, with 3 decimals under $1.
-- **Keyboard:**
-
-  | Keys | Action |
-  |---|---|
-  | `⌘K` / `Ctrl+K` | palette |
-  | `N` | New run |
-  | `G O` / `G R` / `G T` | Overview / Runs / Tasks |
-  | `1`–`7` | run tabs |
-  | `[` / `]` | prev/next unit in the inspector |
-  | `T` | theme |
-  | `?` | shortcuts sheet |
-
-- **Theme:** light, dark or system, stored in `localStorage["vsm-theme"]`. The default is system.
-- **Accessibility:** every icon-only control has a label. Colour is never the only signal (status always has text). Contrast is AA in both themes.
-
----
+- **Empty states:** one sentence and one action.
+- **Times:** relative everywhere, exact time in the tooltip. Durations mono `6m 12s`; costs mono `$0.315`.
+- **Keyboard:** unchanged from v2: ⌘K / Ctrl+K palette, `N` new run, `G O` / `G R` / `G T`, `1`–`8` run tabs, `[` / `]` units, `T` theme, `?` shortcuts.
+- **Theme:** dark (default), light or system, stored in `localStorage["vsm-theme"]`.
+- **Accessibility:** every icon-only control has a label; colour is never the only signal (state always has text); text contrast at least 4.5:1 in both themes.
 
 ## 6. Data and contracts
 
@@ -353,16 +218,3 @@ Calls table (seq, unit, purpose, VSM role, engine/model, turns, cost, duration, 
   - the Stage 5 fake-engine recording `stage5_restructure_run.json`, for Health and Restructuring;
   - the existing stage fixtures.
 
-## 7. File ownership (for parallel work)
-
-| Part | Owns |
-|---|---|
-| **A (first)** | `src/ui/**` (tokens, components, shell, palette), `src/App.tsx`, `src/lib/router.ts`, `src/pages/StyleguidePage.tsx`, the run page shell `src/run/RunPage.tsx` (header, tabs, live bar slot, `useRun`), and placeholder tab files |
-| **B** | `src/pages/{Overview,Runs,Tasks,Architecture,Source}Page.tsx`, `src/components/NewRunDialog.tsx`, store/runs-row fields (§6.3) |
-| **C** | `src/run/tabs/{Overview,Organisation,Decisions}Tab.tsx`, plus the v1 components they absorb (`UnitView`, `Unfold`, `Delegation`, parts of `Restructuring`) |
-| **D** | `src/run/tabs/{Timeline,Regulation,Deliverable,Raw}Tab.tsx`, `src/run/LiveBar.tsx`, the cancel endpoint (§6.2), and the v1 `Timeline`, `Canvas`, `Regulation`, `DeliverablePane` |
-
-**Rules for every part:**
-- Existing tests stay green. If a v1 component is restyled or split, keep its export, or move its test to the new component with the same data assertions.
-- Each new page gets one vitest.
-- Use tokens and `src/ui` components only.

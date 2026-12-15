@@ -1,0 +1,48 @@
+/* Run · Overview v3 (prefix ov-, scoped under .ov3). One sentence first, the evidence in quiet
+   disclosures. Overrides the shared rc- card look inside this tab only: transparent, no colour. */
+.ov3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-content: start; min-width: 0; }
+.ov3 .rc-card { background: transparent; }
+.ov3 .rc-questions.is-waiting { border-color: var(--border); }
+.ov3 .rc-mark { background: var(--chip); }
+
+.ov-what { display: grid; gap: var(--s-3); min-width: 0; padding: var(--s-1) 0 var(--s-2); }
+.ov-lead { margin: 0; font-size: var(--text-20); line-height: 28px; font-weight: var(--weight-title); letter-spacing: var(--tracking-tight); color: var(--fg); overflow-wrap: anywhere; }
+.ov-lead-k { color: var(--fg-muted); font-weight: var(--weight-regular); }
+.ov-facts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); font-size: var(--text-13); color: var(--fg-body); }
+.ov-fact { display: inline-flex; align-items: center; gap: var(--s-2); }
+.ov-fact b { font-weight: var(--weight-medium); color: var(--fg); }
+.ov-muted { color: var(--fg-muted); }
+.ov-small { font-size: var(--text-13); }
+.ov-count { color: var(--fg-faint); font-weight: var(--weight-regular); margin-left: var(--s-1); }
+
+/* native disclosures (v1 styles `details summary` globally: reset it here) */
+.ov3 details > summary { list-style: none; cursor: pointer; color: var(--fg-muted); display: flex; align-items: center; gap: var(--s-2); }
+.ov3 details > summary::-webkit-details-marker { display: none; }
+.ov3 details > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px;
+  border-right: 1.5px solid var(--fg-faint); border-bottom: 1.5px solid var(--fg-faint); transform: rotate(-45deg);
+}
+.ov3 details[open] > summary::before { transform: rotate(45deg); }
+.ov3 details > summary:hover { color: var(--fg); }
+.ov3 details > summary:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--r-sm); outline: none; }
+
+.ov-more > summary { font-size: var(--text-13); width: fit-content; padding: var(--s-1) 0; }
+.ov-lines { padding-top: var(--s-2); }
+.ov3 .rc-line[data-tone="ok"]::before, .ov3 .rc-line[data-tone="neutral"]::before { background: var(--border-strong); }
+.ov3 .rc-line-outcome { font-weight: var(--weight-regular); }
+
+.ov-evidence { display: grid; border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
+.ov-ev { min-width: 0; }
+.ov-ev + .ov-ev { border-top: 1px solid var(--border); }
+.ov-ev > summary { padding: var(--s-3) var(--s-4); min-height: 44px; font-size: var(--text-14); }
+.ov-ev-title { color: var(--fg); font-weight: var(--weight-medium); }
+.ov-ev-meta { margin-left: auto; font-size: var(--text-13); color: var(--fg-muted); white-space: nowrap; }
+.ov-ev-body { padding: 0 var(--s-4) var(--s-4) calc(var(--s-4) + 18px); display: grid; gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
+.ov-stack { display: grid; gap: var(--s-3); min-width: 0; }
+.ov-tests-head { display: flex; align-items: center; gap: var(--s-3); font-size: var(--text-16); }
+.ov-files { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: var(--text-12); color: var(--fg-body); }
+.ov-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+@media (max-width: 719px) {
+  .ov-lead { font-size: var(--text-16); line-height: 24px; }
+  .ov-ev-body { padding-left: var(--s-4); }
+}

@@ -3,11 +3,22 @@ import { Toaster } from "../Toast";
 import { CommandPalette } from "./CommandPalette";
 import { SHELL_EVENTS } from "./events";
 import { ShortcutsSheet, useGlobalShortcuts } from "./shortcuts";
+import { RunSidebar } from "./RunSidebar";
+import { useRunRows } from "./runsStore";
 import { TopBar, type NavItem } from "./TopBar";
 
-/** App frame: top bar, main content, ⌘K palette, `?` shortcuts sheet and the toast stack.
- *  No left sidebar (v1's run history lives in the Runs page and the palette). */
-export function AppShell({ nav, active, children }: { nav: NavItem[]; active: string | null; children: ReactNode }) {
+/** App frame (DESIGN.md §2, Shell): on wide screens the run sidebar (runs by state, page icons) on
+ *  the left; the top bar (⌘K, alarms, theme) and the page on the right. Under 1024px the sidebar
+ *  moves into the top bar's menu sheet. Also hosts the ⌘K palette, the `?` sheet and the toasts. */
+export function AppShell({ nav, active, runId, children }: {
+  nav: NavItem[];
+  /** The open page's nav id (a run page counts as "runs"). */
+  active: string | null;
+  /** The open run, highlighted in the sidebar. */
+  runId?: string | null;
+  children: ReactNode;
+}) {
+  const runs = useRunRows();
   const [palette, setPalette] = useState(false);
   const [keys, setKeys] = useState(false);
   const togglePalette = useCallback(() => setPalette((p) => !p), []);
@@ -26,8 +37,13 @@ export function AppShell({ nav, active, children }: { nav: NavItem[]; active: st
   return (
     <div className="sh-root">
       <a href="#main" className="sh-skip" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
-      <TopBar nav={nav} active={active} onSearch={() => setPalette(true)} />
-      <main id="main" className="sh-main" tabIndex={-1}>{children}</main>
+      <aside className="sh-sidebar" aria-label="Sidebar">
+        <RunSidebar rows={runs} nav={nav} activePage={active} activeRunId={runId} />
+      </aside>
+      <div className="sh-col">
+        <TopBar nav={nav} active={active} runId={runId} runs={runs} onSearch={() => setPalette(true)} />
+        <main id="main" className="sh-main" tabIndex={-1}>{children}</main>
+      </div>
       <CommandPalette open={palette} onClose={closePalette} onShortcuts={showKeys} />
       <ShortcutsSheet open={keys} onClose={() => setKeys(false)} />
       <Toaster />

@@ -71,7 +71,8 @@ export function TreeShape({ row, compact }: { row: RunRow; compact?: boolean }) 
   );
 }
 
-/** Hidden tests "17/17" (green when all pass), "audit" for goal runs (no hidden tests), else "–". */
+/** Hidden tests "17/17" (green when all pass, red when any fail), "audit" for goal runs (no hidden
+ *  tests), else "–". A count of things, so Inter with tabular figures, not mono. */
 export function TestsCell({ row }: { row: Pick<RunRow, "task" | "tests_passed" | "tests_total" | "audit_passed"> }) {
   if (row.task === "goal") {
     return (
@@ -80,9 +81,9 @@ export function TestsCell({ row }: { row: Pick<RunRow, "task" | "tests_passed" |
       </Tooltip>
     );
   }
-  if (row.tests_total == null) return <span className="ui-faint ui-mono">–</span>;
+  if (row.tests_total == null) return <span className="ui-faint">–</span>;
   const ok = row.tests_passed === row.tests_total && row.tests_total > 0;
-  return <span className={"pg-tests ui-mono" + (ok ? " is-ok" : " is-fail")}>{row.tests_passed ?? 0}/{row.tests_total}</span>;
+  return <span className={"pg-tests" + (ok ? " is-ok" : " is-fail")}>{row.tests_passed ?? 0}/{row.tests_total}</span>;
 }
 
 /** Date-range presets for the Runs filter (hash query `since`). */
