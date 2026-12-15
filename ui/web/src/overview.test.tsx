@@ -62,11 +62,12 @@ test("recent runs are cards with tree shape, tests, cost and time; missing tree 
   const cards = [...m.host.querySelectorAll<HTMLAnchorElement>("a.pg-runcard")];
   expect(cards).toHaveLength(6);
   expect(cards[1].getAttribute("href")).toBe(`#/runs/${RUNS[1].run_id}`);
-  expect(text(cards[1].querySelector(".pg-shape"))).toBe("unfold·4 units·depth 1");
+  expect(text(cards[1].querySelector(".pg-shape"))).toBe("divides·4 units·depth 1·– tasks");
+  expect(cards[1].querySelector(".ui-vsm-glyph")!.getAttribute("data-active")).toBe("S5 S4 S3 S3* S2 S1");
   expect(cards[1].querySelector(".ui-status")?.getAttribute("data-status")).toBe("failed");
   expect(text(cards[1].querySelector(".pg-runcard-foot"))).toBe("Tests 24/24$0.31517h ago");
   expect(text(cards[2].querySelector(".pg-runcard-shape"))).toBe("–");
-  expect(text(cards[3].querySelector(".pg-shape"))).toBe("delegate·1 unit");
+  expect(text(cards[3].querySelector(".pg-shape"))).toBe("hands out·1 unit·depth 0·7 tasks");
 });
 
 test("skeletons while loading, then a quiet empty state with one action", async () => {

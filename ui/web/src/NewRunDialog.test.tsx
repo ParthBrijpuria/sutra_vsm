@@ -43,19 +43,31 @@ function typeGoal(value: string) {
   });
 }
 
+const advanced = () => host.querySelector<HTMLButtonElement>(".pg-newrun-adv-head")!;
+const openAdvanced = () => { if (advanced().getAttribute("aria-expanded") !== "true") act(() => advanced().click()); };
+
 function selectDemo() {
-  act(() => radio("Start from", "demo").click());
+  openAdvanced();
   act(() => {
-    const select = host.querySelector("select")!;
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Demo task"]')!;
     select.value = "demo-01";
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
 
-test.each(["ctrlKey", "metaKey"])("%s + Enter sends the goal, engine and default mode", async key => {
+function typeBudget(value: string) {
+  const input = host.querySelector<HTMLInputElement>(".pg-newrun-budget")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+test.each(["ctrlKey", "metaKey"])("%s + Enter sends the goal and engine, and no mode", async key => {
   expect(host.textContent).not.toMatch(/plain|\brole\b/i);
-  expect(host.querySelectorAll("select")).toHaveLength(0); // demo task picker only in Demo mode
-  expect(host.querySelectorAll("input[name=mode]")).toHaveLength(4);
+  expect(host.textContent).toContain("each unit decides whether to do the work itself, hand out tasks, or divide into sub-units; the kernel enforces the limits");
+  expect(host.querySelectorAll("select")).toHaveLength(0); // engine, model and demo tasks wait under Advanced
+  expect(host.querySelectorAll("input[name=mode], [aria-label=Mode]")).toHaveLength(0);
   typeGoal("   ");
   expect(start().disabled).toBe(true);
   typeGoal("Build a CSV reader\nInclude tests");
@@ -64,25 +76,34 @@ test.each(["ctrlKey", "metaKey"])("%s + Enter sends the goal, engine and default
   });
   expect(post).toHaveBeenCalledTimes(1);
   expect(post.mock.calls[0][0]).toBe("/api/runs");
-  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "claude", mode: "auto", goal: "Build a CSV reader\nInclude tests" });
+  const body = JSON.parse(post.mock.calls[0][1].body);
+  expect(body).toEqual({ engine: "claude", goal: "Build a CSV reader\nInclude tests" });
+  expect(body).not.toHaveProperty("mode");
   expect(location.hash).toBe("#/runs/abc");
 });
 
-test("demo replaces the draft and enables the gap option", async () => {
+test("a budget is sent in dollars; a bad one blocks the start", async () => {
+  typeGoal("Build a reader");
+  typeBudget("abc");
+  expect(start().disabled).toBe(true);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("more than 0");
+  typeBudget("$3.5");
+  expect(start().disabled).toBe(false);
+  await act(async () => start().click());
+  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "claude", goal: "Build a reader", budget_usd: 3.5 });
+});
+
+test("Advanced holds engine and model; a demo task replaces the goal and enables the gap option", async () => {
   typeGoal("draft");
   expect(host.querySelector("[type=checkbox]")).toBeNull();
+  openAdvanced();
+  expect(host.querySelector('[role=radiogroup][aria-label="Engine"]')).not.toBeNull();
   selectDemo();
+  expect(host.querySelector("textarea")).toBeNull();
   act(() => host.querySelector<HTMLInputElement>("[type=checkbox]")!.click());
   act(() => radio("Engine", "codex").click());
   await act(async () => start().click());
-  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "codex", mode: "auto", task: "demo-01", plant_gap: true });
-});
-
-test.each(["execute", "delegate", "unfold"])("posts selected mode %s", async mode => {
-  typeGoal("Build a reader");
-  act(() => host.querySelector<HTMLInputElement>(`input[name=mode][value=${mode}]`)!.click());
-  await act(async () => start().click());
-  expect(JSON.parse(post.mock.calls[0][1].body).mode).toBe(mode);
+  expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({ engine: "codex", task: "demo-01", plant_gap: true });
 });
 
 test.each([400, 404, 409])("shows backend detail for %i and preserves the draft", async status => {
@@ -91,7 +112,16 @@ test.each([400, 404, 409])("shows backend detail for %i and preserves the draft"
   selectDemo();
   await act(async () => start().click());
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("Cannot start run");
-  act(() => radio("Start from", "goal").click());
+  act(() => [...host.querySelectorAll("button")].find((b) => b.textContent === "Use my own goal")!.click());
   expect(prompt().value).toBe("draft");
   expect(start().disabled).toBe(false);
+});
+
+test("no user-visible \"mode\" anywhere in the dialog, Advanced open or closed", () => {
+  const visible = () => [host.textContent ?? "", ...[...host.querySelectorAll("[title],[aria-label],[placeholder]")]
+    .flatMap((e) => [e.getAttribute("title"), e.getAttribute("aria-label"), e.getAttribute("placeholder")])].join(" ");
+  expect(visible()).not.toMatch(/\bmodes?\b/i);
+  openAdvanced();
+  selectDemo();
+  expect(visible()).not.toMatch(/\bmodes?\b/i);
 });

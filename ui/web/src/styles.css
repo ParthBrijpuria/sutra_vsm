@@ -9,7 +9,7 @@
   --panel: var(--surface); --panel-2: var(--bg-subtle); --line: var(--border); --line-2: var(--border-strong);
   --text: var(--fg); --muted: var(--fg-muted); --faint: var(--fg-faint); --accent-ink: var(--bg);
   --st-ok: var(--ok); --st-running: var(--accent);
-  --st-bad_answer: var(--warn); --st-over_budget: var(--warn); --st-out_of_turns: var(--warn); --st-usage_limited: var(--warn);
+  --st-bad_answer: var(--warn); --st-over_budget: var(--warn); --st-budget_short: var(--warn); --st-out_of_turns: var(--warn); --st-usage_limited: var(--warn);
   --st-timed_out: var(--err); --st-auth_error: var(--err); --st-infra_error: var(--err);
   --mono: var(--font-mono);
 }
@@ -51,7 +51,7 @@ button.ghost:hover { background: var(--surface-hover); color: var(--fg); }
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 1px 8px 1px 6px;
   border-radius: 10px; color: var(--muted); border:1px solid var(--line-2); white-space: nowrap; }
 .dot { flex:none; width: 7px; height: 7px; border-radius: 50%; border:1.5px solid var(--c); }
-.st-ok { --c: var(--st-ok); } .st-bad_answer { --c: var(--st-bad_answer); } .st-over_budget { --c: var(--st-over_budget); }
+.st-ok { --c: var(--st-ok); } .st-bad_answer { --c: var(--st-bad_answer); } .st-over_budget { --c: var(--st-over_budget); } .st-budget_short { --c: var(--st-budget_short); }
 .st-out_of_turns { --c: var(--st-out_of_turns); } .st-timed_out { --c: var(--st-timed_out); }
 .st-usage_limited { --c: var(--st-usage_limited); } .st-auth_error { --c: var(--st-auth_error); }
 .st-infra_error { --c: var(--st-infra_error); } .st-running { --c: var(--st-running); }

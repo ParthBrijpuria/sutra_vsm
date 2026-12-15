@@ -95,7 +95,7 @@ test("unfold run (depth 2): children with tasks, budget carve, rights, child aud
     expect(ids.filter((x) => x!.includes("#"))).toHaveLength(8);
     expect(el.querySelector('[data-testid="org-facts"]')!.textContent).toBe("v11 · 4 units · depth 1");
     expect(inspector(el)!.getAttribute("aria-label")).toBe("Inspector: c2");
-    expect(inspector(el)!.textContent).toContain("delegate");
+    expect(inspector(el)!.textContent).toContain("hands out");
     expect(Array.from(inspector(el)!.querySelectorAll(".ui-tab-label"), (t) => t.textContent)).toContain("Tasks");
     await go(`unit=${root}.c2&pane=budget`);
     expect(inspector(el)!.textContent).toContain("Carved");

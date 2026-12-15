@@ -31,17 +31,23 @@ async function render(run: RunDetail, query = "") {
 const chip = (el: HTMLElement, name: string) =>
   Array.from(el.querySelectorAll<HTMLButtonElement>(".rc-chip")).find((b) => b.textContent!.startsWith(name))!;
 
-test("unfold run: a work-mode card per unit, the root's unfold candidates with terms, nets and rules", async () => {
+test("unfold run: a choice card per unit, the root's candidates (evidence) with terms, nets and rules", async () => {
   const run = unfold as unknown as RunDetail;
   const { el, unmount } = await render(run);
   try {
-    const modes = el.querySelectorAll('[data-testid="decision-mode"]');
-    expect(modes).toHaveLength(4);
-    const rootCard = modes[0];
-    expect(rootCard.textContent).toContain("unfold");
+    const choices = el.querySelectorAll('[data-testid="decision-choice"]');
+    expect(choices).toHaveLength(4);
+    const rootCard = choices[0];
+    expect(rootCard.textContent).toContain("root chose to divide into 3 viable units");
     expect(rootCard.textContent).toContain("unfold 3 (by area) wins with net +2.13");
+    // The evidence is collapsed until asked for.
+    expect(rootCard.querySelector('[data-testid="candidate"]')).toBeNull();
+    const evidence = Array.from(rootCard.querySelectorAll<HTMLButtonElement>(".rc-disc-head")).find((b) => b.textContent!.startsWith("Evidence"))!;
+    expect(evidence.textContent).toContain("net +2.13");
+    expect(evidence.textContent).toContain("decisions 18 vs breaking point 14");
+    await act(async () => evidence.click());
     const cands = Array.from(rootCard.querySelectorAll('[data-testid="candidate"]'));
-    expect(cands.map((c) => c.querySelector("b")!.textContent)).toEqual(["execute", "delegate", "unfold 3 (by area)"]);
+    expect(cands.map((c) => c.querySelector("b")!.textContent)).toEqual(["work itself", "hand out", "divide 3 (by area)"]);
     expect(cands[2].className).toContain("is-chosen");
     expect(cands[2].textContent).toContain("net +2.13");
     expect(cands[0].textContent).toContain("overload −7.00");
@@ -52,7 +58,7 @@ test("unfold run: a work-mode card per unit, the root's unfold candidates with t
     expect(cands[2].querySelector(".rc-rules")!.textContent).toContain("hard");
     // S5 accepted each child charter.
     expect(el.textContent).toContain("Ruling · charter");
-    expect(chip(el, "Unfold").textContent).toMatch(/Unfold\d+/);
+    expect(chip(el, "Child units").textContent).toMatch(/Child units\d+/);
   } finally {
     unmount();
   }
@@ -62,7 +68,7 @@ test("filter chips narrow the list via ?kind=", async () => {
   const run = unfold as unknown as RunDetail;
   const { el, unmount } = await render(run, "kind=s45");
   try {
-    expect(el.querySelectorAll('[data-testid="decision-mode"]')).toHaveLength(0);
+    expect(el.querySelectorAll('[data-testid="decision-choice"]')).toHaveLength(0);
     expect(el.querySelectorAll(".rc-dcard").length).toBe(3);
     expect(chip(el, "S4/S5").getAttribute("aria-pressed")).toBe("true");
     expect(chip(el, "Restructure").disabled).toBe(true);

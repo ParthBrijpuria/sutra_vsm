@@ -3,6 +3,7 @@
 // Every field is guarded: events come from many stages and partial payloads must never throw
 // (real run 830da318 has integration_round events with fix_tasks and no fix_units).
 import type { VsmEvent } from "../../api";
+import { choicePhrase, toolOf } from "../../lib/choice";
 import { decisionStep } from "../../lib/restructure";
 import { checkText, decisionText, fixText, overText, triggerText } from "../../lib/unfold";
 
@@ -11,11 +12,19 @@ const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const join = (...parts: unknown[]) => parts.filter((p) => p != null && p !== "" && p !== false).join(" · ");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** Row labels that differ from the type in words (old structure events say what they were). */
+const ACTION_LABEL: Record<string, string> = {
+  unit_choice: "unit choice", unit_choice_checked: "choice checked", work_mode_chosen: "structure chosen",
+  unfold_decision: "structure evidence",
+};
+
 /** Short action label for a row: the tool name for tool calls, else the type in words. */
 export function eventAction(ev: VsmEvent): string {
   if (ev.type === "tool_call") return String(ev.data?.tool ?? "tool");
-  return ev.type.replace(/_/g, " ");
+  return ACTION_LABEL[ev.type] ?? ev.type.replace(/_/g, " ");
 }
+
+const count = (v: unknown) => (Array.isArray(v) ? v.length : typeof v === "number" ? v : null);
 
 /** The one-line summary for an event (may throw on very odd payloads: use eventSummary). */
 export function rawEventSummary(event: VsmEvent): string {
@@ -58,6 +67,16 @@ export function rawEventSummary(event: VsmEvent): string {
     case "activities_accepted": return arr(d.activities).map((a) => a?.name).filter(Boolean).join(" · ") || summary;
     case "drivers_set": return join(arr(d.drivers).length + " activities", (d.coupling?.total ?? 0) + " coupling links");
     case "unfold_decision": return d.reason ?? summary;
+    case "unit_choice": {
+      const tool = toolOf(d.tool);
+      return join(d.when === "mid_work" && "mid-work", d.when === "mid_work" && d.by && d.by !== id && d.by, d.by === "kernel" && "kernel",
+        choicePhrase(tool, count(tool === "divide" ? d.parts : d.tasks)), d.forced && "forced", d.attempt > 1 && "try " + d.attempt, d.reason);
+    }
+    case "unit_choice_checked": {
+      const fails = arr(d.rules).filter((r) => r?.hard && !r?.passed).map((r) => r?.rule);
+      return join(choicePhrase(toolOf(d.tool)), d.accepted ? "accepted" : "refused", !d.accepted && (d.refused || fails.join(", ")),
+        d.next === "re_choose" ? "choose again" : d.next === "fallback" ? "fallback: work itself" : null);
+    }
     case "registry_version": return join(d.version != null && "v" + d.version, d.reason);
     case "interface_notified": return join(d.interface + (d.version != null ? " v" + d.version : ""), arr(d.units).join(", "),
       arr(d.pushed).length && "Pushed to " + arr(d.pushed).join(", "));
@@ -91,6 +110,7 @@ export function isErrorEvent(ev: VsmEvent, result?: VsmEvent): boolean {
     (ev.type === "task_check" && d.passed === false) ||
     (ev.type === "restructure_rolled_back") ||
     (ev.type === "alarm_raised" && !d.suppressed) ||
+    (ev.type === "unit_choice_checked" && d.accepted === false) ||
     ["guard_blocked", "report_mismatch", "infra_error", "auth_error", "usage_limited", "config_file_written"].includes(ev.type));
 }
 
@@ -108,7 +128,7 @@ const KIND_OF: Record<string, EventKind> = {};
 const put = (kind: EventKind, types: string) => types.split(/\s+/).filter(Boolean).forEach((t) => (KIND_OF[t] = kind));
 put("calls", "call_started call_finished session_started message thinking tool_call tool_result limit_info final notice other followup_sent worker_result task_started task_finished task_status read_outside_packet merge_done");
 put("audit", "check_result review_findings audit_verdict rework_sent task_check task_rework spot_check integration_round parent_fix report_mismatch tests_checked unit_report child_report");
-put("decisions", "work_mode_chosen unfold_decision child_decision interface_decided interface_proposed plan_proposed plan_accepted s4_triggered s4_proposal s5_decision renegotiation activities_proposed activities_accepted drivers_set replan registry_version interface_notified charter_set charter_repair invented_scope");
+put("decisions", "unit_choice unit_choice_checked work_mode_chosen unfold_decision child_decision interface_decided interface_proposed plan_proposed plan_accepted s4_triggered s4_proposal s5_decision renegotiation activities_proposed activities_accepted drivers_set replan registry_version interface_notified charter_set charter_repair invented_scope");
 put("alarms", "alarm_raised alarm_routed alarm_resolved");
 put("health", "health_signal diagnosis");
 put("restructure", "restructure_proposed restructure_checked restructure_applied restructure_rolled_back orggraph_version unit_paused unit_resumed functions_table");

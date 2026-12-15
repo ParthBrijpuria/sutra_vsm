@@ -6,6 +6,7 @@ import { diffEntries } from "../../lib/restructure";
 import { checkText, decisionText, overText } from "../../lib/unfold";
 import { runHref } from "../../lib/router";
 import { Badge, Callout, Id, KeyValue, Meter, Money, StatusBadge, Tabs, Duration } from "../../ui";
+import { choiceTag } from "../../lib/choice";
 import {
   functionsTable, pauseState, RIGHTS, shortUnit, unitAttempts, unitBudget, unitMode, unitTitle, unitTrust, type UnitIndex,
 } from "./model";
@@ -35,7 +36,7 @@ export function InspectorHeader({ idx, unit: u, events }: { idx: UnitIndex; unit
       </div>
       <div className="rc-row-meta rc-wrap">
         <StatusBadge status={u.status === "running" ? null : u.status} />
-        <Badge>{unitMode(u)}</Badge>
+        <Badge title="What this unit chose to do with its work">{choiceTag(unitMode(u))}</Badge>
         <Badge tone={trust === "low" ? "err" : "neutral"}>trust: {trust}</Badge>
         {paused.has(u.unit_id) && <Badge tone="warn" dot>Paused at checkpoint</Badge>}
         {!paused.has(u.unit_id) && !!count.get(u.unit_id) && <span className="rc-small rc-muted">paused {count.get(u.unit_id)}× · resumed</span>}

@@ -5,6 +5,7 @@ import dagre from "@dagrejs/dagre";
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Dot, Meter, statusLabel, statusTone } from "../../ui";
+import { choiceTag } from "../../lib/choice";
 import { shortUnit, unitBudget, unitMode, unitTasks, unitTitle, type UnitIndex } from "./model";
 
 type UnitData = { kind: "unit"; id: string; short: string; title: string; status: string | null; mode: string; spent: number | null; carved: number | null; paused: boolean; selected: boolean };
@@ -60,7 +61,7 @@ export function OrgGraph({ idx, selected, task, paused, onSelect }: {
       nodes.push({
         id: u.unit_id, type: "unit", position: { x: 0, y: 0 },
         data: { kind: "unit", id: u.unit_id, short: shortUnit(u.unit_id, root), title: unitTitle(idx, u.unit_id), status: u.status === "running" ? null : u.status,
-          mode: unitMode(u), spent: b.spent, carved: b.carved, paused: paused.has(u.unit_id), selected: selected === u.unit_id && !task },
+          mode: choiceTag(unitMode(u)), spent: b.spent, carved: b.carved, paused: paused.has(u.unit_id), selected: selected === u.unit_id && !task },
       });
       g.setNode(u.unit_id, { width: UNIT_W, height: UNIT_H });
       const parent = idx.parent.get(u.unit_id);

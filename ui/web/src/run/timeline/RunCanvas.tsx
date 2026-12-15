@@ -7,7 +7,8 @@ import "@xyflow/react/dist/style.css";
 import { ArrowLeft, Workflow } from "lucide-react";
 import type { Unit, VsmEvent } from "../../api";
 import { eventsToGraph, type FlowNode } from "../../lib/canvas";
-import { Badge, Button, EmptyState, Icon, KeyValue, Money, Segmented, Sheet, StatusBadge, useTheme } from "../../ui";
+import { stagResolver, STAGS, type STag as Tag } from "../../lib/stag";
+import { Badge, Button, EmptyState, Icon, KeyValue, Money, Segmented, Sheet, StatusBadge, STag, useTheme } from "../../ui";
 import { EventDetail, elapsedText } from "../EventDetail";
 import { eventAction, eventSummary, isErrorEvent } from "../lib/events";
 import "./rd-canvas.css";
@@ -18,7 +19,7 @@ function nodeTone(status?: string): "ok" | "err" | "warn" | "live" | "neutral" {
   if (!status) return "neutral";
   if (["PASS", "done", "ok"].includes(status)) return "ok";
   if (["FAIL", "failed", "guard_blocked"].includes(status) || /error|denied|blocked/.test(status)) return "err";
-  if (["needs_human", "over_budget", "need_change"].includes(status)) return "warn";
+  if (["needs_human", "over_budget", "budget_short", "need_change"].includes(status)) return "warn";
   if (status === "running") return "live";
   return "neutral";
 }
@@ -60,7 +61,7 @@ function StageNode({ data: d }: NodeProps<FlowNode>) {
       <Handle type="target" position={Position.Left} />
       <Handle type="target" id="resume" position={Position.Top} />
       <div className="rd-cv-card-head">
-        {d.system && <span className="rd-cv-sys ui-mono">{d.system}</span>}
+        {d.system && (STAGS as string[]).includes(d.system) && <STag tag={d.system as Tag} className="rd-cv-sys" />}
         <b title={d.title}>{d.taskId ? `${d.taskId} · ` : ""}{d.title}</b>
       </div>
       {line1 && <div className="rd-cv-line">{line1}</div>}
@@ -91,6 +92,7 @@ function openView(nodes: { parentId?: string; position: { x: number; y: number }
 
 export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmEvent[]; unit?: Unit | null }) {
   const graph = useMemo(() => eventsToGraph(events, unit), [events, unit]);
+  const tagOf = useMemo(() => stagResolver(events), [events]);
   const { resolved } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [filter, setFilter] = useState("");
@@ -122,7 +124,7 @@ export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmE
           {SYSTEMS.map((s) => (
             <button key={s} type="button" className="rd-cv-chip" aria-pressed={filter === s} disabled={!counts[s]}
               onClick={() => { setFilter(filter === s ? "" : s); setCollapsed(false); }}>
-              <b className="ui-mono">{s}</b> <span>{counts[s] ? counts[s] : "idle"}</span>
+              <STag tag={s} /> <span>{counts[s] ? counts[s] : "idle"}</span>
             </button>
           ))}
         </div>
@@ -160,23 +162,23 @@ export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmE
         {current && (ev ? (
           <div className="rd-cv-inspect">
             <Button size="sm" variant="ghost" icon={<Icon icon={ArrowLeft} size={14} />} onClick={() => setEventSeq(null)}>All events</Button>
-            <EventDetail ev={ev} runId={runId} t0={t0} />
+            <EventDetail ev={ev} runId={runId} t0={t0} tag={tagOf(ev)} />
           </div>
         ) : (
-          <NodeInspector node={current} t0={t0} onEvent={setEventSeq} />
+          <NodeInspector node={current} t0={t0} onEvent={setEventSeq} tagOf={tagOf} />
         ))}
       </Sheet>
     </div>
   );
 }
 
-function NodeInspector({ node, t0, onEvent }: { node: FlowNode; t0?: string; onEvent: (seq: number) => void }) {
+function NodeInspector({ node, t0, onEvent, tagOf }: { node: FlowNode; t0?: string; onEvent: (seq: number) => void; tagOf: (e: VsmEvent) => Tag }) {
   const d = node.data;
   const runs = d.task?.runs ?? [];
   return (
     <div className="rd-cv-inspect">
       <KeyValue items={[
-        ...(d.system ? [["System", <span className="ui-mono">{d.system}</span>] as [string, JSX.Element]] : []),
+        ...(d.system ? [["System", (STAGS as string[]).includes(d.system) ? <STag tag={d.system as Tag} /> : <span className="ui-mono">{d.system}</span>] as [string, JSX.Element]] : []),
         ...(d.status ? [["Status", d.status.replaceAll("_", " ")] as [string, string]] : []),
         ...(d.cost != null ? [["Cost", <Money value={d.cost} />] as [string, JSX.Element]] : []),
         ...(d.worker ? [["Worker", <span className="ui-mono">{d.worker}</span>] as [string, JSX.Element]] : []),
@@ -203,6 +205,7 @@ function NodeInspector({ node, t0, onEvent }: { node: FlowNode; t0?: string; onE
           <li key={e.seq}>
             <button type="button" className={"rd-cv-ev" + (isErrorEvent(e) ? " is-err" : "")} onClick={() => onEvent(e.seq)}>
               <span className="ui-mono ui-faint">{elapsedText(t0, e.time)}</span>
+              <STag tag={tagOf(e)} />
               <span className="rd-cv-ev-act">{eventAction(e)}</span>
               <span className="rd-cv-ev-sum">{eventSummary(e) || e.summary}</span>
             </button>

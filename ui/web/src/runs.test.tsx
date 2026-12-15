@@ -47,8 +47,10 @@ test("table lists every run newest first, rows link to the run, tree shape falls
   expect(trs).toHaveLength(42);
   expect(text(m.host.querySelector(".pg-filter-count"))).toBe("42 runs");
   expect(trs[0].getAttribute("data-href")).toBe(`#/runs/${RUNS[0].run_id}`);
-  expect([...m.host.querySelectorAll("thead th")].map((th) => text(th))).toEqual(["Status", "Run", "Mode", "Tests", "Cost", "Time", "Started"]);
-  expect(text(trs[1].cells[2])).toBe("unfold·4u·d1");
+  expect([...m.host.querySelectorAll("thead th")].map((th) => text(th))).toEqual(["Status", "Run", "Shape", "Tests", "Cost", "Time", "Started"]);
+  expect(text(trs[1].cells[2])).toBe("4u·d1·–t");
+  expect(trs[1].cells[2].querySelector(".pg-shape")!.getAttribute("data-choice")).toBe("divide");
+  expect(text(trs[2].cells[2])).toBe("1u·d0·4t"); // a root that handed out 4 tasks
   expect(text(trs[1].cells[3])).toBe("24/24");
   expect(text(trs[5].cells[2])).toBe("–");
   // a goal run has no hidden tests: "audit"
@@ -57,17 +59,17 @@ test("table lists every run newest first, rows link to the run, tree shape falls
 });
 
 test("filters write to the hash query and are read back from it", async () => {
-  await navigate("#/runs?mode=unfold");
+  await navigate("#/runs?shape=divide");
   m = await mount(<RunsPage />);
   expect(bodyRows().map((r) => r.getAttribute("data-href")!.slice(7, 15))).toEqual(["7ae1c320", "830da318", "650ff002"]);
   expect(text(m.host.querySelector(".pg-filter-count"))).toBe("3 of 42 runs");
 
   await choose("Status", "failed");
   expect(hashQuery().get("status")).toBe("failed");
-  expect(hashQuery().get("mode")).toBe("unfold");
+  expect(hashQuery().get("shape")).toBe("divide");
   expect(bodyRows()).toHaveLength(2);
 
-  await choose("Mode", "");
+  await choose("Shape", "");
   await choose("Task", "demo-03");
   expect(window.location.hash).toBe("#/runs?status=failed&task=demo-03");
   expect(bodyRows().every((r) => text(r).includes("demo-03"))).toBe(true);

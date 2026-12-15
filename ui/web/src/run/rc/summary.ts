@@ -1,7 +1,8 @@
 // "What happened": a plain summary of a run, built in code from its events and report (no LLM).
-// DESIGN.md §4.3. Each line is one fact: mode decision, children, restructures, audit, outcome.
+// DESIGN.md §4.3. Each line is one fact: the root's choice, children, restructures, audit, outcome.
 import type { RunDetail, VsmEvent } from "../../api";
 import { traceChanges } from "../../lib/restructure";
+import { choicePhrase, toolOf } from "../../lib/choice";
 import { indexUnits, shortUnit, unitMode, unitTitle, unitTasks, type UnitIndex } from "./model";
 
 export type Tone = "ok" | "warn" | "err" | "neutral";
@@ -28,17 +29,17 @@ export function whatHappened(detail: RunDetail, events: VsmEvent[]): SummaryLine
   const root = u.unit_id;
   const mode = unitMode(u);
   const wm = u.work_mode;
-  const asked = wm && wm.requested && wm.requested !== "auto" && wm.requested !== wm.mode ? ` (asked for ${wm.requested})` : "";
+  const asked = wm && wm.requested && wm.requested !== "auto" && wm.requested !== wm.mode ? ` (the run asked to ${choicePhrase(toolOf(wm.requested))})` : "";
 
-  // 1. The work-mode decision for the root.
+  // 1. The root's choice: divide, hand out or work itself.
   if (mode === "unfold") {
     const kids = u.children ?? [];
     const titles = kids.map((c) => `${shortUnit(c.unit_id, root)} ${unitTitle(idx, c.unit_id)}`);
     const chosen = u.org?.decision?.candidates.find((c) => c.chosen);
     out.push({
       key: "mode",
-      text: `The root unfolded into ${plural(kids.length, "child unit")}${titles.length ? ` (${listText(titles)})` : ""}${asked}.` +
-        (chosen ? ` Code chose “${chosen.name}” with net ${signed(chosen.net)}.` : ""),
+      text: `The root divided into ${plural(kids.length, "viable unit")}${titles.length ? ` (${listText(titles)})` : ""}${asked}.` +
+        (chosen ? ` The best-scored split was “${chosen.name.replace(/^unfold\b\s*/, "divide ")}” with net ${signed(chosen.net)}.` : ""),
     });
   } else if (mode === "delegate") {
     const tasks = unitTasks(u);
@@ -46,14 +47,14 @@ export function whatHappened(detail: RunDetail, events: VsmEvent[]): SummaryLine
     const workers = new Set((u.lanes ?? []).map((l) => l.worker)).size;
     out.push({
       key: "mode",
-      text: `The unit delegated${asked}: a planner split the work into ${plural(tasks.length, "task")}` +
+      text: `The root handed out ${plural(tasks.length, "task")}${asked}: a planner split the work` +
         `${width ? ` (width ${width})` : ""}${workers ? `, run by ${plural(workers, "parallel worker")}` : ""}.`,
     });
   } else {
-    out.push({ key: "mode", text: `One worker did the work directly (execute)${asked}.` });
+    out.push({ key: "mode", text: `The root worked itself: one worker did the work directly${asked}.` });
   }
 
-  // 2. What the children did (unfold runs, any depth).
+  // 2. What the children did (divided runs, any depth).
   if (mode === "unfold") out.push(...children(idx, events));
 
   // 3. Restructures (Stage 5).
@@ -141,8 +142,12 @@ function children(idx: UnitIndex, events: VsmEvent[]): SummaryLine[] {
     const m = unitMode(k);
     byMode.set(m, [...(byMode.get(m) ?? []), shortUnit(k.unit_id, root)]);
   }
-  const verbs: Record<string, string> = { delegate: "delegated to parallel workers", execute: "executed directly", unfold: "unfolded again" };
-  const parts = [...byMode].map(([m, ids]) => `${listText(ids)} ${verbs[m] ?? m}`);
+  const verbs: Record<string, [string, string]> = {
+    delegate: ["handed out tasks to parallel workers", "handed out tasks to parallel workers"],
+    execute: ["worked itself", "worked themselves"],
+    unfold: ["divided again", "divided again"],
+  };
+  const parts = [...byMode].map(([m, ids]) => `${listText(ids)} ${verbs[m]?.[ids.length === 1 ? 0 : 1] ?? m}`);
   const failed = kids.filter((k) => !["done", "ok", "absorbed"].includes(k.status));
   const lines: SummaryLine[] = [{
     key: "children",

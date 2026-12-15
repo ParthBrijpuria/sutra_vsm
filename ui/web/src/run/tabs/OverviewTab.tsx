@@ -10,6 +10,7 @@ import { AUDIT_ONLY } from "../../components/common";
 import { go, runHref } from "../../lib/router";
 import { runOutcome } from "../../lib/timeline";
 import { Badge, Button, Callout, EmptyState, Icon, Skeleton, TreeView, type TreeNode } from "../../ui";
+import { choiceTag } from "../../lib/choice";
 import { indexUnits, pauseState, shortUnit, testsFromEvents, unitMode, unitTasks, unitTitle, type HiddenTests } from "../rc/model";
 import { CharterView, ChecksList, Disclosure, Questions, RcCard, RemovedScope, ReportView, Verdict } from "../rc/parts";
 import { whatHappened } from "../rc/summary";
@@ -163,7 +164,7 @@ function MiniOrg({ id, detail, events }: { id: string; detail: RunDetail; events
       id: uid,
       label: <span className="rc-node"><span className="rc-node-id ui-mono">{shortUnit(uid, root)}</span><span className="rc-node-title">{unitTitle(idx, uid)}</span></span>,
       status: u.status === "running" ? null : u.status,
-      mode: unitMode(u),
+      mode: choiceTag(unitMode(u)),
       meta: paused.has(uid) ? <Badge tone="warn">Paused</Badge> : tasks ? <span className="rc-muted rc-small ui-mono">{tasks} tasks</span> : undefined,
       children: (u.children ?? []).map((c) => build(c.unit_id)),
     };

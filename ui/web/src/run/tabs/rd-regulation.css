@@ -40,7 +40,7 @@
 .rd-reg-evlist, .rd-reg-rounds { list-style: none; margin: 0; padding: 0; display: grid; }
 .rd-reg-evrow {
   all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
-  display: grid; grid-template-columns: minmax(56px, auto) minmax(96px, 160px) minmax(0, 1fr); gap: var(--s-3); align-items: center;
+  display: grid; grid-template-columns: minmax(56px, auto) 34px minmax(96px, 160px) minmax(0, 1fr); gap: var(--s-3); align-items: center;
   min-height: 30px; padding: 2px var(--s-2); border-radius: var(--r-sm); font-size: var(--text-13);
 }
 .rd-reg-evrow:hover:not(:disabled) { background: var(--surface-hover); }
@@ -106,3 +106,4 @@
   .rd-load-row { grid-template-columns: 56px minmax(0, 1fr) 40px; }
   .rd-load-nums { display: none; }
 }
+.rd-reg-title { display: inline-flex; align-items: center; gap: var(--s-2); }
