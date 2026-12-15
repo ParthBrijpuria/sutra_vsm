@@ -86,6 +86,10 @@ class Requirement(BaseModel):
     text: str
 
 
+class Cancel(BaseModel):
+    reason: str = ""
+
+
 ENGINE_NOTES = {"codex": "no budget/turn limits: timeout only"}
 
 # The Architecture page's source viewer: read-only, repo files only, never run data or secrets.
@@ -297,6 +301,20 @@ def create_app() -> FastAPI:
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(409, str(e)) from e
         return {"run_id": run_id}
+
+    @app.post("/api/runs/{run_id}/cancel", status_code=202)
+    def cancel(run_id: str, body: Cancel | None = None):
+        """Stop a run this server is running: the kernel's own cancel path (every live unit, every
+        process). Runs started elsewhere (the terminal) or already finished can't be reached: 409."""
+        from kernel.tree import live_tree
+
+        events_path(run_id)
+        tree = live_tree(run_id)
+        if tree is None:
+            raise HTTPException(409, "this run isn't running in this server")
+        reason = (body.reason if body else "").strip()[:500] or "cancelled from the workbench"
+        tree.cancel_all("human", reason)
+        return {"run_id": run_id, "cancelled": True}
 
     @app.post("/api/runs/{run_id}/answer", status_code=202)
     def answer(run_id: str, body: Answer):

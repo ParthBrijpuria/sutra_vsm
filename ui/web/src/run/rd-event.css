@@ -1,0 +1,20 @@
+/* Event detail (part D, prefix rd-). */
+.rd-ev { display: grid; gap: var(--s-4); min-width: 0; }
+.rd-ev-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.rd-ev-summary { margin: 0; font-size: var(--text-14); line-height: 20px; color: var(--fg); overflow-wrap: anywhere; }
+.rd-ev-prose {
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-13); line-height: 20px; color: var(--fg);
+  padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-subtle);
+  max-height: 360px; overflow: auto;
+}
+.rd-ev-stack { display: grid; gap: var(--s-3); min-width: 0; }
+.rd-ev-err .ui-code-title { color: var(--err); }
+.rd-ev-raw { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--text-13); color: var(--accent); text-decoration: none; width: fit-content; }
+.rd-ev-raw:hover { text-decoration: underline; }
+
+/* shared inline text button (Timeline, Regulation, Raw) */
+.rd-link {
+  all: unset; cursor: pointer; color: var(--accent); font: inherit;
+}
+.rd-link:hover { text-decoration: underline; }
+.rd-link:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--r-sm); }

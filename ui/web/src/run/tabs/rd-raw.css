@@ -1,0 +1,33 @@
+/* Raw tab (part D, prefix rd-raw-). */
+.rd-raw { display: grid; gap: var(--s-10); grid-template-columns: minmax(0, 1fr); }
+.rd-raw-stack { display: grid; gap: var(--s-3); min-width: 0; }
+.rd-raw-purpose { white-space: nowrap; }
+.rd-raw-what { overflow-wrap: anywhere; font-size: var(--text-13); }
+.rd-raw-log { display: grid; gap: var(--s-4); min-width: 0; }
+.rd-raw-log > .ui-btn { width: fit-content; }
+.rd-raw-header { display: grid; gap: var(--s-4); padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
+.rd-raw-list summary, .rd-raw-json summary { cursor: pointer; color: var(--fg-muted); font-size: var(--text-13); width: fit-content; }
+.rd-raw-list ul { margin: var(--s-2) 0 0; padding: 0 0 0 var(--s-4); display: grid; gap: 2px; font-size: var(--text-12); max-height: 240px; overflow: auto; }
+.rd-raw-json[open] summary { margin-bottom: var(--s-2); }
+.rd-raw-tools { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.rd-raw-tools .rd-raw-search { width: min(280px, 100%); }
+.rd-raw-tools .ui-select-wrap { width: auto; max-width: 280px; }
+.rd-raw-pager { display: inline-flex; align-items: center; gap: var(--s-1); margin-left: auto; font-size: var(--text-12); }
+.rd-raw-events { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.rd-raw-events > li + li { border-top: 1px solid var(--border); }
+.rd-raw-ev summary {
+  list-style: none; cursor: pointer; display: grid; grid-template-columns: 56px minmax(120px, 200px) minmax(0, 1fr) auto; gap: var(--s-3); align-items: center;
+  min-height: 34px; padding: var(--s-1) var(--s-3); font-size: var(--text-13);
+}
+.rd-raw-ev summary::-webkit-details-marker { display: none; }
+.rd-raw-ev summary:hover { background: var(--surface-hover); }
+.rd-raw-ev summary:focus-visible { box-shadow: inset var(--focus-ring); outline: none; }
+.rd-raw-ev[open] summary { background: var(--bg-subtle); border-bottom: 1px solid var(--border); }
+.rd-raw-ev .ui-code { border: 0; border-radius: 0; }
+.rd-raw-type { font-size: var(--text-12); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-raw-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-raw-open { font-size: var(--text-12); }
+@media (max-width: 719px) {
+  .rd-raw-ev summary { grid-template-columns: 48px minmax(0, 1fr) auto; }
+  .rd-raw-type { display: none; }
+}

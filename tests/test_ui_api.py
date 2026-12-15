@@ -297,3 +297,38 @@ def test_cross_origin_writes_are_refused(client):
     assert r.status_code == 403
     r = client.post("/api/runs", json={}, headers={"Origin": "http://testserver"})
     assert r.status_code == 400  # same origin gets through to normal validation
+
+
+def test_cancel_reaches_a_live_tree_in_this_process_only(client, env):
+    from types import SimpleNamespace
+
+    from kernel.tree import CancelScope, RunTree, live_tree
+    from log.events import read_events
+
+    fake_run(env / "logs")
+    path = env / "logs" / f"{RID}.events.jsonl"
+    assert client.post("/api/runs/bbbbbbbb-0000-0000-0000-000000000000/cancel").status_code == 404
+    # a finished run (or one started from the terminal) has no tree here
+    assert client.post(f"/api/runs/{RID}/cancel").status_code == 409
+
+    # a fake root: no sandbox, so nothing is killed and no process is ever started
+    root = SimpleNamespace(unit_id=f"u-{RID[:8]}", run_id=RID, options={}, cancel=CancelScope(),
+                           log=EventLog(path, RID, "claude"))
+    tree = RunTree(root, cfg={})
+    assert live_tree(RID) is tree
+    r = client.post(f"/api/runs/{RID}/cancel", json={"reason": "wrong goal"}, headers={"Origin": "null"})
+    assert r.status_code == 403  # the same-origin write rule still holds
+    assert not root.cancel.is_set()
+    r = client.post(f"/api/runs/{RID}/cancel", json={"reason": "wrong goal"})
+    assert r.status_code == 202 and r.json() == {"run_id": RID, "cancelled": True}
+    assert root.cancel.is_set() and tree.cancelled_by == "human"
+    ev = [e for e in read_events(path) if e.type == "cancel_propagated"]
+    assert len(ev) == 1 and ev[0].data["by"] == "human" and ev[0].data["reason"] == "wrong goal"
+    assert ev[0].data["units"] == [root.unit_id]
+    # no body: a default reason; a second cancel is a no-op in the kernel (logged once)
+    assert client.post(f"/api/runs/{RID}/cancel").status_code == 202
+    assert len([e for e in read_events(path) if e.type == "cancel_propagated"]) == 1
+
+    tree.close()
+    assert live_tree(RID) is None
+    assert client.post(f"/api/runs/{RID}/cancel").status_code == 409

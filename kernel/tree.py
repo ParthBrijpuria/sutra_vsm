@@ -14,12 +14,24 @@ is a reservation in its own parent's ledger, so a grandchild can never draw on t
 from __future__ import annotations
 
 import threading
+import weakref
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from kernel.unit_runner import Ctx
 
 DEFAULTS = {"max_depth": 3, "max_units": 12, "max_live_units": 8}
+
+# Live trees by run id, so the process that started a run (the workbench) can reach it to cancel it.
+# Weak values: a tree nobody holds any more drops out even if close() was never called.
+_LIVE: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+_LIVE_LOCK = threading.Lock()
+
+
+def live_tree(run_id: str) -> "RunTree | None":
+    """The tree of a run still going in this process, or None."""
+    with _LIVE_LOCK:
+        return _LIVE.get(run_id)
 
 
 def recursion_config() -> dict:
@@ -53,6 +65,16 @@ class RunTree:
         self.extra: dict = {}  # later steps keep run-wide state here (alarms, S4 counts, the functions table)
         self.cancelled_by: str | None = None
         self._lock = threading.RLock()
+        self.run_id = getattr(root, "run_id", None)
+        if isinstance(self.run_id, str):
+            with _LIVE_LOCK:
+                _LIVE[self.run_id] = self
+
+    def close(self) -> None:
+        """The run ended: it can no longer be reached by run id."""
+        with _LIVE_LOCK:
+            if isinstance(self.run_id, str) and _LIVE.get(self.run_id) is self:
+                del _LIVE[self.run_id]
 
     @property
     def max_depth(self) -> int:

@@ -750,6 +750,7 @@ def _drive(ctx: Ctx) -> Outcome:
     rounds = 0
     notes: list[str] = []
     charter: charter_mod.Charter | None = None
+    tree_of(ctx)  # made up front, so the run can be cancelled by id from its first event
     try:
         from kernel.protocol import restore_checkpoint
         restore_checkpoint(ctx)
@@ -885,6 +886,7 @@ def _drive(ctx: Ctx) -> Outcome:
             log.ours("sandbox_deleted", str(sandbox.base) + (f" · {len(leftovers)} paths left behind" if leftovers else ""),
                      leftovers=leftovers)
         log.ours("run_closed", status.value)
+        tree_of(ctx).close()
         _index(log.path)
     return Outcome(ctx.run_id, status, tests, detail)
 

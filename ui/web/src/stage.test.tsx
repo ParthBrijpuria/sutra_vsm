@@ -184,12 +184,13 @@ test("retired tab falls back to Overview and only current tabs remain", async ()
 test("web app opens directly and previews in an opaque sandbox", async () => {
   const url = "/deliverable/r/index.html";
   await withOutput({ ...output, kind: "web", url, entry: "index.html" }, (el) => {
-    const link = el.querySelector<HTMLAnchorElement>(".deliverable a.primary")!;
+    const link = el.querySelector<HTMLAnchorElement>(".rd-dl a[data-action=\"open-app\"]")!;
     expect(link.textContent).toContain("Open app");
     expect(link.href).toBe(window.location.origin + url);
     expect(link.target).toBe("_blank");
     expect(link.rel).toBe("noopener noreferrer");
-    expect(el.querySelector(".deliverable textarea")?.getAttribute("readonly")).toBe("");
+    expect(el.querySelector(".rd-dl input[aria-label=\"App link\"]")?.getAttribute("readonly")).toBe("");
+    expect(el.querySelector<HTMLInputElement>(".rd-dl input[aria-label=\"App link\"]")?.value).toBe(window.location.origin + url);
     expect(el.querySelector("iframe")?.getAttribute("src")).toBe(url);
     expect(el.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts allow-forms allow-modals");
   });
@@ -207,6 +208,6 @@ test("files have individual and archive links without an app action", async () =
 test("unavailable output waits for the unit", async () => {
   await withOutput({ ...output, available: false, kind: null, files: [] }, (el) => {
     expect(el.textContent).toContain("The deliverable appears here when the unit finishes");
-    expect(el.querySelector(".deliverable a")).toBeNull();
+    expect(el.querySelector(".rd-dl a")).toBeNull();
   });
 });
