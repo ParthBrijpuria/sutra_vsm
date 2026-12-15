@@ -232,7 +232,11 @@ def promote_task(d: "Delegation", tid: str, share: tuple, partial: dict, result:
     plan = None
     if verdict.accepted:
         try:
-            og = protocol.ensure_graph(ctx, owns=[o for task in d.tg.tasks.values() for o in task.owns])
+            # The graph's first write and its claim as a kernel file happen under the lock the escape
+            # watch checks with, so a sibling task's check never sees orggraph.json as unclaimed.
+            with d.merge_lock:
+                og = protocol.ensure_graph(ctx, owns=[o for task in d.tg.tasks.values() for o in task.owns])
+                protocol.watch_children(ctx, d.watch)
             plan = rs.promote(og.to_json(), ctx.unit_id, tid, title=t.title, owns=list(t.owns),
                               done_checks=list(t.done_checks), budget_usd=usd, turns=turns,
                               charter=charter.model_dump(), sources=sources, seed_files=sorted(partial),
