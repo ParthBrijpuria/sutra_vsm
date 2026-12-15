@@ -231,3 +231,16 @@ def test_unfold_fix_children_split_money_and_turns_with_a_floor(tmp_path):
     ev = [e for e in read_events(log.path) if e.type == "fix_skipped"]
     assert [(e.data["unit_id"], e.data["resource"], e.data["left"], e.data["needs"]) for e in ev] == \
         [("u-r.c3", "turns", 30, AUDIT_RESERVE_TURNS + 3 * (MIN_TASK_TURNS + AUDIT_RESERVE_TURNS))]
+
+
+def test_a_bigger_money_budget_buys_turns_at_the_same_rate_and_time_stays_under_30_minutes():
+    """43ca9b27: $18 kept the 80-turn cap of a $2 run and stopped budget_short with $16.75 left."""
+    from kernel.tasks import TaskLimits
+    lim = TaskLimits()  # max_turns 40, timeout_s 900, max_budget_usd 2.0
+    assert unit_runner.run_caps(lim, 2.0) == (80, 1800.0)  # 3 x 900 s is capped at 30 minutes
+    lim.max_budget_usd = 18.0
+    assert unit_runner.run_caps(lim, 2.0) == (720, 1800.0)
+    lim.max_budget_usd = 1.5  # a smaller budget keeps the task's own turn cap
+    assert unit_runner.run_caps(lim, 2.0)[0] == 80
+    lim.unit_timeout_s = 600  # a shorter explicit limit stays
+    assert unit_runner.run_caps(lim, 2.0, None)[1] == 600.0

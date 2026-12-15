@@ -11,6 +11,7 @@ kernel/runner.py, this module never builds an agent command or starts a process 
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import traceback
@@ -547,6 +548,19 @@ def _goal(task: Task) -> str:
 
 
 MIN_RUN_USD, MAX_RUN_USD = 0.1, 20.0  # a run budget outside this is a typo, not a plan
+MAX_RUN_S = 1800.0  # the whole run's wall clock: 30 minutes at most (nothing in the kernel optimises time yet)
+
+
+def run_caps(lim, base_usd: float | None, timeout_s: int | None = None) -> tuple[int | None, float]:
+    """The whole run's turn and time caps. Turns grow with the money budget: the task's default
+    budget buys 2 x max_turns, a bigger budget the same turns per dollar. Found live (43ca9b27):
+    $18 kept the 80-turn cap of a $2 run and stopped with 93% of its money left. Time is a
+    fixed ceiling, MAX_RUN_S, whatever the budget."""
+    turns = lim.unit_max_turns or (2 * lim.max_turns if lim.max_turns else None)
+    if turns is not None and base_usd and lim.max_budget_usd and lim.max_budget_usd > base_usd:
+        turns = math.ceil(turns * lim.max_budget_usd / base_usd)
+    seconds = min(float(lim.unit_timeout_s or 3 * (timeout_s or lim.timeout_s)), MAX_RUN_S)
+    return turns, seconds
 
 
 def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str | None = None,
@@ -567,6 +581,7 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
     run_dir = config.RUNS / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     task = goal_task(goal, run_dir / "task") if goal is not None else load_task(task_id)
+    base_usd = task.limits.max_budget_usd  # the task's own budget, before the user's
     if budget_usd is not None:  # the user's money budget for the whole run (New run / --budget)
         if not (MIN_RUN_USD <= budget_usd <= MAX_RUN_USD):
             raise ValueError(f"budget must be between ${MIN_RUN_USD} and ${MAX_RUN_USD}")
@@ -577,9 +592,8 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
     if listener:
         log.listeners.append(listener)
     lim = task.limits
-    ledger = Ledger(budget_usd=lim.max_budget_usd,
-                    budget_turns=lim.unit_max_turns or (2 * lim.max_turns if lim.max_turns else None),
-                    budget_s=float(lim.unit_timeout_s or 3 * (timeout_s or lim.timeout_s)))
+    budget_turns, budget_s = run_caps(lim, base_usd, timeout_s)
+    ledger = Ledger(budget_usd=lim.max_budget_usd, budget_turns=budget_turns, budget_s=budget_s)
     options = {"goal": _goal(task), "engine": engine, "model": model, "plant_gap": plant_gap, "check": check,
                "keep": keep, "timeout_s": timeout_s, "mode": mode}
     sandbox = LocalSandbox(run_id, limits=_limits(task, timeout_s))
