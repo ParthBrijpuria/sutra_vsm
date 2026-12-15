@@ -87,6 +87,9 @@ test("a budget is sent in dollars; a bad one blocks the start", async () => {
   typeBudget("abc");
   expect(start().disabled).toBe(true);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("more than 0");
+  typeBudget("25");  // over the kernel's MAX_RUN_USD: said next to the field, not refused off-screen
+  expect(start().disabled).toBe(true);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("at most $20");
   typeBudget("$3.5");
   expect(start().disabled).toBe(false);
   await act(async () => start().click());

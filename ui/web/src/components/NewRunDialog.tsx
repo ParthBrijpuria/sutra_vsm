@@ -15,6 +15,8 @@ import "../pages/pages.css";
 const ENGINE_LABEL: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
 /** kernel/tasks.py Limits.max_budget_usd: what a goal gets when the field is left empty. */
 export const DEFAULT_BUDGET_USD = 2;
+/** kernel/unit_runner.py MAX_RUN_USD: the server refuses a bigger run budget. */
+export const MAX_BUDGET_USD = 20;
 
 /** "" → undefined (the default); a positive finite number → that; anything else → NaN (invalid). */
 export function parseBudget(text: string): number | undefined {
@@ -53,7 +55,8 @@ export function NewRunDialog({ initialTask, onCancel }: { initialTask?: string; 
   const provider = meta?.engines.find((e) => e.name === engine);
   const usd = parseBudget(budget);
   const badBudget = Number.isNaN(usd);
-  const ready = !!provider?.available && (demo ? !!meta?.tasks.includes(task) : !!goal.trim()) && !badBudget && !busy;
+  const tooBig = usd != null && usd > MAX_BUDGET_USD;
+  const ready = !!provider?.available && (demo ? !!meta?.tasks.includes(task) : !!goal.trim()) && !badBudget && !tooBig && !busy;
 
   function chooseTask(id: string) {
     setTask(id);
@@ -134,6 +137,8 @@ export function NewRunDialog({ initialTask, onCancel }: { initialTask?: string; 
         </div>
 
         {badBudget && <div className="ui-field-error pg-nr-error" role="alert">Enter an amount in dollars, more than 0.</div>}
+        {tooBig && <div className="ui-field-error pg-nr-error" role="alert">A run can have at most ${MAX_BUDGET_USD}.</div>}
+        {err && <Callout tone="err">{err}</Callout>}
 
         {advanced && (
           <div className="pg-newrun-adv-body" id={advId}>
@@ -178,7 +183,6 @@ export function NewRunDialog({ initialTask, onCancel }: { initialTask?: string; 
             {runLabel(meta.active[0].task, meta.active[0].title) ?? meta.active[0].run_id}. Sutra runs one at a time.
           </Callout>
         )}
-        {err && <Callout tone="err">{err}</Callout>}
         {onCancel && <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>}
       </div>
     </div>
