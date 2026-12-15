@@ -322,7 +322,7 @@ function stepText(e: VsmEvent, ctx: Ctx): string {
     return [nice(d.kind), d.reason, fix, opText, d.applied === false && "fix not applied", d.withheld].filter(Boolean).join(" · ");
   }
   const text = decisionStep(e) ?? e.summary;
-  return ctx.root ? text.replaceAll(ctx.root + ".", "") : text;
+  return ctx.root ? text.replaceAll(ctx.root + ".", "").replace(new RegExp(`\\b${ctx.root}\\b`, "g"), "root") : text;
 }
 
 function VersionDiff({ event: e, ctx }: { event: VsmEvent; ctx: Ctx }) {

@@ -9,8 +9,8 @@ import { api, type Deliverable, type RunDetail } from "../../api";
 import { AUDIT_ONLY } from "../../components/common";
 import { go, runHref } from "../../lib/router";
 import { runOutcome } from "../../lib/timeline";
-import { Badge, Button, Callout, EmptyState, Icon, Meter, Skeleton, TreeView, type TreeNode } from "../../ui";
-import { indexUnits, pauseState, shortUnit, testsFromEvents, unitBudget, unitMode, unitTasks, unitTitle, type HiddenTests } from "../rc/model";
+import { Badge, Button, Callout, EmptyState, Icon, Skeleton, TreeView, type TreeNode } from "../../ui";
+import { indexUnits, pauseState, shortUnit, testsFromEvents, unitMode, unitTasks, unitTitle, type HiddenTests } from "../rc/model";
 import { CharterView, ChecksList, Disclosure, Questions, RcCard, RemovedScope, ReportView, Verdict } from "../rc/parts";
 import { whatHappened } from "../rc/summary";
 import type { RunTabProps } from "../types";
@@ -54,8 +54,8 @@ export function OverviewTab({ id, detail, events, resume }: RunTabProps) {
         </RcCard>
 
         {u && <Questions unit={u} id={id} resume={resume} />}
-        {u?.mismatches.map((m, i) => (
-          <Callout key={i} tone="err" title={m.kind === "acceptance" ? "Hidden acceptance mismatch" : "Report mismatch"}>
+        {groupMismatches(u?.mismatches ?? []).map(({ m, n, unit }, i) => (
+          <Callout key={i} tone="err" title={`${m.kind === "acceptance" ? "Hidden acceptance mismatch" : "Report mismatch"}${unit ? ` · ${shortUnit(unit, u!.unit_id)}` : ""}${n > 1 ? ` · ${n}×` : ""}`}>
             The worker said {String(m.claimed)}; the checks say {String(m.actual)}. The checks win.
           </Callout>
         ))}
@@ -90,6 +90,19 @@ export function OverviewTab({ id, detail, events, resume }: RunTabProps) {
   );
 }
 
+type Mismatch = NonNullable<RunDetail["unit"]>["mismatches"][number] & { unit_id?: string };
+
+/** The same mismatch is often reported once per spot check: show it once with a count. */
+function groupMismatches(items: Mismatch[]) {
+  const out: { m: Mismatch; n: number; unit?: string }[] = [];
+  for (const m of items) {
+    const hit = out.find((g) => g.m.kind === m.kind && g.m.claimed === m.claimed && g.m.actual === m.actual && g.unit === m.unit_id);
+    if (hit) hit.n++;
+    else out.push({ m, n: 1, unit: m.unit_id });
+  }
+  return out;
+}
+
 /** Hidden tests: `/api/runs/<id>/tests` when the run has them, else the tests_checked event.
  *  undefined = loading, null = none. */
 function useHiddenTests(id: string, detail: RunDetail, events: RunTabProps["events"]): HiddenTests | null | undefined {
@@ -121,7 +134,10 @@ function TestsCard({ tests }: { tests: HiddenTests | null | undefined }) {
             <span className="rc-big ui-mono">{tests.passed}<span className="rc-muted">/{tests.total}</span></span>
             <Verdict passed={tests.failed === 0 && !tests.errors} />
           </div>
-          <Meter value={tests.passed} max={tests.total} width="100%" format={(v) => String(v ?? 0)} label="Hidden tests passed" showText={false} />
+          <div className="rc-bar" role="meter" aria-label="Hidden tests passed" aria-valuemin={0} aria-valuemax={tests.total} aria-valuenow={tests.passed}>
+            <span className="rc-bar-ok" style={{ width: `${(100 * tests.passed) / (tests.total || 1)}%` }} />
+            <span className="rc-bar-err" style={{ width: `${(100 * (tests.total - tests.passed)) / (tests.total || 1)}%` }} />
+          </div>
           {!!failing.length && (
             <ChecksList checks={failing.map((c) => ({ name: c.name.split("::").at(-1) ?? c.name, passed: false, detail: c.message || c.outcome }))} />
           )}
@@ -142,7 +158,6 @@ function MiniOrg({ id, detail, events }: { id: string; detail: RunDetail; events
   const root = idx.root!.unit_id;
   const build = (uid: string): TreeNode => {
     const u = idx.byId.get(uid)!;
-    const b = unitBudget(idx, u);
     const tasks = unitMode(u) === "delegate" ? unitTasks(u).length : 0;
     return {
       id: uid,
@@ -150,7 +165,6 @@ function MiniOrg({ id, detail, events }: { id: string; detail: RunDetail; events
       status: u.status === "running" ? null : u.status,
       mode: unitMode(u),
       meta: paused.has(uid) ? <Badge tone="warn">Paused</Badge> : tasks ? <span className="rc-muted rc-small ui-mono">{tasks} tasks</span> : undefined,
-      meter: { value: b.spent, max: b.carved },
       children: (u.children ?? []).map((c) => build(c.unit_id)),
     };
   };

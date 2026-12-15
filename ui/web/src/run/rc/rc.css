@@ -99,8 +99,12 @@
 .rc-qa { margin: 0; padding-left: 18px; display: grid; gap: var(--s-2); font-size: var(--text-14); line-height: 22px; }
 .rc-answer .rc-source { color: var(--fg); }
 .rc-answer-form { display: grid; gap: var(--s-2); }
-.rc-mini-tree { margin: 0 calc(-1 * var(--s-2)); }
-.rc-node { display: inline-flex; align-items: baseline; gap: var(--s-2); min-width: 0; max-width: 100%; }
+.rc-mini-tree { margin: 0 calc(-1 * var(--s-2)); overflow: hidden; }
+.rc-mini-tree .ui-tree-item { min-width: 0; }
+.rc-bar { display: flex; height: 4px; border-radius: var(--r-full); background: var(--bg-subtle); overflow: hidden; }
+.rc-bar-ok { background: var(--ok); }
+.rc-bar-err { background: var(--err); }
+.rc-node { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; max-width: 100%; }
 .rc-node-id { font-size: var(--text-12); color: var(--fg); flex: none; }
 .rc-node-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-muted); min-width: 0; }
 .rc-node-task .rc-node-id { color: var(--fg-muted); }
@@ -110,7 +114,7 @@
 /* ---------- Organisation ---------- */
 .rc-org { display: grid; gap: var(--s-4); max-width: 1600px; margin: 0 auto; }
 .rc-toolbar { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
-.rc-search { width: 220px; }
+.rc-toolbar .rc-search { width: 240px; flex: none; }
 .rc-org-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 560px); gap: var(--s-4); align-items: start; }
 .rc-org-grid.is-narrow { grid-template-columns: minmax(0, 1fr); }
 .rc-org-left { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -255,7 +259,7 @@
 @media (max-width: 719px) {
   .rc-card { padding: var(--s-3) var(--s-4); }
   .rc-grid-2, .rc-budget-grid { grid-template-columns: minmax(0, 1fr); }
-  .rc-search { width: 100%; }
+  .rc-toolbar .rc-search { width: 100%; flex: 1 1 100%; }
   .rc-checks li { grid-template-columns: 16px minmax(0, 1fr); }
   .rc-checks li .rc-check-detail { grid-column: 2; }
   .rc-rules li { grid-template-columns: 16px minmax(0, 1fr); }
