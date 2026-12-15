@@ -339,6 +339,7 @@ function SpotChecks({ events, rootId, onOpen }: { events: VsmEvent[]; rootId?: s
               <li key={e.seq}>
                 <button type="button" className="rd-reg-evrow" onClick={() => onOpen(e.seq)}>
                   <span className="ui-mono ui-faint">{shortUnit(e.unit_id) === e.unit_id ? "root" : shortUnit(e.unit_id)}</span>
+                  <STag tag={stagOf(e)} />
                   <span className="rd-reg-evact">Integration round {d.round ?? "?"}</span>
                   <span className="rd-reg-evsum">Fix requested · {items.join(" · ") || "none"}</span>
                 </button>
@@ -349,6 +350,7 @@ function SpotChecks({ events, rootId, onOpen }: { events: VsmEvent[]; rootId?: s
             <li key={e.seq}>
               <button type="button" className="rd-reg-evrow" onClick={() => onOpen(e.seq)}>
                 <span className="ui-mono ui-faint">root</span>
+                <STag tag={stagOf(e)} />
                 <span className="rd-reg-evact">Parent fix</span>
                 <span className="rd-reg-evsum">{eventSummary(e)}</span>
               </button>
