@@ -1,4 +1,12 @@
-"""Apply structural changes to a run at checkpoints and observe their effect."""
+"""Apply structural changes to a run at checkpoints and observe their effect.
+
+One mode (docs/one_mode_plan.md #3, mid-work divide) adds `promote`: a running task of a unit's delegation
+becomes a child unit. The change is prepared and applied here like a split (checkpoint, carve, org graph);
+the delegation itself runs the child in the task's own thread (kernel/delegate.py) and keeps the task
+running until the child reports. Rollback (`reverse`): the carve is released and the child retired, so a
+child still running is cancelled at its next call and its task goes back to the queue with its partial
+files; a child that already reported keeps its merged result (the task stays done).
+"""
 
 from __future__ import annotations
 
@@ -28,13 +36,14 @@ CHECKS = []
 measure = None  # Optional score(ctx, unit_id). Lower is better.
 WINDOW_S = 2.0
 FUNCTION = {"split": "creating_children", "merge": "creating_children", "reassign": "budget_allocation",
-            "recharter": "quality_bar", "adjust_rights": None}
+            "recharter": "quality_bar", "adjust_rights": None, "promote": "creating_children"}
 _checkpoints = ContextVar("restructure_checkpoints", default=None)
 
 
 def _state(tree):
     with tree._lock:
-        return tree.extra.setdefault("restructure_protocol", {"lock": threading.RLock(), "pending": {}, "tasks": {}})
+        return tree.extra.setdefault("restructure_protocol", {"lock": threading.RLock(), "pending": {}, "tasks": {},
+                                                             "promoted": {}})
 
 
 def save_checkpoint(ctx):
@@ -48,6 +57,8 @@ def save_checkpoint(ctx):
                         for uid, (specs, interfaces) in state["pending"].items()},
             "tasks": {uid: [{"task": task.model_dump(), "status": tg.status[task.id], "info": tg.info[task.id]}
                             for tg, task in rows] for uid, rows in state["tasks"].items()},
+            "promoted": {uid: {tid: sp.checkpoint() for tid, sp in specs.items()}
+                         for uid, specs in state["promoted"].items()},
             "observation": observation.checkpoint() if isinstance(observation, _Change) else observation,
             "retired_units": sorted(tree.extra.get("retired_units", ())),
             "orggraph": {**tree.og.to_json(), "history": tree.og.history} if tree.og is not None else None,
@@ -74,6 +85,8 @@ def restore_checkpoint(ctx):
                 source.status[task.id], source.info[task.id] = entry["status"], entry["info"]
                 rows.append((source, task))
             state["tasks"][uid] = rows
+        for uid, specs in (saved.get("promoted") or {}).items():
+            state["promoted"][uid] = {tid: ChildSpec.restore(sp, ctx.clarifications) for tid, sp in specs.items()}
         state["observation"] = saved["observation"]
         tree.extra["retired_units"] = set(saved["retired_units"])
         if saved["orggraph"] is not None:
@@ -85,7 +98,10 @@ def restore_carves(ctx):
     """A new ledger has no holds. Re-establish prepaid splits before any new call reserves funds."""
     state = _state(tree_of(ctx))
     with state["lock"]:
-        for sp in state["pending"].get(ctx.unit_id, ([], []))[0]:
+        promoted = list(state["promoted"].get(ctx.unit_id, {}).values())
+        for sp in promoted:
+            sp.prepaid = True  # a promoted child resumed after a human pause finds its carve held again
+        for sp in [*state["pending"].get(ctx.unit_id, ([], []))[0], *promoted]:
             key = _carve_key(sp)
             with ctx.ledger._lock:
                 if key not in ctx.ledger.reserved:
@@ -195,13 +211,16 @@ def _window():
     return float((config.load_engines().get("health") or {}).get("window_s", WINDOW_S))
 
 
-def _evaluate_split(ctx, plan):
+def _evaluate_split(ctx, plan, decision=None):
+    """The split's groups from the evaluator on the unit's current slice. `decision`: one the unit's own
+    mid-work divide already made and checked (kernel/midwork.py); else the evaluator runs here."""
     from kernel import mode, org
     tree = tree_of(ctx)
     source = tree.live[plan.unit]
     charter = _charter(tree, plan.unit)
-    decision = org.decide_structure(source, charter, mode.choose("unfold", None, charter.model_dump()),
-                                    purpose="restructure")
+    if decision is None:
+        decision = org.decide_structure(source, charter, mode.choose("unfold", None, charter.model_dump()),
+                                        purpose="restructure")
     if decision.chosen != "unfold":
         raise rs.PlanError(decision.reason)
     children = decision.best["children"]
@@ -217,6 +236,9 @@ def _evaluate_split(ctx, plan):
     for sp in specs:
         if source.owns is not None:
             sp.owns = [p for p in sp.owns if any(covers(o, p) for o in source.owns)]
+    if source.owns is None:  # the root holds its whole folder: record the paths that move
+        record["owns"] = sorted({*record["owns"], *(p for sp in specs for p in sp.owns)})
+        tree.og.update(plan.unit, owns=record["owns"])
     groups = [{**g, "owns": sp.owns, "sources": sp.sources, "charter": sp.charter.model_dump()}
               for g, sp in zip(children, specs)]
     result = replace(rs.split(graph, plan.unit, groups, plan.reason), id=plan.id)
@@ -434,12 +456,14 @@ class _Change:
             if validate_registry(plan.interfaces, [{"cid": n["unit_id"].rsplit(".", 1)[-1],
                                                     "activities": n["activities"]} for n in plan.add], {}):
                 raise rs.PlanError("The split registry names an invalid interface.")
+        if plan.op == "promote":
+            self._prepare_promote()
         for m in plan.moves:
             if m["kind"] == "owns":
                 if path_problem(m["item"]) or covers(m["item"], REGISTRY_FILE):
                     raise rs.PlanError(f"Invalid ownership transfer: {m['item']}")
                 record = self.og.units[m["from"]]
-                owned = (any(covers(scope, m["item"]) for scope in record["owns"]) if plan.op == "split"
+                owned = (any(covers(scope, m["item"]) for scope in record["owns"]) if plan.op in ("split", "promote")
                          else m["item"] in record["owns"])
                 if not owned:
                     raise rs.PlanError(f"{m['from']} no longer owns {m['item']}")
@@ -465,20 +489,46 @@ class _Change:
                 raise rs.PlanError("A re-charter cannot change the ledger allocation.")
             if self.new_charter.decision_rights != old.decision_rights:
                 raise rs.PlanError("Use a functions-table plan to change decision rights.")
-        if plan.op in ("split", "merge"):
-            uid = plan.unit if plan.op == "split" else self.og.units[plan.unit]["parent"]
+        if plan.op in ("split", "merge", "promote"):
+            uid = plan.unit if plan.op in ("split", "promote") else self.og.units[plan.unit]["parent"]
             if table_of(self.ctx).right(uid, "budget_allocation") == "never":
                 raise rs.PlanError(f"{uid} cannot allocate the affected carves.")
 
+    def _prepare_promote(self):
+        plan = self.plan
+        source = self.units.get(plan.unit)
+        d = getattr(source, "delegation", None)
+        if source is None or d is None or len(plan.add) != 1:
+            raise rs.PlanError("A promotion needs a live delegating unit and one new child.")
+        n = plan.add[0]
+        tid = n["task"]
+        if tid not in d.tg.tasks or d.tg.status[tid] == "done":
+            raise rs.PlanError(f"{plan.unit} has no unfinished task {tid}.")
+        if n["parent"] != plan.unit or not re.fullmatch(r"[A-Za-z0-9_-]+", n["unit_id"].rsplit(".", 1)[-1]):
+            raise rs.PlanError("Invalid promotion target.")
+        if source.depth >= self.tree.max_depth or self.tree.units_left() < 1:
+            raise rs.PlanError("The promotion exceeds the run's depth or unit limit.")
+        if len(self.tree.live) + 1 > int(self.tree.cfg["max_live_units"]):
+            raise rs.PlanError("The promotion exceeds the run's live-unit limit.")
+        task = d.tg.tasks[tid]
+        if any(not any(covers(o, p) for o in task.owns) for p in n["owns"]):
+            raise rs.PlanError(f"The child would own paths task {tid} doesn't own.")
+        left = source.ledger.left_usd()
+        if left is not None and (n["budget_usd"] or 0) > left + 1e-9:
+            raise rs.PlanError("The promotion exceeds the unit's remaining budget.")
+
     def transfer(self):
         self._remember()
-        self._transfer_tasks()
+        if self.plan.op != "promote":  # the promoted task stays in its delegation, running, until the child reports
+            self._transfer_tasks()
         plan = self.plan
         if plan.op in ("recharter", "adjust_rights") and plan.unit in self.units:
             unit = self.units[plan.unit]
             self.local_files[plan.unit] = snapshot_files(unit.sandbox.work)
         if plan.op == "split":
             self._split()
+        elif plan.op == "promote":
+            self._promote()
         elif plan.op == "merge":
             self._merge()
         elif plan.op == "recharter":
@@ -570,6 +620,15 @@ class _Change:
             for group in plan.add:
                 uid = group["unit_id"]
                 tree.extra.get("paused_children", {}).pop(uid, None)
+        if plan.op == "promote":
+            parent = tree.live.get(plan.unit)
+            for group in plan.add:
+                sp = self.state["promoted"].get(plan.unit, {}).pop(group["task"], None)
+                if parent is not None and sp is not None:
+                    _release_split(tree, parent, sp)
+                tree.extra.get("paused_children", {}).pop(group["unit_id"], None)
+            if not self.state["promoted"].get(plan.unit, True):
+                self.state["promoted"].pop(plan.unit, None)
         for move in saved["tasks"]:
             uid, tid = move["dest"], move["id"]
             if uid in self.state["tasks"]:
@@ -687,6 +746,43 @@ class _Change:
         if {i["name"] for i in old_items} & {i["name"] for i in self.plan.interfaces}:
             raise rs.PlanError("The split duplicates an existing interface name.")
         self.registry_updates[uid] = [*old_items, *self.plan.interfaces]
+
+    def _promote(self):
+        """Audit-style hard limits again (kernel/child.limit_problems), then the carve: the task's share
+        moves from the delegating unit's free money into a held carve, under its ledger lock."""
+        from kernel.child import limit_problems
+        uid = self.plan.unit
+        source = self.units[uid]
+        d = source.delegation
+        n = self.plan.add[0]
+        tid, cid = n["task"], n["unit_id"].rsplit(".", 1)[-1]
+        charter = Charter.model_validate(n["charter"])
+        usd, turns = n["budget_usd"], n.get("turns")
+        charter.budget.usd, charter.budget.turns = usd, turns
+        seed = dict((getattr(d, "promote_seeds", None) or {}).get(tid) or {})
+        sp = ChildSpec(cid, charter, list(n["owns"]), usd, turns, title=n["title"], mode="auto",
+                       sources=list(n.get("sources") or []), seed=seed, share_usd=usd)
+        problems = limit_problems(source, sp, {})
+        if problems or not s5.check_charter(self.ctx, n["unit_id"], charter, sp.sources):
+            raise rs.PlanError(problems[0] if problems else f"{cid}'s sources are outside the original goal.")
+        _held, refused = source.ledger.reserve(_carve_key(sp), usd, turns)
+        if refused:
+            raise rs.PlanError(refused[1])
+        sp.prepaid = True
+        self.tree.extra.setdefault("retired_units", set()).discard(n["unit_id"])
+        promoted = self.state["promoted"].setdefault(uid, {})
+        if tid in promoted:
+            raise rs.PlanError(f"Task {tid} is already promoted.")
+        promoted[tid] = sp
+
+        def undo():
+            mine = self.state["promoted"].get(uid, {})
+            if mine.get(tid) is sp:
+                mine.pop(tid)
+            if not mine:
+                self.state["promoted"].pop(uid, None)
+            _release_split(self.tree, source, sp)  # retires the child: a running one stops at its next call
+        self.undo.append(undo)
 
     def _merge(self):
         uid = self.plan.unit
@@ -970,8 +1066,8 @@ class _Change:
             if m["kind"] == "owns":
                 by_pair[m["from"], m["to"]].append(m["item"])
         for (frm, to), paths in by_pair.items():
-            if self.plan.op == "split":
-                continue  # a new child starts from the split unit's current work
+            if self.plan.op in ("split", "promote"):
+                continue  # a new child starts from the unit's current work (a promoted one, also its task's files)
             source, dest = self.units.get(frm), self.units.get(to)
             org = self.specs[frm][0]
             workspace = source or (org.ctx if org else None)
@@ -1233,16 +1329,17 @@ def _transient(rule, detail) -> bool:
         k in (detail or "") for k in ("is still running", "in progress", "while reaching its checkpoint")))
 
 
-def submit(ctx, plan, *, decided_by=None, _retry=False) -> bool:
+def submit(ctx, plan, *, decided_by=None, _retry=False, defer=True) -> bool:
     """Propose and apply one change. The next observation window may reverse it. A change refused only
-    because a unit was busy is held and tried again at later polls (two health windows, at least a minute)."""
+    because a unit was busy is held and tried again at later polls (two health windows, at least a minute);
+    `defer=False` (a mid-work divide, whose agent is waiting for the answer now): never held."""
     tree = tree_of(ctx)
     state = _state(tree)
     with state["lock"]:
         state["last_refusal"] = None
         ok = _submit(ctx, plan, decided_by=decided_by)
         refusal = state.get("last_refusal")
-        if not ok and not _retry and refusal and _transient(*refusal):
+        if not ok and not _retry and defer and refusal and _transient(*refusal):
             state.setdefault("deferred", []).append(
                 {"ctx": ctx, "plan": plan, "decided_by": decided_by, "since": time.monotonic()})
         return ok
@@ -1323,7 +1420,7 @@ def _submit(ctx, plan, *, decided_by=None) -> bool:
                     change.previous_version = tree.og.structural_version
                     budgets = {uid: {"carved_usd": u.ledger.budget_usd, "spent_usd": u.ledger.spent_usd}
                                for uid, u in change.units.items() if uid in change.ids and uid not in plan.remove}
-                    if plan.op == "split":  # its carve less what the new children reserved; spent stays separate
+                    if plan.op in ("split", "promote"):  # its carve less what the new children reserved; spent apart
                         source = change.units[plan.unit].ledger
                         budgets[plan.unit]["carved_usd"] = round(
                             (source.budget_usd or 0.0) - sum(n["budget_usd"] for n in change.plan.add), 6)
@@ -1488,3 +1585,61 @@ def run_pending(ctx, charter):
 
 def has_pending_split(ctx):
     return ctx.unit_id in _state(tree_of(ctx))["pending"]
+
+
+def last_refusal(ctx):
+    """(rule, detail) of the last refused change, or None."""
+    return _state(tree_of(ctx)).get("last_refusal")
+
+
+def promoted_specs(ctx) -> dict:
+    """The children promoted from this unit's tasks and not yet reported: {task id: ChildSpec}."""
+    state = _state(tree_of(ctx))
+    with state["lock"]:
+        return dict(state["promoted"].get(ctx.unit_id, {}))
+
+
+def promotion_done(ctx, task_id) -> None:
+    """The delegation has the promoted child's report: the assignment is settled."""
+    state = _state(tree_of(ctx))
+    with state["lock"]:
+        mine = state["promoted"].get(ctx.unit_id, {})
+        mine.pop(task_id, None)
+        if not mine:
+            state["promoted"].pop(ctx.unit_id, None)
+
+
+def ensure_graph(ctx, owns=None):
+    """The run's org graph, made for a unit that has not unfolded yet (a mid-work divide is its first
+    structural change). A root, which holds its whole folder, records `owns` as its slice."""
+    from kernel.org import run_graph
+    tree = tree_of(ctx)
+    with tree._lock:
+        if tree.og is None:
+            tree.og = run_graph(ctx)
+    og = tree.og
+    if ctx.unit_id not in og.units:
+        og.add(ctx.unit_id, parent=ctx.parent_unit_id, depth=ctx.depth, title=ctx.unit_id, owns=list(ctx.owns or []))
+    record = og.units[ctx.unit_id]
+    fields = {"budget": {"carved_usd": ctx.ledger.budget_usd, "spent_usd": ctx.ledger.spent_usd}}
+    if ctx.owns is None and owns:
+        fields["owns"] = sorted({*record["owns"], *owns})
+    og.update(ctx.unit_id, **fields)
+    return og
+
+
+def watch_children(ctx, watch) -> None:
+    """A unit that starts children keeps an escape watch on its run folder: the children's own folder and
+    the run-wide records the kernel rewrites (the org graph, the functions table) are the kernel's."""
+    kernel_files = {}
+    if ctx.parent_unit_id is None:
+        kernel_files["functions.json"] = table_of(ctx).matches_file
+    og = tree_of(ctx).og
+    if og is not None and og.path is not None and og.path.parent == ctx.run_dir:
+        kernel_files["orggraph.json"] = og.matches_file
+    with watch.lock:
+        watch.kernel_files.update(kernel_files)
+        if "children/" not in watch.skip:
+            watch.skip += ("children/",)
+        watch.run_files = {p: b for p, b in watch.run_files.items()
+                           if p not in kernel_files and not p.startswith("children/")}

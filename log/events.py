@@ -52,6 +52,8 @@ OUR_EVENTS = {
     "unit_choice", "unit_choice_checked",
     # One mode (docs/one_mode_plan.md, 62fd9a8d fixes): a fix task/child the fix round had no budget for
     "fix_skipped",
+    # One mode, divide mid-work (kernel/midwork.py): a hand_out unit's task became a child unit
+    "task_promoted",
 }
 # The VSM system each kernel event belongs to. The UI's twin is ui/web/src/lib/stag.ts ("algedonic" there is
 # "alarm"); tests/test_stag_mapping.py keeps the two equal.
@@ -81,6 +83,7 @@ VSM_OF = {
     "unit_choice": "S3", "unit_choice_checked": "S5",
     # kept equal to ui/web/src/lib/stag.ts by tests/test_stag_mapping.py
     "fix_skipped": "S3",
+    "task_promoted": "S3",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S2", "task": "S1", "decide": "S2",
                "activities": "S4", "drivers": "S4", "contract": "S2", "registry": "S2", "renegotiate": "S3",

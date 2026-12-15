@@ -65,7 +65,7 @@ export function stagOf(e: Pick<VsmEvent, "type" | "data"> & { task_id?: string |
 // --- B2 additions (kept in one block so other parts can extend the tables above without clashing) ---
 
 Object.assign(BY_TYPE, {
-  s4_triggered: "S4", s4_proposal: "S4", s5_decision: "S5", s4_action_failed: "S5", unit_status: "S3", fix_skipped: "S3", orggraph_version: "S3", permission_denied: "S3",
+  s4_triggered: "S4", s4_proposal: "S4", s5_decision: "S5", s4_action_failed: "S5", unit_status: "S3", fix_skipped: "S3", task_promoted: "S3", orggraph_version: "S3", permission_denied: "S3",
 } satisfies Record<string, STag>);
 Object.assign(CALL_ROLE, {
   registry: "S2", contract: "S2", chooser: "S3", s5: "S5", alarm: "alarm",

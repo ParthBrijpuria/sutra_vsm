@@ -425,5 +425,9 @@ class _NoLock:
 
 
 def parent_merge_lock(parent: "Ctx"):
-    org = getattr(parent, "org", None)
-    return org.merge_lock if org is not None and hasattr(org, "merge_lock") else _NoLock()
+    """What guards the parent's work folder while a child copies it: its unfolding's merge lock, or (a task
+    promoted to a child unit, kernel/midwork.py) its delegation's."""
+    for owner in (getattr(parent, "org", None), getattr(parent, "delegation", None)):
+        if owner is not None and hasattr(owner, "merge_lock"):
+            return owner.merge_lock
+    return _NoLock()

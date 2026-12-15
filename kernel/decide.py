@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     from kernel.restructure import Plan
     from kernel.unit_runner import Ctx
 
-FUNCTION_BY_OP = {"split": "creating_children", "merge": "creating_children", "reassign": "budget_allocation"}
+FUNCTION_BY_OP = {"split": "creating_children", "merge": "creating_children", "reassign": "budget_allocation",
+                  "promote": "creating_children"}
 
 
 def _affordability(tree, plan: Plan) -> str:
