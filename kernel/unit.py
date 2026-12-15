@@ -20,7 +20,10 @@ class UnitStatus(str, Enum):
     done = "done"  # audit passed
     failed = "failed"  # audit still failing after the allowed rework rounds
     needs_human = "needs_human"  # open questions; paused until someone answers
-    over_budget = "over_budget"  # the ledger refused the next call
+    over_budget = "over_budget"  # real overspend: the ledger refused a call (the budget is gone) or spent more
+    # A task's or child's share can't be reserved: what's left is below the floor per share
+    # (MIN_TASK_USD / MIN_TASK_TURNS, min_child_usd), though the budget isn't spent (run 62fd9a8d).
+    budget_short = "budget_short"
     guard_blocked = "guard_blocked"  # a write outside the run folder
     timed_out = "timed_out"  # per-call or per-unit time limit
     usage_limited = "usage_limited"

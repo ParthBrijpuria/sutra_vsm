@@ -154,6 +154,62 @@ TASK_SCHEMA = {
 }
 MIN_TASK_USD = 0.05
 MIN_TASK_TURNS = 8
+# What one integration audit needs, held back from a fix round instead of a whole extra share.
+# The audit's model call is one reviewer call: live reviewer calls take 2 turns (structured
+# output) and $0.01-0.05 (62fd9a8d: $0.0108, 2 turns). 4 turns / $0.10 covers one with margin;
+# the code checks cost nothing from the ledger.
+AUDIT_RESERVE_USD = 0.10
+AUDIT_RESERVE_TURNS = 4
+
+
+def short_detail(short: dict, what: str = "a task's share") -> str:
+    """The run detail of a budget_short stop: which resource was short, what's left, what's needed."""
+    fmt = (lambda v: f"${v:.2f}") if short["resource"] == "usd" else (lambda v: str(v))
+    return (f"not enough budget left for {what} ({short['resource']}: {fmt(short['left'])} left, "
+            f"needs {fmt(short['needs'])})")
+
+
+def budget_stop(ledger, short: str):
+    """The stop for a share that can't be reserved: over_budget only if the budget really is gone
+    (the ledger would refuse the next call: money or turns spent, or overspent), else budget_short."""
+    gone = ledger.refuse_reason()
+    if gone is not None and gone[0] in ("budget", "turns"):
+        return UnitStopType()(UnitStatus.over_budget, f"{gone[1]}; {short}")
+    return UnitStopType()(UnitStatus.budget_short, short)
+
+
+def split_fixes(problems: dict[str, list[str]], usd: float | None, turns: int | None, *, floor_usd: float,
+                floor_turns: int, reserve_usd: float = AUDIT_RESERVE_USD, reserve_turns: int = AUDIT_RESERVE_TURNS,
+                order: list[str] | None = None, cap_turns: int | None = None
+                ) -> tuple[dict[str, tuple[float | None, int | None]], list[str], dict | None]:
+    """Size a fix round from what is left: keep one audit's reserve, split the rest over the fix
+    targets, never below the floor. If not all reach it, the ones with the most problems run (ties:
+    plan order) and the rest are skipped. Returns ({target: (usd, turns)}, skipped, short), where
+    `short` names the resource that cut the round ({resource, left, needs}) or is None."""
+    order = order or list(problems)
+    ranked = sorted(problems, key=lambda t: (-len(problems[t]), order.index(t) if t in order else len(order)))
+    free_usd = None if usd is None else max(0.0, usd - reserve_usd)
+    free_turns = None if turns is None else max(0, turns - reserve_turns)
+    short = None
+    n = len(ranked)
+    while n > 0:
+        su = None if free_usd is None else round(free_usd / n, 4)
+        st = None if free_turns is None else free_turns // n
+        if su is not None and su < floor_usd:
+            short = short or {"resource": "usd", "left": round(usd, 4), "needs": round(reserve_usd + floor_usd * n, 4)}
+        elif st is not None and st < floor_turns:
+            short = short or {"resource": "turns", "left": turns, "needs": reserve_turns + floor_turns * n}
+        else:
+            break
+        n -= 1
+    shares = {}
+    for t in ranked[:n]:
+        su = None if free_usd is None else round(free_usd / n, 4)
+        st = None if free_turns is None else free_turns // n
+        if st is not None and cap_turns:
+            st = min(st, cap_turns)
+        shares[t] = (su, st)
+    return shares, ranked[n:], short
 
 
 def packet(charter: charter_mod.Charter, t: "plan_mod.TaskSpec", ifaces: "s2.Interfaces", layout: str,
@@ -174,8 +230,13 @@ def packet(charter: charter_mod.Charter, t: "plan_mod.TaskSpec", ifaces: "s2.Int
         lines += ["DONE CHECKS YOUR PART MUST MEET:", *[f"- {d}: {dcs[d].test_idea}" for d in t.done_checks if d in dcs],
                   ""]
     lines += [f"YOUR TEST: write {t.check.test_file} ({t.check.what}). A test for done check dcN is named "
-              "test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.", "",
-              "FILES YOU OWN (the only files you may create or change):", *[f"- {o}" for o in t.owns], ""]
+              "test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.", ""]
+    if any(plan_mod.norm_path(o).endswith((".js", ".mjs", ".html")) for o in t.owns):
+        lines += ["YOUR PART HAS JAVASCRIPT: keep its logic in plain ES modules (.mjs, no bundler, no npm) and test "
+                  "it with a *.test.mjs you own that imports the SHIPPED module and runs with `node --test <file>` "
+                  "(done check id in each test name, e.g. test('dcN: ...')); your pytest test runs that file with "
+                  "subprocess. Reading a source file as text and checking that strings exist is not a test.", ""]
+    lines += ["FILES YOU OWN (the only files you may create or change):", *[f"- {o}" for o in t.owns], ""]
     if t.reads:
         lines += ["FILES TO READ:", *[f"- {r}" for r in t.reads], ""]
     lines += [f"RUN YOUR TEST with exactly: python -m pytest -q {norm_test(t)}  (you may pipe it into tail -n 30). "
@@ -243,6 +304,8 @@ class Delegation:
         self.replans = 0
         self.stale: set[str] = set()  # running tasks whose interface changed under them (S5)
         self.fixing = False  # inside an integration round: a failed fix task doesn't replan (S6)
+        self.fix_shares: dict[str, tuple] = {}  # tid -> its share in the current fix round (split_fixes)
+        self.short: dict | None = None  # why the last share couldn't be given: {resource, left, needs}
         self.stop: Exception | None = None
         self.escaped: str | None = None
         if getattr(ctx, "box_watch", None) is not None:  # a child: its box is clean, then this watch takes over
@@ -270,6 +333,7 @@ class Delegation:
             self.proposed.update(saved["proposed"])
             self.replans = saved["replans"]
         self.audit_round = saved.get("audit_round", 0)
+        self.fix_shares = {t: tuple(v) for t, v in (saved.get("fix_shares") or {}).items()}
 
     @staticmethod
     def restore_plan(ctx: "Ctx", saved: dict) -> plan_mod.TaskGraph:
@@ -285,7 +349,7 @@ class Delegation:
         return {"plan": plan, "done": [tid for tid in self.tg.order() if self.tg.status[tid] == "done"],
                 "interfaces_version": self.ifaces.version, "attempts": self.attempts, "notes": self.notes,
                 "kinds": self.kinds, "proposed": self.proposed, "replans": self.replans,
-                "audit_round": self.audit_round}
+                "audit_round": self.audit_round, "fix_shares": self.fix_shares}
 
     def _watch(self, tg: plan_mod.TaskGraph) -> None:
         """Every status change in the graph becomes a task_status event (the UI's node colours)."""
@@ -316,27 +380,47 @@ class Delegation:
                                          f"{data['manager_tokens']} manager tokens", **data)
 
     # -- budget share for the next start (step 5) ----------------------------------------
-    def _share(self) -> tuple[float | None, int | None] | None:
+    def _share(self, tid: str | None = None) -> tuple[float | None, int | None] | None:
+        """The share for the next start, or None (then `self.short` says which resource is short).
+        In a fix round a fix task gets the share `split_fixes` sized for it (never more than is free)."""
         led = self.ctx.ledger
         remaining = len([t for t in self.tg.order() if self.tg.status[t] not in ("done", "running", "checking")])
         usd, turns = led.left_usd(), led.left_turns()
         # A share handed out but not yet held (the task's call hasn't reserved it, or it sits
         # between calls) is not free: without this, tasks started in one pass each saw the
         # whole remainder, and the last one's share didn't fit (live run 277dff1f).
+        promised = getattr(self, "promised", {})
         if usd is not None:
-            usd -= max(0.0, sum(p[0] or 0.0 for p in self.promised.values()) - led.held_usd())
+            usd -= max(0.0, sum(p[0] or 0.0 for p in promised.values()) - led.held_usd())
         if turns is not None:
-            turns -= max(0, sum(p[1] or 0 for p in self.promised.values()) - led.held_turns())
+            turns -= max(0, sum(p[1] or 0 for p in promised.values()) - led.held_turns())
+        self.short = None
+        fixed = getattr(self, "fix_shares", {}).get(tid) if getattr(self, "fixing", False) else None
+        if fixed is not None:  # a fix round: its sized share, or less if that's all that is free now
+            share_usd = None if usd is None else round(min(fixed[0] if fixed[0] is not None else usd, usd), 4)
+            share_turns = None if turns is None else min(fixed[1] if fixed[1] is not None else turns, turns)
+            if share_usd is not None and share_usd < MIN_TASK_USD:
+                self.short = {"resource": "usd", "left": round(usd, 4), "needs": MIN_TASK_USD}
+                return None
+            if share_turns is not None and share_turns < MIN_TASK_TURNS:
+                self.short = {"resource": "turns", "left": turns, "needs": MIN_TASK_TURNS}
+                return None
+            return share_usd, share_turns
         share_usd = share_turns = None
         if usd is not None:
             share_usd = round(usd / (remaining + 1), 4)  # +1 keeps room for the integration audit
             if share_usd < MIN_TASK_USD:
+                self.short = {"resource": "usd", "left": round(usd, 4), "needs": round(MIN_TASK_USD * (remaining + 1), 4)}
                 return None
         if turns is not None:
             share_turns = min(self.ctx.task.limits.max_turns or turns, turns // (remaining + 1))
             if share_turns < MIN_TASK_TURNS:
+                self.short = {"resource": "turns", "left": turns, "needs": MIN_TASK_TURNS * (remaining + 1)}
                 return None
         return share_usd, share_turns
+
+    def _budget_stop(self, short: str):
+        return budget_stop(self.ctx.ledger, short)
 
     # -- the escape watch (B1) -----------------------------------------------------------------
     def _verify(self, where: str, tag: dict | None = None) -> None:
@@ -518,10 +602,14 @@ class Delegation:
                 if not self.sched.unfinished():
                     return
                 if any(tg.status[t] == "waiting" for t in tg.order()):
+                    # The budget isn't spent, a share just can't be reserved: budget_short, not
+                    # over_budget (62fd9a8d ended "over_budget" with 47% of its money left).
+                    short = self.short or {"resource": "usd", "left": self.ctx.ledger.left_usd() or 0.0,
+                                           "needs": MIN_TASK_USD}
                     alarms.signal(self.ctx, "budget_exhausted", "remaining tasks cannot start",
                                   action="queue stopped")
                     alarms.poll(self.ctx)
-                    raise UnitStopType()(UnitStatus.over_budget, "not enough budget left to start the remaining tasks")
+                    raise self._budget_stop(short_detail(short))
                 if self.fixing:  # failed fix tasks: no replan, the next audit decides (S6)
                     return
                 failed = [t for t in tg.order() if tg.status[t] == "failed"]
@@ -548,13 +636,16 @@ class Delegation:
         for tid in self.sched.ready():
             if self.sched.free() <= 0:
                 break
-            share = self._share()
+            share = self._share(tid)
             if share is None:
                 if tid not in self.waiting_logged:
                     self.waiting_logged.add(tid)
                     self.tg.set(tid, "waiting")
-                    self.ctx.log.ours("task_waiting", f"{tid} waits: not enough budget left for a share",
-                                      reason="budget", _task_id=tid)
+                    short = self.short or {}
+                    self.ctx.log.ours("task_waiting", f"{tid} waits: " + (short_detail(short) if short else
+                                                                          "not enough budget left for a share"),
+                                      reason="budget", resource=short.get("resource"), left=short.get("left"),
+                                      needs=short.get("needs"), _task_id=tid)
                 break
             lane = self.sched.start(tid)
             self.tg.set(tid, "running", worker=lane)
@@ -735,7 +826,8 @@ class Delegation:
             if c["name"] == "done_checks":
                 for kind in ("missing", "failing", "skipped", "hollow"):
                     for dc in c.get(kind) or []:
-                        add(dc_owner.get(dc, fallback), f"done check {dc}: {kind} ({c['detail']})")
+                        why = (c.get("hollow_why") or {}).get(dc) if kind == "hollow" else None
+                        add(dc_owner.get(dc, fallback), f"done check {dc}: {kind} ({why or c['detail']})")
                 continue
             for t in owners_in(text) or [fallback]:
                 add(t, f"{c['name']}: {c['detail']}")
@@ -773,10 +865,28 @@ class Delegation:
                     s4.retry_note(self.ctx, self.ctx.unit_id, advice)
                 return passed, checks, findings, round_
             targets = self.fix_targets(checks, findings)
-            self.ctx.log.ours("integration_round", f"round {round_ + 1}: fix tasks for {', '.join(targets)}"[:120],
-                              round=round_ + 1, fix_tasks=[{"task_id": t, "problems": p} for t, p in targets.items()])
+            led = self.ctx.ledger
+            shares, skipped, short = split_fixes(targets, led.left_usd(), led.left_turns(), floor_usd=MIN_TASK_USD,
+                                                 floor_turns=MIN_TASK_TURNS, order=self.tg.order(),
+                                                 cap_turns=lim.max_turns)
+            self.fix_shares = shares
+            self.ctx.log.ours("integration_round", (f"round {round_ + 1}: fix tasks for {', '.join(shares) or 'none'}"
+                                                    + (f" · skipped {', '.join(skipped)}" if skipped else ""))[:120],
+                              round=round_ + 1,
+                              fix_tasks=[{"task_id": t, "problems": targets[t], "share_usd": s[0], "share_turns": s[1]}
+                                         for t, s in shares.items()],
+                              skipped=[{"task_id": t, "problems": targets[t]} for t in skipped],
+                              left={"usd": led.left_usd(), "turns": led.left_turns()},
+                              audit_reserve={"usd": AUDIT_RESERVE_USD, "turns": AUDIT_RESERVE_TURNS})
+            for t in skipped:
+                self.ctx.log.ours("fix_skipped", f"{t}: fix skipped · {short_detail(short)}"[:120], round=round_ + 1,
+                                  task_id=t, problems=targets[t], reason=short_detail(short), **short, _task_id=t)
+            if not shares:  # not even one fix task reaches the floor: the round can't run
+                alarms.signal(self.ctx, "budget_exhausted", "no fix task can start", action="fix round skipped")
+                alarms.poll(self.ctx)
+                raise self._budget_stop(short_detail(short, "a fix task's share"))
             self._sample(f"integration round {round_ + 1}")
-            for t, problems in targets.items():
+            for t, problems in ((t, targets[t]) for t in shares):
                 self.kinds[t] = "fix"
                 self.notes[t] = ("The whole-result audit failed on your part:\n" + "\n".join(f"- {p}" for p in problems)
                                  + "\nFix it in your owned files and run your test.")

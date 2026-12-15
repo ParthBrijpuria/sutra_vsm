@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const STATUSES = ["done", "needs_human", "failed", "guard_blocked", "ok", "bad_answer", "over_budget", "out_of_turns", "timed_out",
+export const STATUSES = ["done", "needs_human", "failed", "guard_blocked", "ok", "bad_answer", "over_budget", "budget_short", "out_of_turns", "timed_out",
   "usage_limited", "auth_error", "infra_error"] as const;
 
 /** One colour per status (CSS var --st-<status>); null = running. */

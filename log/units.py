@@ -155,7 +155,8 @@ def fold_unit(events: list[Event], unit_id: str | None = None) -> dict | None:
         elif e.type == "merge_conflict":
             unit["s2"]["conflicts"].append({"task_id": e.task_id, "files": d.get("files") or []})
         elif e.type == "integration_round":
-            unit["integration"].append({"round": d.get("round"), "fix_tasks": d.get("fix_tasks") or []})
+            unit["integration"].append({"round": d.get("round"), "fix_tasks": d.get("fix_tasks") or [],
+                                        "skipped": d.get("skipped") or []})
         elif e.type == "work_mode_chosen":
             unit["work_mode"] = {k: d.get(k) for k in ("mode", "reason", "requested", "inputs")}
         elif e.type == "charter_set":

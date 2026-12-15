@@ -544,6 +544,97 @@ def safe_pytest(copy_dir: Path, targets: list[str], scratch: Path, *, timeout_s:
             **_parse_junit(junit), "output_tail": output[-4000:]}
 
 
+JS_TEST_SUFFIXES = (".test.mjs", ".test.js")
+
+
+def js_test_files(copy_dir: Path) -> list[str]:
+    """The project's JavaScript tests, as `node --test` would run them: *.test.mjs, *.test.js and
+    .mjs files under a test/ or tests/ folder. Relative POSIX paths, sorted; node_modules skipped."""
+    root = Path(copy_dir)
+    out = []
+    for p in root.rglob("*"):
+        rel = p.relative_to(root)
+        if not p.is_file() or any(part in IGNORED_NAMES or part == "node_modules" for part in rel.parts):
+            continue
+        name = p.name
+        if name.endswith(JS_TEST_SUFFIXES) or (name.endswith(".mjs") and any(x in ("test", "tests")
+                                                                             for x in rel.parts[:-1])):
+            out.append(rel.as_posix())
+    return sorted(out)
+
+
+def node_path() -> str | None:
+    return shutil.which("node", path=os.pathsep.join(tool_path_dirs()))
+
+
+def safe_node_test(copy_dir: Path, files: list[str], scratch: Path, *, timeout_s: int = 300,
+                   name: str = "node") -> dict:
+    """Run `node --test` on a copy of agent-written code, the way safe_pytest runs pytest:
+      - jailed (job object, process caps, timeout) with the minimal environment: no NODE_OPTIONS,
+        NODE_PATH or npm config from the kernel's environment reach it;
+      - the test files are named explicitly (no discovery, no package.json "scripts", no npm);
+      - results come from node's junit reporter, written OUTSIDE the copy (in `scratch`), and are
+        checked against node's exit code (`consistent`): if they disagree nothing counts as passed.
+    Returns the safe_pytest shape: {exit_code, total, passed, failed, errors, skipped, cases, output_tail}
+    plus `node_missing` (True when node isn't installed: nothing ran, the caller must fail the check)."""
+    empty = {"exit_code": None, "duration_s": 0.0, "total": 0, "passed": 0, "failed": 0, "errors": 0,
+             "skipped": 0, "cases": []}
+    node = node_path()
+    if node is None:
+        return {**empty, "node_missing": True, "output_tail": "node is not installed: the JavaScript tests can't run"}
+    scratch.mkdir(parents=True, exist_ok=True)
+    junit = scratch / f"{name}_junit.xml"
+    junit.unlink(missing_ok=True)
+    cmd = [node, "--test", "--test-timeout=60000", "--test-reporter=junit", f"--test-reporter-destination={junit}",
+           "--test-reporter=spec", "--test-reporter-destination=stdout", *files]
+    started = time.monotonic()
+    exit_code, output = run_jailed(cmd, copy_dir, timeout_s, env={"NODE_ENV": "test", "NO_COLOR": "1"})
+    if exit_code is None:
+        output = f"{name} timed out\n" + output
+    try:
+        counts = _parse_node_junit(junit, Path(copy_dir))
+    except ET.ParseError:
+        counts = {k: v for k, v in empty.items() if k not in ("exit_code", "duration_s")}
+    r = {"exit_code": exit_code, "duration_s": round(time.monotonic() - started, 2), **counts,
+         "node_missing": False, "output_tail": output[-4000:]}
+    return consistent(r) if r["total"] or exit_code != 0 else r
+
+
+def _parse_node_junit(path: Path, root: Path) -> dict:
+    """node's junit: <testcase name classname file> nested in <testsuite>s (a describe block). A case
+    is named "<file relative to the copy>::<suite> > <test name>", so a done check's id in the test
+    name (dc3) is matched like pytest's test_dc3_..."""
+    counts = {"total": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "cases": []}
+    if not path.exists():
+        return counts
+
+    def walk(el, trail: list[str]) -> None:
+        for child in el:
+            if child.tag == "testsuite":
+                walk(child, [*trail, child.get("name") or ""])
+            elif child.tag == "testcase":
+                outcome, message = "passed", ""
+                for tag in ("failure", "error", "skipped"):
+                    sub = child.find(tag)
+                    if sub is not None:
+                        outcome = {"failure": "failed", "error": "errors", "skipped": "skipped"}[tag]
+                        message = (sub.get("message") or "")[:300]
+                        break
+                if outcome == "passed" and child.get("failure"):
+                    outcome, message = "failed", child.get("failure")[:300]
+                f = child.get("file") or ""
+                try:
+                    f = Path(f).resolve().relative_to(root.resolve()).as_posix()
+                except (ValueError, OSError):
+                    f = Path(f).name
+                counts["total"] += 1
+                counts[outcome] += 1
+                counts["cases"].append({"name": f"{f}::" + " > ".join([*filter(None, trail), child.get("name") or ""]),
+                                        "outcome": "error" if outcome == "errors" else outcome, "message": message})
+    walk(ET.parse(path).getroot(), [])
+    return counts
+
+
 def isolated_pytest(folder: Path, targets: list[str], scratch: Path, *, skip: set[str],
                     timeout_s: int = 300, name: str = "hidden") -> dict:
     """safe_pytest for tests WE trust (hidden acceptance tests): they run in a pytest process

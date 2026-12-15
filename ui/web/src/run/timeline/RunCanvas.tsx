@@ -18,7 +18,7 @@ function nodeTone(status?: string): "ok" | "err" | "warn" | "live" | "neutral" {
   if (!status) return "neutral";
   if (["PASS", "done", "ok"].includes(status)) return "ok";
   if (["FAIL", "failed", "guard_blocked"].includes(status) || /error|denied|blocked/.test(status)) return "err";
-  if (["needs_human", "over_budget", "need_change"].includes(status)) return "warn";
+  if (["needs_human", "over_budget", "budget_short", "need_change"].includes(status)) return "warn";
   if (status === "running") return "live";
   return "neutral";
 }

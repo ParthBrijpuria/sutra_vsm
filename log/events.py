@@ -48,6 +48,8 @@ OUR_EVENTS = {
     # Stage 5: restructuring during the run (docs/stage5_plan.md). Names fixed in step 1: the UI builds on them.
     "health_signal", "diagnosis", "restructure_proposed", "restructure_checked", "restructure_applied",
     "restructure_rolled_back", "unit_paused", "unit_resumed",
+    # One mode (docs/one_mode_plan.md, 62fd9a8d fixes): a fix task/child the fix round had no budget for
+    "fix_skipped",
 }
 # The VSM function each kernel event belongs to (used by viewers; S2 isn't needed by one unit).
 VSM_OF = {
@@ -73,6 +75,7 @@ VSM_OF = {
     "budget_moved": "S3", "s4_action_failed": "S5",
     "health_signal": "S3", "diagnosis": "S4", "restructure_proposed": "S4", "restructure_checked": "S5",
     "restructure_applied": "S3", "restructure_rolled_back": "S3", "unit_paused": "S3", "unit_resumed": "S3",
+    "fix_skipped": "S3",
 }
 PURPOSE_VSM = {"charter": "S5", "work": "S1", "review": "S3*", "plan": "S3", "task": "S1", "decide": "S2",
                "activities": "S4", "drivers": "S4", "contract": "S5", "registry": "S2", "renegotiate": "S3",

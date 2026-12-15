@@ -8,7 +8,7 @@ export type Tone = "ok" | "warn" | "err" | "live" | "neutral";
 
 const TONES: Record<string, Tone> = {
   done: "ok", ok: "ok", passed: "ok",
-  needs_human: "warn", over_budget: "warn", out_of_turns: "warn", bad_answer: "warn", usage_limited: "warn",
+  needs_human: "warn", over_budget: "warn", budget_short: "warn", out_of_turns: "warn", bad_answer: "warn", usage_limited: "warn",
   failed: "err", timed_out: "err", auth_error: "err", infra_error: "err", cancelled: "err", guard_blocked: "err",
   running: "live",
 };
@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   running: "Running",
   needs_human: "Needs your answer",
   over_budget: "Over budget",
+  budget_short: "Budget too short",
   out_of_turns: "Out of turns",
   bad_answer: "Unusable answer",
   usage_limited: "Usage limit hit",
@@ -53,7 +54,7 @@ export function statusLabel(status: string | null | undefined): string {
 
 /** Every status the UI knows, for filters and the style guide. */
 export const ALL_STATUSES = [
-  "running", "done", "ok", "passed", "needs_human", "over_budget", "out_of_turns", "bad_answer", "usage_limited",
+  "running", "done", "ok", "passed", "needs_human", "over_budget", "budget_short", "out_of_turns", "bad_answer", "usage_limited",
   "failed", "timed_out", "auth_error", "infra_error", "cancelled", "guard_blocked",
 ] as const;
 
