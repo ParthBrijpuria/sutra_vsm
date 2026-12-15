@@ -53,7 +53,7 @@ def test_a_false_success_is_caught_by_the_parents_spot_check_with_evidence(root)
 def test_a_child_out_of_budget_gets_no_carve_and_raises_budget_exhausted_to_its_parent(root):
     ctx, eng = root(budget=0.5)
     r = run_child(ctx, spec(usd=0.8))
-    assert r.status in (UnitStatus.over_budget, UnitStatus.guard_blocked) and not eng.specs
+    assert r.status in (UnitStatus.budget_short, UnitStatus.guard_blocked) and not eng.specs
     assert routed(ctx) == [("budget_exhausted", r.unit_id, ctx.unit_id)]  # the parent that carves handles it
     assert not ctx.ledger.reserved
     assert r.unit_id not in tree_of(ctx).units and r.unit_id not in table_of(ctx).rows
@@ -68,7 +68,7 @@ def test_a_nested_carve_refusal_starts_at_the_refusing_parent(root):
     parent = replace(ctx, unit_id=parent_id, parent_unit_id=ctx.unit_id, depth=1, ledger=Ledger(0.5, 20, 100),
                      log=tree.log.for_unit(parent_id, ctx.unit_id))
     result = run_child(parent, spec(usd=0.8))
-    assert result.status == UnitStatus.over_budget
+    assert result.status == UnitStatus.budget_short
     assert routed(ctx) == [("budget_exhausted", result.unit_id, parent_id)]
     assert result.unit_id not in tree.units and result.unit_id not in table_of(ctx).rows
 

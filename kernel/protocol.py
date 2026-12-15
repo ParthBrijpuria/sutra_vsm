@@ -93,7 +93,7 @@ def restore_carves(ctx):
                     if refusal is not None:
                         from kernel.unit import UnitStatus
                         from kernel.unit_runner import UnitStop
-                        raise UnitStop(UnitStatus.over_budget, refusal[1])
+                        raise UnitStop(UnitStatus.budget_short, refusal[1])
 
 
 def _unit_spec(tree, uid):

@@ -86,7 +86,7 @@ def test_a_child_can_not_spend_past_its_carve_out(parent, monkeypatch):
 def test_a_parent_can_not_carve_more_than_it_has(parent):
     ctx, eng = parent(budget=0.5)
     r = run_child(ctx, spec(usd=0.8))
-    assert r.status == UnitStatus.over_budget and "doesn't fit" in r.detail
+    assert r.status == UnitStatus.budget_short and "doesn't fit" in r.detail
     assert not eng.specs
 
 

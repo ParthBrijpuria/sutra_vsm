@@ -256,7 +256,7 @@ def run_child(parent: "Ctx", spec: ChildSpec, registry: bytes | None = None, liv
             parent.log.ours("guard_blocked", why, kind="scope", unit_id=uid, reason=why)
         kind = "unsafe_action" if denied else "budget_exhausted"
         alarms.signal(parent, kind, why, unit_id=uid, action="carve refused", refusal=True)
-        status = UnitStatus.guard_blocked if denied else UnitStatus.over_budget
+        status = UnitStatus.guard_blocked if denied else UnitStatus.budget_short  # a share it couldn't reserve, not an overspend
         rep = {"unit_id": uid, "status": status.value, "open_issues": [why]}
         return ChildResult(spec.cid, uid, status, why, rep)
     ledger = Ledger(budget_usd=held["usd"], budget_turns=held["turns"], budget_s=parent.ledger.left_s())

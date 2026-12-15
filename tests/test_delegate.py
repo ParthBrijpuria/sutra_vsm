@@ -392,9 +392,11 @@ def test_the_same_plan_and_finishes_give_the_same_starts():
     assert drive() == drive() == [("T1", "W1"), ("T2", "W2"), ("T3", "W1")]  # lowest free lane
 
 
-def test_no_budget_for_a_share_means_waiting_then_over_budget(denv):
+def test_no_budget_for_a_share_means_waiting_then_budget_short(denv):
     out, events, _ = denv(cost={"plan": 1.9})  # the goal's budget is $2: almost nothing left after planning
-    assert out.status == UnitStatus.over_budget
+    assert out.status == UnitStatus.budget_short  # not spent: a share just can't be reserved (62fd9a8d)
+    assert out.detail.startswith("not enough budget left for a task's share (usd: $0.0")
+    assert of(events, "task_waiting")[0].data["resource"] == "usd"
     assert of(events, "task_waiting") and not of(events, "task_started")
 
 
@@ -575,7 +577,7 @@ def test_budget_running_out_mid_graph_stops_before_the_next_start(denv):
         time.sleep(0.5)  # T2 finishes first; when T1 finishes, T3 can't get a share
         return honest_task_worker()(spec, n, emit)
     out, events, _ = denv(default_handlers(task_result=by_task({"T1": t1})), cost={"task_result": 0.95})
-    assert out.status == UnitStatus.over_budget
+    assert out.status == UnitStatus.budget_short and "usd:" in out.detail
     assert [e.task_id for e in of(events, "task_started")] == ["T1", "T2"]
     assert [e.task_id for e in of(events, "task_waiting")] == ["T3"]
     tg = json.loads((config.RUNS / out.run_id / "taskgraph.json").read_text())

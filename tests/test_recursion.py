@@ -58,7 +58,7 @@ def test_a_nested_carve_comes_out_of_the_parents_carve_never_the_run_pool(root):
     ctx, _ = root(budget=5.0, depth=1)  # a child unit with $5 carved for it
     ctx.ledger.budget_usd = 0.6  # ... of which only $0.6 is its own
     r = run_child(ctx, spec(usd=0.8))  # its child asks for more than it has
-    assert r.status == UnitStatus.over_budget and "doesn't fit" in r.detail
+    assert r.status == UnitStatus.budget_short and "doesn't fit" in r.detail
     assert not of(ctx, "budget_carved")
 
 

@@ -286,8 +286,12 @@ class Unfolding:
                               reason="not enough money left after the contracts for the children's minimum")
             alarms.signal(self.ctx, "budget_exhausted", "not enough money for the children's minimum",
                           action="unfold refused")
-            raise UnitStop(UnitStatus.failed, f"unfold: ${low[0].usd} per child after the contracts is below the "
-                                              f"minimum ${self.cfg['min_child_usd']}")
+            # A child's share can't be reserved, though the budget isn't spent: budget_short.
+            from kernel.delegate import budget_stop
+            needs = self.cfg["min_child_usd"] * k / (1 - self.cfg["parent_reserve"])
+            raise budget_stop(led, f"unfold: ${low[0].usd} per child after the contracts is below the minimum "
+                                   f"${self.cfg['min_child_usd']}: not enough budget left for a child's share "
+                                   f"(usd: ${usd:.2f} left, needs ${needs:.2f})")
 
     def _submit(self, pool, sp):
         import time
@@ -483,6 +487,34 @@ class Unfolding:
         return ChildSpec(sp.cid, ch, sp.owns, usd, turns, title=sp.title, mode=mode, note=note,
                          attempt=sp.attempt + 1, sources=list(sp.sources), seed=dict(seed or {}),
                          share_usd=sp.share_usd)
+
+    def _size_fixes(self, targets: dict[str, list[str]], round_: int) -> list:
+        """A fix round's child specs, sized from what is left (delegate.split_fixes): one audit's
+        reserve is held back, the rest is split over the fix children in money AND turns, none above
+        its first share, none below the floor (min_child_usd; MIN_TASK_TURNS + one audit's turns). If not all reach it,
+        the children with the most problems run and the rest are logged as fix_skipped."""
+        from kernel.delegate import MIN_TASK_TURNS, AUDIT_RESERVE_TURNS, short_detail, split_fixes
+        led = self.ctx.ledger
+        order = list(self.specs)
+        floor_turns = MIN_TASK_TURNS + AUDIT_RESERVE_TURNS  # a fix child: one work call and its own audit
+        shares, skipped, self.fix_short = split_fixes(targets, led.left_usd(), led.left_turns(),
+                                                      floor_usd=self.cfg["min_child_usd"], floor_turns=floor_turns,
+                                                      order=order)
+        for c in skipped:
+            self.ctx.log.ours("fix_skipped", f"{self.uid(c)}: fix skipped · {short_detail(self.fix_short)}"[:120],
+                              round=round_, unit_id=self.uid(c), problems=targets[c],
+                              reason=short_detail(self.fix_short), **self.fix_short)
+        fixes = []
+        for c, (usd, turns) in shares.items():
+            sp = self._respec(self.specs[c], "The parent's whole-result audit failed on your part:\n" +
+                              "\n".join(f"- {x}" for x in targets[c]) + "\nFix it in your own paths and run "
+                              "the tests.", mode="execute", cap=self.specs[c].share_usd)
+            if usd is not None:
+                sp.usd = min(usd, sp.share_usd) if sp.share_usd is not None else usd
+            sp.turns = turns
+            sp.charter.budget.usd, sp.charter.budget.turns = sp.usd, sp.turns
+            fixes.append(sp)
+        return fixes
 
     def _merge(self, r) -> None:
         """Copy a done child's owned changes into the parent's work, under the manifest."""
@@ -875,6 +907,7 @@ class Unfolding:
         import threading
         from concurrent.futures import ThreadPoolExecutor
         from kernel.child import REGISTRY_FILE
+        from kernel.delegate import budget_stop, short_detail
         from kernel.guard import EscapeWatch
         from kernel.unit import UnitStatus
         from kernel.unit_runner import NeedsHuman, UnitStop
@@ -936,19 +969,17 @@ class Unfolding:
                                  fix_units=[{"unit_id": ctx.unit_id if c == PARENT else self.uid(c), "problems": p,
                                              **({"paths": sorted(self.parent_paths)} if c == PARENT else {})}
                                             for c, p in targets.items()])
+                    parent_fixed = False
                     if PARENT in targets:
-                        self._parent_fix(targets.pop(PARENT), sorted(self.parent_paths), why=f"round {round_ + 1}")
+                        parent_fixed = self._parent_fix(targets.pop(PARENT), sorted(self.parent_paths),
+                                                        why=f"round {round_ + 1}")
                     self.cfg["child_retries"] = 0  # a fix run that fails isn't retried or absorbed:
                     self.cfg["absorb_max_checks"] = 0  # the next audit decides
-                    fixes = [self._respec(self.specs[c], "The parent's whole-result audit failed on your part:\n" +
-                                          "\n".join(f"- {x}" for x in p) + "\nFix it in your own paths and run "
-                                          "the tests.", mode="execute", cap=self.specs[c].share_usd)
-                             for c, p in targets.items()]
-                    for sp in fixes:  # the free money split between them, none above its first share
-                        if ctx.ledger.left_usd() is not None:
-                            sp.usd = round(ctx.ledger.left_usd() * (1 - self.cfg["parent_reserve"]) / len(fixes), 4)
-                            sp.usd = min(sp.usd, sp.share_usd) if sp.share_usd is not None else sp.usd
-                        sp.charter.budget.usd = sp.usd
+                    fixes = self._size_fixes(targets, round_ + 1)
+                    if targets and not fixes and not parent_fixed:
+                        alarms.signal(ctx, "budget_exhausted", "no fix child can start", action="fix round skipped")
+                        alarms.poll(ctx)
+                        raise budget_stop(ctx.ledger, short_detail(self.fix_short, "a fix child's share"))
                     if fixes:
                         self.audit_round = round_ + 1
                         self._run_children(fixes, pool)
