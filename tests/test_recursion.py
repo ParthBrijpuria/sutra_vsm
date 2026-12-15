@@ -248,3 +248,14 @@ def test_a_child_at_max_depth_never_gets_an_unfold_candidate(root, monkeypatch):
                       depth_left=0)
     assert d.chosen != "unfold" and all(any(r["rule"] == "depth left" and not r["passed"] for r in c["rules"])
                                         for c in d.candidates if c["kind"] == "unfold")
+
+
+def test_the_tree_is_reachable_by_run_id_until_the_run_closes(root):
+    from kernel.tree import live_tree
+
+    ctx, _ = root()
+    tree = tree_of(ctx)
+    assert live_tree(ctx.run_id) is tree
+    tree.close()
+    assert live_tree(ctx.run_id) is None
+    tree.close()  # closing twice is harmless
