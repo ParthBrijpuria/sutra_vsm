@@ -2,6 +2,7 @@
 .rd-reg { display: grid; gap: var(--s-10); grid-template-columns: minmax(0, 1fr); }
 .rd-reg-stack { display: grid; gap: var(--s-4); min-width: 0; }
 .rd-reg-tools { display: flex; gap: var(--s-2); align-items: center; }
+.rd-reg-tools .ui-select-wrap { width: auto; max-width: 280px; }
 .rd-reg-scroll { overflow-x: auto; min-width: 0; }
 .rd-reg-msg { display: inline; overflow-wrap: anywhere; }
 .rd-reg-state { display: inline-flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; font-size: var(--text-12); }

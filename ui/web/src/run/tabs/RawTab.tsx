@@ -52,7 +52,11 @@ export function RawTab({ id, detail, events }: RunTabProps) {
 function Totals({ calls, events }: { calls: CallRow[]; events: VsmEvent[] }) {
   const o = runOutcome(events);
   const cost = o.cost ?? calls.reduce((n, c) => n + (c.cost_usd ?? 0), 0);
-  const tin = o.tokens?.input_tokens ?? calls.reduce((n, c) => n + (c.tokens_in ?? 0), 0);
+  // Same rule as each call row: input counts uncached + cache-read + cache-write tokens.
+  const t = o.tokens as Record<string, unknown> | undefined;
+  const tin = t?.input_tokens != null
+    ? ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].reduce((n, k) => n + (Number(t[k]) || 0), 0)
+    : calls.reduce((n, c) => n + (c.tokens_in ?? 0), 0);
   const tout = o.tokens?.output_tokens ?? calls.reduce((n, c) => n + (c.tokens_out ?? 0), 0);
   const turns = o.turns ?? calls.reduce((n, c) => n + (c.turns ?? 0), 0);
   const time = calls.reduce((n, c) => n + (c.duration_s ?? 0), 0);

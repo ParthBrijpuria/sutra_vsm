@@ -1,7 +1,9 @@
 /* Timeline tab (part D, prefix rd-). Full-bleed tab: keep a readable max width for the list. */
 .rd-tl { display: grid; gap: var(--s-4); min-width: 0; }
 .rd-tl-bar { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-.rd-tl-search { width: min(280px, 100%); }
+/* src/ui inputs fill their container by default; in a toolbar they size to content. */
+.rd-tl-bar .rd-tl-search { width: min(280px, 100%); }
+.rd-tl-bar .ui-select-wrap { width: auto; max-width: 280px; }
 .rd-tl-count { font-size: var(--text-12); color: var(--fg-muted); }
 .rd-tl-list { display: grid; gap: var(--s-5); min-width: 0; }
 .rd-tl-group { display: grid; gap: 0; min-width: 0; padding-left: calc(var(--rd-depth, 0) * var(--s-4)); }

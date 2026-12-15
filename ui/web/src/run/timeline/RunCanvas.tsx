@@ -1,7 +1,7 @@
 // Timeline · Canvas view (DESIGN.md §4.5): the event graph from lib/canvas.ts (units, calls,
 // audits, retries, the task DAG of delegate units) drawn with v2 tokens. Clicking a node opens an
 // inspector with its events; an event opens the same detail as the List view.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowLeft, Workflow } from "lucide-react";
@@ -73,6 +73,22 @@ function StageNode({ data: d }: NodeProps<FlowNode>) {
 }
 const nodeTypes = { stage: StageNode };
 
+/** Below this zoom a fitted graph is unreadable, so a big run opens at READABLE_ZOOM on its start
+ * (top-left) instead; the minimap and Controls still reach the rest. */
+const MIN_FIT_ZOOM = 0.5;
+const READABLE_ZOOM = 0.8;
+function openView(nodes: { parentId?: string; position: { x: number; y: number }; width?: number; height?: number }[], area: HTMLElement | null) {
+  const top = nodes.filter((n) => !n.parentId);
+  if (!top.length || !area) return null;
+  const minX = Math.min(...top.map((n) => n.position.x));
+  const minY = Math.min(...top.map((n) => n.position.y));
+  const maxX = Math.max(...top.map((n) => n.position.x + (n.width ?? 0)));
+  const maxY = Math.max(...top.map((n) => n.position.y + (n.height ?? 0)));
+  const fit = Math.min(area.clientWidth / Math.max(1, maxX - minX), area.clientHeight / Math.max(1, maxY - minY)) * 0.92;
+  if (fit >= MIN_FIT_ZOOM) return null;
+  return { x: 24 - minX * READABLE_ZOOM, y: 24 - minY * READABLE_ZOOM, zoom: READABLE_ZOOM };
+}
+
 export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmEvent[]; unit?: Unit | null }) {
   const graph = useMemo(() => eventsToGraph(events, unit), [events, unit]);
   const { resolved } = useTheme();
@@ -80,6 +96,7 @@ export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmE
   const [filter, setFilter] = useState("");
   const [selected, select] = useState("");
   const [eventSeq, setEventSeq] = useState<number | null>(null);
+  const area = useRef<HTMLDivElement>(null);
   const current = graph.nodes.find((n) => n.id === selected);
   const workers = graph.calls.filter((e) => ["work", "task"].includes(e.data?.purpose));
   const counts: Record<string, number> = { ...graph.counts, S1: workers.length };
@@ -111,7 +128,7 @@ export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmE
         </div>
         {workers[0] && <span className="ui-faint rd-cv-worker">S1 worker · <span className="ui-mono">{workers[0].data?.model}</span></span>}
       </div>
-      <div className="rd-cv-area">
+      <div className="rd-cv-area" ref={area}>
         <ReactFlow
           key={String(collapsed) + nodes.length + (unit?.taskgraph ? "dag" : "")}
           nodes={nodes}
@@ -121,6 +138,10 @@ export function RunCanvas({ runId, events, unit }: { runId: string; events: VsmE
           fitView
           fitViewOptions={{ padding: 0.08, maxZoom: 1.1 }}
           minZoom={0.1}
+          onInit={(rf) => {
+            const v = openView(nodes, area.current);
+            if (v) requestAnimationFrame(() => rf.setViewport(v));
+          }}
           nodesDraggable={false}
           nodesConnectable={false}
           onNodeClick={(_, n) => { select(n.id); setEventSeq(null); }}
