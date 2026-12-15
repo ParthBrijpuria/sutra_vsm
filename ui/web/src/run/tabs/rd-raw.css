@@ -5,7 +5,7 @@
 .rd-raw-what { overflow-wrap: anywhere; font-size: var(--text-13); }
 .rd-raw-log { display: grid; gap: var(--s-4); min-width: 0; }
 .rd-raw-log > .ui-btn { width: fit-content; }
-.rd-raw-header { display: grid; gap: var(--s-4); padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
+.rd-raw-header { display: grid; gap: var(--s-4); padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
 .rd-raw-list summary, .rd-raw-json summary { cursor: pointer; color: var(--fg-muted); font-size: var(--text-13); width: fit-content; }
 .rd-raw-list ul { margin: var(--s-2) 0 0; padding: 0 0 0 var(--s-4); display: grid; gap: 2px; font-size: var(--text-12); max-height: 240px; overflow: auto; }
 .rd-raw-json[open] summary { margin-bottom: var(--s-2); }
@@ -30,4 +30,9 @@
 @media (max-width: 719px) {
   .rd-raw-ev summary { grid-template-columns: 48px minmax(0, 1fr) auto; }
   .rd-raw-type { display: none; }
+}
+
+/* v3: a status is an outlined pill with a bare state dot (like StatusBadge), not a tinted chip */
+:is(.rd-reg, .rd-raw) .ui-badge:has(> .ui-dot) {
+  color: var(--fg); background: transparent; border-color: var(--border-strong); border-radius: var(--r-full); padding: 0 10px 0 8px;
 }

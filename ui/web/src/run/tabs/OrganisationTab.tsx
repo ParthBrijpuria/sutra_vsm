@@ -114,7 +114,7 @@ export function OrganisationTab({ id, detail, events }: RunTabProps) {
           options={[{ value: "tree", label: "Tree" }, { value: "graph", label: "Graph" }]} />
         <SearchInput size="sm" placeholder="Search units" aria-label="Search units" value={filter} onChange={(e) => setFilter(e.target.value)} wrapperClassName="rc-search" />
         <span className="rc-spacer" />
-        <span className="rc-muted rc-small ui-mono" data-testid="org-facts">
+        <span className="rc-muted rc-small" data-testid="org-facts">
           {idx.version ? `v${idx.version} · ` : ""}{idx.list.length} {idx.list.length === 1 ? "unit" : "units"}{depth ? ` · depth ${depth}` : ""}
         </span>
       </div>
@@ -156,14 +156,14 @@ function InterfacesSection({ idx, events }: { idx: ReturnType<typeof indexUnits>
   const reg = root.org?.registry;
   if (reg) {
     return (
-      <RcCard title="Interfaces" right={<span className="rc-muted rc-small ui-mono">registry v{reg.version} · {reg.interfaces.length} agreed</span>}>
+      <RcCard title="Interfaces" right={<span className="rc-muted rc-small">registry v{reg.version} · {reg.interfaces.length} agreed</span>}>
         <RegistryView registry={reg} events={events} root={root.unit_id} />
       </RcCard>
     );
   }
   if (root.s2) {
     return (
-      <RcCard title="Interfaces" right={<span className="rc-muted rc-small ui-mono">S2 v{root.s2.interfaces_version}</span>}>
+      <RcCard title="Interfaces" right={<span className="rc-muted rc-small">S2 v{root.s2.interfaces_version}</span>}>
         <Label>Agreed between tasks before they ran</Label>
         <InterfaceList items={root.s2.interfaces} />
       </RcCard>

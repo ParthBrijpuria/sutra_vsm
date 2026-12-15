@@ -16,7 +16,7 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd
 
 function toneVar(status: string): string {
   const t = statusTone(status === "pending" ? "pending" : status);
-  return t === "ok" ? "var(--ok)" : t === "warn" ? "var(--warn)" : t === "err" ? "var(--err)" : t === "live" ? "var(--accent)" : "var(--fg-faint)";
+  return t === "ok" ? "var(--ok)" : t === "warn" ? "var(--warn)" : t === "err" ? "var(--err)" : t === "live" ? "var(--ok)" : "var(--fg-faint)";
 }
 
 /** Props that make an SVG element a hoverable / clickable / focusable box. */

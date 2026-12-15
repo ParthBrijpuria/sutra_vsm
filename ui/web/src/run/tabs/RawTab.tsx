@@ -7,13 +7,14 @@ import type { RunDetail, VsmEvent } from "../../api";
 import { fmtCost, fmtTokens } from "../../ui/format";
 import {
   Badge, Button, Callout, CodeBlock, Duration, EmptyState, Icon, IconButton, KeyValue, Money, SearchInput, Section, Select, Sheet, Skeleton,
-  StatusBadge, Stat, Table, Tokens, type Column,
+  STag, StatusBadge, Stat, Table, Tokens, type Column,
 } from "../../ui";
 import { permissionText } from "../RunDetails";
 import { EventDetail, rawCallHref } from "../EventDetail";
 import { callRows, GUARD_TYPES, type CallRow } from "../lib/calls";
 import { eventAction, eventSummary, shortUnit } from "../lib/events";
 import { runOutcome } from "../../lib/timeline";
+import { STAGS, type STag as Tag } from "../../lib/stag";
 import type { RunTabProps } from "../types";
 import "./rd-raw.css";
 
@@ -63,10 +64,10 @@ function Totals({ calls, events }: { calls: CallRow[]; events: VsmEvent[] }) {
   const time = calls.reduce((n, c) => n + (c.duration_s ?? 0), 0);
   return (
     <div className="ui-stat-grid" role="group" aria-label="Run totals">
-      <Stat label="Calls" value={<span className="ui-mono">{calls.length}</span>} sub={`${calls.filter((c) => c.status && c.status !== "ok").length} not ok`} />
+      <Stat label="Calls" value={calls.length} sub={`${calls.filter((c) => c.status && c.status !== "ok").length} not ok`} />
       <Stat label="Cost (est.)" value={<span className="ui-mono">{fmtCost(cost)}</span>} />
       <Stat label="Tokens in / out" value={<span className="ui-mono">{fmtTokens(tin)} / {fmtTokens(tout)}</span>} sub="input includes cache" />
-      <Stat label="Turns · agent time" value={<span className="ui-mono">{turns}</span>} sub={<Duration seconds={time} />} />
+      <Stat label="Turns · agent time" value={turns} sub={<Duration seconds={time} />} />
     </div>
   );
 }
@@ -78,7 +79,8 @@ function CallsTable({ calls, multiUnit, onOpen }: { calls: CallRow[]; multiUnit:
     { key: "purpose", header: "Purpose", cell: (c) => (
       <span className="rd-raw-purpose">{c.purpose}{c.round != null && <span className="ui-faint"> · R{c.round}</span>}{c.task_id && <span className="ui-faint ui-mono"> · {c.task_id}{c.worker ? "/" + c.worker : ""}</span>}</span>
     ), sortValue: (c) => c.purpose },
-    { key: "vsm", header: "VSM", mono: true, cell: (c) => c.vsm ? <span title={c.vsmInferred ? "inferred from the purpose" : undefined}>{c.vsm}</span> : <span className="ui-faint">–</span>, sortValue: (c) => c.vsm },
+    { key: "vsm", header: "VSM", cell: (c) => c.vsm ? (isTag(c.vsm) ? <STag tag={c.vsm} title={c.vsmInferred ? `${c.vsm} · inferred from the purpose` : undefined} />
+      : <span title={c.vsmInferred ? "inferred from the purpose" : undefined}>{c.vsm}</span>) : <span className="ui-faint">–</span>, sortValue: (c) => c.vsm },
     { key: "model", header: "Engine · model", mono: true, hideOnMobile: true, cell: (c) => [c.engine, c.model].filter(Boolean).join(" · ") || "–" },
     { key: "turns", header: "Turns", numeric: true, cell: (c) => c.turns ?? "–", sortValue: (c) => c.turns },
     { key: "cost", header: "Cost", numeric: true, cell: (c) => <Money value={c.cost_usd} />, sortValue: (c) => c.cost_usd },
@@ -88,6 +90,8 @@ function CallsTable({ calls, multiUnit, onOpen }: { calls: CallRow[]; multiUnit:
   return <Table columns={cols} rows={calls} rowKey={(c) => c.call_id} caption="Calls" onRowClick={onOpen} dense
     empty={<EmptyState title="No model calls yet." compact />} />;
 }
+
+const isTag = (v: string): v is Tag => (STAGS as string[]).includes(v);
 
 const LOG_LINES = 1500;
 

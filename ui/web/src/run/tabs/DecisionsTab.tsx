@@ -38,12 +38,12 @@ export function DecisionsTab({ id, detail, events }: RunTabProps) {
         {DECISION_FILTERS.map((f) => (
           <button key={f.id} type="button" className={"rc-chip" + (filter === f.id ? " is-active" : "")} aria-pressed={filter === f.id}
             disabled={f.id !== "all" && !counts[f.id]} onClick={() => setQuery({ kind: f.id === "all" ? null : f.id })}>
-            {f.label}<span className="rc-chip-count ui-mono">{counts[f.id] ?? 0}</span>
+            {f.label}<span className="rc-chip-count">{counts[f.id] ?? 0}</span>
           </button>
         ))}
       </div>
       {!cards.length ? (
-        <EmptyState icon={Scale} title="No decisions recorded yet." description="Each unit's choice, S2, S4/S5 and restructures appear here as they happen." />
+        <EmptyState icon={Scale} title="No decisions recorded yet." description="Each unit's choices, agreements, rulings and changes of structure appear here as they happen." />
       ) : !shown.length ? (
         <EmptyState compact icon={Scale} title="No decisions of this kind." />
       ) : (
@@ -62,17 +62,17 @@ function Shell({ kind, tag, title, unit, by, outcome, time, children, ctx, testi
     <article className="rc-dcard" data-testid={testid} data-stag={tag}>
       <header className="rc-dcard-head">
         <div className="rc-dcard-title">
-          <STag tag={tag} />
-          <span className="rc-dcard-kind">{kind}</span>
           <span className="rc-dcard-name">{title}</span>
-          {unit && <a className="rc-unit-link ui-mono" href={runHref(ctx.id, "organisation", { unit })}>{shortUnit(unit, ctx.root)}</a>}
         </div>
-        <div className="rc-dcard-right">
-          {by && <span className="rc-by">decided by {by}</span>}
-          {outcome}
-          {time && <span className="rc-faint rc-small"><RelTime value={time} /></span>}
-        </div>
+        <div className="rc-dcard-right">{outcome}</div>
       </header>
+      <div className="rc-dcard-meta">
+        <STag tag={tag} />
+        <span className="rc-dcard-kind">{kind}</span>
+        {unit && <a className="rc-unit-link ui-mono" href={runHref(ctx.id, "organisation", { unit })}>{shortUnit(unit, ctx.root)}</a>}
+        {by && <span className="rc-by">decided by {by}</span>}
+        {time && <span className="rc-faint"><RelTime value={time} /></span>}
+      </div>
       {children && <div className="rc-dcard-body">{children}</div>}
     </article>
   );
@@ -90,7 +90,7 @@ function DecisionView({ card: c, ctx }: { card: DecisionCard; ctx: Ctx }) {
     case "child": {
       const d = c.event.data;
       return (
-        <Shell kind="Child unit" tag={stagOf(c.event)} title="Child failed" unit={c.unit} by={who(c.event.unit_id, ctx)} ctx={ctx} time={c.time}
+        <Shell kind="Child unit" tag={stagOf(c.event)} title="A child unit failed" unit={c.unit} by={who(c.event.unit_id, ctx)} ctx={ctx} time={c.time}
           outcome={<Badge tone={d.action === "retry" ? "warn" : "err"} dot>{d.action === "retry" ? "Retry" : d.action === "absorb" ? "Absorbed" : "Failed"}</Badge>}>
           <p className="rc-p">{decisionText(d)}</p>
           {d.reason && <p className="rc-small rc-muted">Rule · {d.reason}</p>}

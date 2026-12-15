@@ -93,8 +93,8 @@ export function OrgGraph({ idx, selected, task, paused, onSelect }: {
       for (const c of u.org?.orggraph?.channels ?? []) {
         if (!c.kind.startsWith("interface:")) continue;
         edges.push({ id: `i-${c.from}-${c.to}-${c.kind}`, source: c.from, target: c.to, type: "straight", animated: false,
-          label: c.kind.slice(10), labelStyle: { fill: "var(--accent)", fontSize: 11 }, labelBgStyle: { fill: "var(--surface)" },
-          style: { stroke: "var(--accent)" }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--accent)" } });
+          label: c.kind.slice(10), labelStyle: { fill: "var(--fg-muted)", fontSize: 11 }, labelBgStyle: { fill: "var(--surface)" },
+          style: { stroke: "var(--fg-muted)" }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--fg-muted)" } });
       }
     }
     dagre.layout(g);

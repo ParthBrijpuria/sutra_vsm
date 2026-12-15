@@ -8,7 +8,7 @@ import { zoom as d3zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from "
 import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, SkipForward, ZoomIn, ZoomOut } from "lucide-react";
 import { useQuery } from "../../lib/router";
 import { STAG_NAME, stagVar, type STag } from "../../lib/stag";
-import { Badge, Button, Icon, IconButton, Skeleton, Tooltip } from "../../ui";
+import { Badge, Button, Dot, Icon, IconButton, Skeleton, Tooltip } from "../../ui";
 import type { RunTabProps } from "../types";
 import { buildCaption } from "./caption";
 import { choiceSentence, TOOL_LABEL } from "./choice";
@@ -342,7 +342,7 @@ export function VsmTab({ id, detail, events, live }: RunTabProps) {
         {contract && (
           <Tooltip content={String(detail.header?.note ?? "Not a recording")}><span><Badge tone="warn">Contract sample</Badge></span></Tooltip>
         )}
-        {live && k == null && <Badge tone="live">Live</Badge>}
+        {live && k == null && <span className="vsm-live"><Dot tone="live" />Live</span>}
       </div>
       <p className="vsm-caption" data-testid="vsm-caption">{buildCaption(model, unit.id)}</p>
 
@@ -527,7 +527,7 @@ function Replay({ k, K, playing, live, label, setK, setPlaying }: {
       </div>
       <div className="vsm-replay-row">
         <Button size="sm" icon={<Icon icon={ChevronLeft} size={14} />} disabled={k <= 0} onClick={() => { setPlaying(false); go(k - 1); }}>Previous</Button>
-        <Button size="sm" variant="primary" icon={<Icon icon={playing ? Pause : Play} size={14} />}
+        <Button size="sm" icon={<Icon icon={playing ? Pause : Play} size={14} />}
           onClick={() => {
             if (playing) { setPlaying(false); return; }
             if (k >= K) setK(() => 0);
@@ -535,7 +535,7 @@ function Replay({ k, K, playing, live, label, setK, setPlaying }: {
           }}>{playing ? "Pause" : "Play"}</Button>
         <Button size="sm" icon={<Icon icon={ChevronRight} size={14} />} disabled={k >= K} onClick={() => { setPlaying(false); go(k + 1); }}>Next</Button>
         <IconButton label="Latest" icon={<Icon icon={SkipForward} size={14} />} disabled={k >= K} onClick={() => { setPlaying(false); go(K); }} />
-        <span className="vsm-step ui-mono">Step {k} of {K}{live ? " · following live" : ""}</span>
+        <span className="vsm-step">Step {k} of {K}{live ? " · following live" : ""}</span>
         {label && <span className="vsm-step-label" title={label}>{label}</span>}
       </div>
     </div>
