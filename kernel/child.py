@@ -1,5 +1,6 @@
-"""Stage 3, step 1: a child unit. A normal Stage 2 unit (execute or delegate, never unfold)
-made by its parent, with limits the kernel enforces, not prompt sentences:
+"""Stage 3, step 1: a child unit. A full unit with the same tools as the root (one mode: its agent
+chooses work_myself, hand_out, divide, ask_for_help or raise_alarm; kernel/choice.py), made by its
+parent, with limits the kernel enforces, not prompt sentences:
 
   budget       carved from the parent's ledger (a reservation the parent can't spend); the
                child's own ledger can't go past it; what it doesn't spend goes back
@@ -43,7 +44,8 @@ class ChildSpec:
     usd: float | None
     turns: int | None
     title: str = ""
-    mode: str = "auto"  # execute | delegate | auto (Stage 2 rule); "unfold" is refused
+    mode: str = "auto"  # auto: the child's agent chooses its tool (kernel/choice.py), like any unit;
+    # execute | delegate: a tool the parent forces (a narrowed retry); "unfold" past the depth limit is refused
     note: str | None = None  # a retry's or a fix round's instructions from the parent
     attempt: int = 1
     sources: list[str] = field(default_factory=list)  # its activities' quotes of the parent's goal

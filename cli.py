@@ -1,7 +1,10 @@
 """vsm: the Stage 1 workbench CLI. One unit per run.
 
   vsm run "your goal in plain words" [--engine claude] [--model sonnet] [--keep]
-  vsm run --task demo-01 [--plant-gap] [--mode execute|delegate|unfold|auto]
+  vsm run --task demo-01 [--plant-gap]
+
+There are no modes: every unit's agent chooses for itself (work_myself, hand_out, divide,
+ask_for_help, raise_alarm) and the kernel enforces the hard limits (kernel/choice.py).
   vsm answer <run_id|prefix|last> "your answer"     (a unit waiting with needs_human)
   vsm require <run_id|prefix|last> "new requirement"
   vsm show <run_id|prefix|last> [--follow] [--full] [--diff] [--raw] [--call <call_id prefix>]
@@ -35,12 +38,13 @@ def run(goal: str = typer.Argument(None, help="what you want built, in plain wor
         keep: bool = typer.Option(False, help="keep the temp run folder for inspection"),
         no_check: bool = typer.Option(False, "--no-check", help="skip hidden acceptance tests (demo tasks)"),
         quiet: bool = typer.Option(False, help="don't stream steps while running"),
-        mode: str = typer.Option("auto", help="execute (one worker), delegate (planner + parallel workers), "
-                                              "unfold (child units with their own charters), "
-                                              "or auto (code rules decide; they say why)"),
+        mode: str = typer.Option("auto", hidden=True,  # debug/tests only: forces the root's tool (logged forced)
+                                 help="debug: force the root unit's tool: execute (work_myself), delegate "
+                                      "(hand_out), unfold (divide); auto = the agent chooses"),
         plant_gap: bool = typer.Option(False, "--plant-gap", help="demo tasks: hide one done check's tests "
                                                                   "after the first work round")):
-    """Run one unit (charter -> work -> audit -> report) on a fresh goal or a demo task."""
+    """Give Sutra a goal (or a demo task). The unit writes its charter, chooses how to do the work
+    (itself, parallel tasks, or child units), audits it and reports."""
     from kernel.unit_runner import run_unit_with_retries
     from viewer.show import step_line
 

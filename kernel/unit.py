@@ -31,7 +31,7 @@ class UnitStatus(str, Enum):
 
 # Stage 2 adds plan, task, decide; Stage 3 adds activities, drivers, contract, registry, renegotiate
 Purpose = Literal["charter", "work", "review", "plan", "task", "decide", "activities", "drivers", "contract",
-                  "registry", "renegotiate", "s4", "diagnosis", "restructure"]
+                  "registry", "renegotiate", "s4", "diagnosis", "restructure", "choose"]
 
 
 class Call(BaseModel):

@@ -379,33 +379,18 @@ def _charter(ctx: Ctx) -> charter_mod.Charter:
 
 
 def _choose_mode(ctx: Ctx, charter: charter_mod.Charter):
-    """Step 1 of Stage 2: execute or delegate, by a rule in code (kernel/mode.py)."""
+    """One mode: the unit's agent chooses its tool (work_myself, hand_out, divide, ask_for_help,
+    raise_alarm) from evidence the kernel computes, and the kernel checks it against the hard limits
+    (kernel/choice.py). Returns (Choice with the old mode name, plan) as before."""
+    from kernel import choice as choice_mod
     from kernel.tree import tree_of
-    if ctx.options.get("mode") == "unfold" and not ctx.may_unfold:
+    if ctx.options.get("mode") == "unfold" and not ctx.may_unfold:  # the debug flag can't force past the depth limit
         limit = tree_of(ctx).max_depth
         ctx.log.ours("guard_blocked", f"depth: {ctx.unit_id} may not unfold (depth limit {limit})", kind="depth",
                      reason=f"a unit at depth {ctx.depth} can't create children (max depth {limit})")
         alarms.signal(ctx, "unsafe_action", f"cannot unfold at depth {ctx.depth}", action="unfold refused")
         raise UnitStop(UnitStatus.guard_blocked, f"depth limit: {ctx.unit_id} may not unfold")
-    requested = ctx.options.get("mode") or "auto"
-    size = ctx.task.size if ctx.depth == 0 else None  # a child is sized by its own charter, not the task's
-    choice = mode_mod.choose(requested, size, charter.model_dump(), ctx.task.limits.delegate_min_checks)
-    if ctx.may_unfold:  # Stage 3: the root decides between execute, delegate and unfold
-        from kernel import org
-        decision = org.decide_structure(ctx, charter, choice)
-        if decision.chosen != "delegate":  # the speculative plan isn't used: let it finish, release its money
-            delegate.drop_prefetch(ctx)
-        if decision.chosen == "unfold":
-            choice = mode_mod.Choice("unfold", decision.reason, requested, {**choice.inputs, **decision.inputs})
-            ctx.log.ours("work_mode_chosen", f"unfold: {decision.reason}"[:120], **choice.as_event())
-            return choice, decision
-        if decision.chosen == "execute" and choice.candidate:
-            choice = mode_mod.Choice("execute", decision.reason, requested, {**choice.inputs, **decision.inputs})
-    tg = None
-    if choice.candidate:  # the planner decides the rest (a valid plan with parallel parts)
-        choice, tg = delegate.decide(ctx, charter, choice)
-    ctx.log.ours("work_mode_chosen", f"{choice.mode}: {choice.reason}"[:120], **choice.as_event())
-    return choice, tg
+    return choice_mod.choose(ctx, charter)
 
 
 def _work(ctx: Ctx, prompt: str, round_: int, resume: Call | None) -> tuple[Call, dict | None]:
@@ -550,7 +535,9 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
              listener: Callable[[Event], None] | None = None, attempt: int = 1, retry_of: str | None = None,
              run_id: str | None = None, plant_gap: bool = False, mode: str = "auto") -> Outcome:
     """Run one unit, either on a demo task (`task_id`) or on someone's own words (`goal`):
-    a goal starts from an empty folder and has no hidden acceptance tests."""
+    a goal starts from an empty folder and has no hidden acceptance tests. There are no modes: the
+    unit's agent chooses its tool (kernel/choice.py). `mode` other than "auto" is the hidden debug/test
+    flag that forces a tool (execute -> work_myself, delegate -> hand_out, unfold -> divide)."""
     if (task_id is None) == (goal is None):
         raise ValueError("give exactly one of task_id or goal")
     if mode not in mode_mod.MODES:
@@ -578,7 +565,7 @@ def run_unit(task_id: str | None = None, *, goal: str | None = None, engine: str
     roles = {r: config.role_config(r) for r in ("charter", "reviewer")}
     header = {
         "run_id": run_id, "task": task.id, "title": _title(options["goal"]), "mode": "unit", "unit_id": unit_id,
-        "role": "worker", "work_mode_requested": mode, "has_hidden_tests": task.acceptance.exists(),
+        "role": "worker", "work_mode_requested": "agent" if mode == "auto" else mode, "has_hidden_tests": task.acceptance.exists(),
         "engine": worker_rc.engine, "model_requested": worker_rc.model,
         "roles": {"charter": f"{roles['charter'].engine} {roles['charter'].model}",
                   "worker": f"{worker_rc.engine} {worker_rc.model}",
@@ -636,7 +623,7 @@ def answer_unit(run_id: str, answer: str, *, listener: Callable[[Event], None] |
     if restructure_questions:
         ctx.checkpoint["restructure_answer"] = {"questions": restructure_questions, "answer": answer}
         ctx.checkpoint["use_charter"] = True
-    if any("unit_id" in q and q.get("source") in ("alarm", "s5") for q in state.get("questions", [])):
+    if any("unit_id" in q and q.get("source") in ("alarm", "s5", "chooser") for q in state.get("questions", [])):
         ctx.checkpoint["use_charter"] = True  # also resume alarm pauses saved by older kernels
     if units := ctx.checkpoint.get("units"):
         tree_of(ctx).units.update(units)

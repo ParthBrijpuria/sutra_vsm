@@ -201,12 +201,12 @@ sequenceDiagram
 | Folder | What it does now | Filled later by |
 |---|---|---|
 | `adapters/` | One file per engine (`claude_cli.py`, `codex_cli.py`) plus the shared interface (`base.py`). The only code that builds agent commands | More engines, if any |
-| `kernel/` | Runs a task as one unit (`unit_runner.py`: charter, worker, audit, rework, report) from a free-text goal or a demo task. `runner.py` keeps shared helpers (engines, config guard, run ids). `charter.py` (S5 + grounding), `ledger.py` and `guard.py` (S3), `audit.py` (S3\*), `report.py`, `unit.py` (records). Also config, roles, tasks, versions, task-checks | Stage 2+: many units, delegation |
+| `kernel/` | Runs a task as one unit (`unit_runner.py`: charter, worker, audit, rework, report) from a free-text goal or a demo task. `runner.py` keeps shared helpers (engines, config guard, run ids). `charter.py` (S5 + grounding), `ledger.py` and `guard.py` (S3), `audit.py` (S3\*), `report.py`, `unit.py` (records). `choice.py` (one mode: after the charter each unit's agent chooses work_myself, hand_out, divide, ask_for_help or raise_alarm from the kernel's evidence; kernel code checks the hard limits and logs `unit_choice` / `unit_choice_checked`). Also config, roles, tasks, versions, task-checks | Stage 2+: many units, delegation |
 | `sandbox/` | `LocalSandbox` (temp run folder, freeze, check) and `LocalExecutor` (starts processes in a Job Object). `Dockerfile`, `proxy/` and `claude-config/` are TODO stubs | The Docker executor and network proxy (deferred from Stage 0) |
 | `log/` | Common event schema (`unit_id`, `call_id`, real turn numbers), append-only JSONL, SQLite index (`runs`, `calls`, `events_index`), `units.py` folds events into a unit | Every stage adds event types |
 | `viewer/` | Text rendering for `vsm show` (shared with the UI) | |
 | `ui/server/`, `ui/web/` | The workbench UI: runs, run page, tasks, this architecture page | Every stage: "a stage is not done until its features are visible in the UI" (`ui/ROADMAP.md`) |
-| `roles/` | Role prompts: `charter.md` (S5), `worker.md` (S1), `reviewer.md` (S3\*) | Stage 2+: roles for more VSM systems |
+| `roles/` | Role prompts: `charter.md` (S5), `chooser.md` (S3: the unit's choice of tool), `worker.md` (S1), `reviewer.md` (S3\*) | Stage 2+: roles for more VSM systems |
 | `schemas/` | JSON Schemas: `charter.schema.json`, `charter_draft.schema.json` (generated from `kernel/charter.py`; a test keeps them equal) | More as roles report structured results |
 | `tasks/` | Demo tasks `demo-01..08`: prompt, starter code, acceptance tests, notes | More tasks |
 | `tests/` | pytest: unit tests, fake-executor replays of real streams, live tests (`-m live`); `tests/reference/` holds reference solutions | |

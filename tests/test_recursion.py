@@ -107,6 +107,7 @@ def _tri(root, monkeypatch, budget=8.0, max_depth=3, **handlers):
     ctx, eng = root(tri_handlers(**handlers), budget=budget)
     ctx.options["goal"] = TRI_GOAL
     ctx.task.limits.delegate_min_checks = 2  # the fake charters are tiny
+    ctx.ledger.budget_turns = 120  # one mode: every unit also makes a choose call (2 fake turns), 3 levels deep
     ctx.tree = RunTree(ctx, {"max_depth": max_depth})
     return ctx, eng
 

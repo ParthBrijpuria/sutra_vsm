@@ -75,7 +75,9 @@ class NewRun(BaseModel):
     engine: str = "claude"
     model: str | None = None
     plant_gap: bool = False  # demo aid, demo tasks only
-    mode: str = "auto"  # execute | delegate | unfold (Stage 3) | auto
+    # One mode: no `mode` field. A run is just a goal; every unit's agent chooses its own tool
+    # (kernel/choice.py). An old client's "mode" is accepted and ignored (pydantic drops unknown fields);
+    # forcing a tool is a debug/test switch of the Python API and the CLI only (`vsm run --mode`, hidden).
 
 
 class Answer(BaseModel):
@@ -355,8 +357,6 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "plant_gap only works with a demo task")
         if body.engine not in ENGINES:
             raise HTTPException(400, f"unknown engine {body.engine}")
-        if body.mode not in ("execute", "delegate", "unfold", "auto"):
-            raise HTTPException(400, "mode must be execute, delegate, unfold or auto")
         with _active_lock:
             if _active:
                 raise HTTPException(409, "a run is already in progress (one unit at a time)")
@@ -367,7 +367,7 @@ def create_app() -> FastAPI:
         def work():
             try:
                 run_unit_with_retries(body.task, goal=goal, engine=body.engine, model=body.model or None,
-                                      run_id=run_id, plant_gap=body.plant_gap, mode=body.mode)
+                                      run_id=run_id, plant_gap=body.plant_gap)
             finally:
                 with _active_lock:
                     _active.pop(run_id, None)

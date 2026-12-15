@@ -132,12 +132,14 @@ def test_auto_executes_when_the_planner_finds_one_task(denv, monkeypatch):
     chosen = of(events, "work_mode_chosen")[0].data
     assert chosen["mode"] == "execute" and "no parallel parts" in chosen["reason"]
     assert chosen["inputs"]["graph_width"] == 1
-    # Stage 3: before the planner, the evaluator scored execute / delegate (no split: one area)
+    # Stage 3: before the planner, the evaluator scored execute / delegate (no split: one area).
+    # One mode: unfold_decision carries the FINAL tool's old name; the evaluator's pick is in its reason.
     dec = of(events, "unfold_decision")[0].data
-    assert dec["chosen"] == "delegate" and [c["kind"] for c in dec["candidates"]] == ["execute", "delegate"]
+    assert dec["chosen"] == "execute" and [c["kind"] for c in dec["candidates"]] == ["execute", "delegate"]
+    assert "the evaluator's pick was delegate" in dec["reason"]
     assert eng.counts["activities"] == 1 and eng.counts["driver_labels"] == 1
     org = fold_unit(events)["org"]
-    assert org["decision"]["chosen"] == "delegate" and len(org["activities"]) == 3 and org["drivers"]["drivers"]
+    assert org["decision"]["chosen"] == "execute" and len(org["activities"]) == 3 and org["drivers"]["drivers"]
 
 
 @pytest.mark.slow  # a full delegate run
