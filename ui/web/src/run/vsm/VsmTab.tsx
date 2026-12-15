@@ -23,7 +23,7 @@ import { breadcrumbs, initialZoom, unitParam, zoomReducer, type ZoomAction, type
 import "./vsm.css";
 
 /** Target under 400 ms (transforms + opacity only). */
-export const ZOOM_MS = 380;
+export const ZOOM_MS = 320; // measured headless at 380: 388-415 ms; 320 keeps real transitions under 400
 const PLAY_MS = 700;
 
 declare global {

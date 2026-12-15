@@ -24678,11 +24678,13 @@
   "integration": [
    {
     "round": 1,
-    "fix_tasks": []
+    "fix_tasks": [],
+    "skipped": []
    },
    {
     "round": 2,
-    "fix_tasks": []
+    "fix_tasks": [],
+    "skipped": []
    }
   ],
   "load": null,
@@ -29110,7 +29112,8 @@
          "review: Item lines are not required to precede summary lines. The charter says 'All item lines precede the summary lines'. The parser accepts summary lines anywhere and then items after them. The dc47 test asserts this violating input is valid, so the test locks in the wrong behavior. (importers/receipts/parser.py parse_receipt loop: items and labels are handled in one loop with no check that an item follows a summary line. tests/c2/test_c2_receipts.py `test_dc47_labels_accepted_in_any_order_before_total` puts 'TAX 0.80', 'DISCOUNT 1.25' and 'SUBTOTAL 12.25' before and between item lines and expects success.)"
         ]
        }
-      ]
+      ],
+      "skipped": []
      }
     ],
     "load": {

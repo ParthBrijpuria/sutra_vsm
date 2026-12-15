@@ -105,7 +105,7 @@ def test_divide_builds_children_from_the_evaluators_grouping_with_the_agents_tit
     checked = of(ev, "unit_choice_checked", ctx.unit_id)[0]
     assert checked["accepted"] and [p["title"] for p in checked["parts"]] == ["calculator", "slugs"]
     hard = [r for r in checked["rules"] if r["hard"]]
-    assert hard and all(r["passed"] for r in hard)
+    assert hard and all(r["passed"] for r in hard), [r for r in hard if not r["passed"]]
     assert any(not r["hard"] for r in checked["rules"])  # the soft rules are shown, never binding
     made = of(ev, "unit_created")
     assert [m["title"] for m in made] == ["calculator", "slugs"]

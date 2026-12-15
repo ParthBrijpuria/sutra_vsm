@@ -8190,7 +8190,8 @@
        "review: The done check requires that the event is removed from the displayed view. The UI delete path (del() and its #delete-btn wiring) is not tested. test_server.py::test_dc9_delete checks storage and the API only. (tests/test_server.py test_dc9_delete; static/app.js del())"
       ]
      }
-    ]
+    ],
+    "skipped": []
    }
   ],
   "load": {

@@ -431,3 +431,12 @@ describe("zoom", () => {
     expect(buildVsm(execute.events).units.get(buildVsm(execute.events).rootId!)!.s1[0].kind).toBe("worker");
   });
 });
+
+describe("choice wording", () => {
+  test("an agent's reason reads as a clause after 'because'", async () => {
+    const { clause } = await import("./choice");
+    expect(clause("The evidence says small job, so I'll build it myself.")).toBe("the evidence says small job, so I'll build it myself");
+    expect(clause("UI and API are separate")).toBe("UI and API are separate");
+    expect(clause("u-1 owns it. ")).toBe("u-1 owns it");
+  });
+});

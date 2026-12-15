@@ -91,6 +91,7 @@ class Evidence:
     requested: str  # auto, or the forced old mode name
     out_of_reach: list[str] = field(default_factory=list)  # hard limits the unit already can't pass
     plan: tuple | None = None  # (TaskGraph | None, problem | None) once planned
+    evidence_only: bool = False  # modelled for the agent's evidence only: the size rule still says small
 
     @property
     def modelled(self) -> bool:
@@ -123,11 +124,20 @@ def gather(ctx: "Ctx", charter: "Charter", requested: str) -> Evidence:
     model, drivers and evaluator. The planner prefetch starts here, so a hand_out finds its plan ready."""
     size = ctx.task.size if ctx.depth == 0 else None  # a child is sized by its own charter, not the task's
     base = mode_mod.choose(requested, size, charter.model_dump(), ctx.task.limits.delegate_min_checks)
-    decision = None
+    decision, evidence_only = None, False
     if ctx.may_unfold:
         from kernel import org
-        decision = org.decide_structure(ctx, charter, base, log=False)
-    ev = Evidence(base, decision, requested)
+        probe = base
+        if not base.candidate and requested == "auto" and \
+                len(charter.done_checks) >= ctx.task.limits.delegate_min_checks:
+            # Found live (4c54ba5d): a 14-check calendar app named no files, so the size rule called it small
+            # and the agent chose without the activity model or the evaluator's numbers. Many done checks
+            # alone don't make a job big (the rule stays), but the agent sees the evidence before it chooses.
+            probe = mode_mod.Choice("candidate", f"{base.reason}; modelled as evidence for the agent", requested,
+                                    base.inputs)
+            evidence_only = True
+        decision = org.decide_structure(ctx, charter, probe, log=False, prefetch=not evidence_only)
+    ev = Evidence(base, decision, requested, evidence_only=evidence_only)
     ev.out_of_reach = out_of_reach(ctx)
     return ev
 
@@ -159,6 +169,10 @@ def rule_of_thumb(ev: Evidence, refused: dict) -> tuple[str, str]:
     """What the old fixed rule would pick, among tools not refused yet. Advice for the agent (and the
     default fake chooser's answer, so the scenario tests behave as before)."""
     d = ev.decision
+    if ev.evidence_only:  # the old rule called it small: work_myself (unless that was refused, below)
+        if refused:
+            return "work_myself", "the other tools were refused; work_myself always passes"
+        return "work_myself", ev.base.reason
     if ev.modelled:
         pool = [c for c in d.candidates if all(r["passed"] for r in c["rules"])
                 and FORCED[c["kind"]] not in refused]
@@ -500,7 +514,7 @@ def _loop(ctx: "Ctx", charter: "Charter", ev: Evidence, forced_old: str | None) 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         if forced_old and attempt == 1:
             by, forced = ctx.unit_id, True
-            out = {"tool": FORCED[forced_old], "reason": f"forced by the debug flag --mode {forced_old}"}
+            out = {"tool": FORCED[forced_old], "reason": f"forced by a debug switch: {FORCED[forced_old]}"}
         elif forced_old:  # a refused forced tool falls back as before: the kernel's rule picks the next one
             by, forced = "kernel", False
             tool, why = rule_of_thumb(ev, refused)

@@ -1,0 +1,5531 @@
+{
+ "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+ "header": {
+  "title": "FAKE ENGINE: a task divides mid-work and becomes a unit",
+  "fake_engine": true
+ },
+ "events": [
+  {
+   "seq": 0,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_started",
+   "time": "2026-12-15T11:45:50.466+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "root",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "parent_unit_id": null,
+    "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+    "budget": {}
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 1,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "functions_table",
+   "time": "2026-12-15T11:45:50.498+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "functions table v1 · 1 unit(s)",
+   "data": {
+    "version": 1,
+    "rows": [
+     {
+      "unit_id": "u-8fe92c00",
+      "parent": null,
+      "depth": 0,
+      "budget_allocation": "decide",
+      "interface_changes": "decide",
+      "quality_bar": "decide",
+      "creating_children": "decide",
+      "accepting_s4": "decide",
+      "alarm_handling": "decide",
+      "goal_change": "never",
+      "unmapped": [
+       {
+        "right": "decide",
+        "text": "internal design"
+       }
+      ]
+     }
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 2,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_choice",
+   "time": "2026-12-15T11:45:50.576+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "hand_out (forced): forced by a debug switch: hand_out",
+   "data": {
+    "s": "S3",
+    "unit_id": "u-8fe92c00",
+    "tool": "hand_out",
+    "reason": "forced by a debug switch: hand_out",
+    "when": "start",
+    "attempt": 1,
+    "by": "u-8fe92c00",
+    "forced": true,
+    "parts": null,
+    "grouping": null,
+    "tasks": null,
+    "question": null,
+    "alarm": null,
+    "evidence": {
+     "inputs": {
+      "size": "unknown",
+      "done_checks": 3,
+      "files_named": [
+       "kit/money.py",
+       "kit/report.py",
+       "kit/text.py"
+      ],
+      "min_checks": 8,
+      "min_files": 3,
+      "activity_model": false
+     },
+     "candidates": [
+      {
+       "kind": "delegate",
+       "tool": "hand_out",
+       "name": "delegate",
+       "net": 0.0,
+       "passed": true,
+       "hard_passed": true,
+       "rules": [
+        {
+         "rule": "forced",
+         "passed": true,
+         "detail": "asked for delegate",
+         "hard": false
+        }
+       ],
+       "terms": {},
+       "coupling_ratio": null,
+       "children": []
+      }
+     ],
+     "out_of_reach": [],
+     "rule_of_thumb": {
+      "tool": "hand_out",
+      "reason": "asked for delegate"
+     }
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 3,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:50.641+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan · claude sonnet",
+   "data": {
+    "purpose": "plan",
+    "round": 0,
+    "role": "planner",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\78c1c295-3a41-4975-a843-1d6a29402aee.claude.jsonl",
+    "budget_left_usd": 8.0,
+    "turns_left": 12,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 7,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:50.646+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan · ok · $0.0300 · 2 turns",
+   "data": {
+    "purpose": "plan",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+    "cost_usd": 0.03,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "tasks": [
+      {
+       "id": "T1",
+       "title": "money",
+       "goal": "make money",
+       "depends_on": [],
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "to_money"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc1"
+       ],
+       "check": {
+        "test_file": "tests/test_money.py",
+        "what": "money works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T2",
+       "title": "text",
+       "goal": "make text",
+       "depends_on": [],
+       "owns": [
+        "kit/text.py",
+        "tests/test_text.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "slug"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc2"
+       ],
+       "check": {
+        "test_file": "tests/test_text.py",
+        "what": "text works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T3",
+       "title": "report",
+       "goal": "make report",
+       "depends_on": [
+        "T1"
+       ],
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "tests/test_report.py"
+       ],
+       "reads": [
+        "kit/money.py"
+       ],
+       "interfaces": {
+        "provides": [],
+        "uses": [
+         "to_money"
+        ]
+       },
+       "done_checks": [
+        "dc3"
+       ],
+       "check": {
+        "test_file": "tests/test_report.py",
+        "what": "report works"
+       },
+       "size": "small"
+      }
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+     "purpose": "plan",
+     "cost_usd": 0.03,
+     "turns": 2,
+     "spent_usd": 0.03,
+     "spent_turns": 2,
+     "elapsed_s": 0.2,
+     "reserved_usd": 8.0,
+     "reserved_turns": 12
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 8,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "plan_proposed",
+   "time": "2026-12-15T11:45:51.205+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan: 3 tasks · width 2 · valid",
+   "data": {
+    "round": 0,
+    "call_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+    "plan": {
+     "tasks": [
+      {
+       "id": "T1",
+       "title": "money",
+       "goal": "make money",
+       "depends_on": [],
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "to_money"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc1"
+       ],
+       "check": {
+        "test_file": "tests/test_money.py",
+        "what": "money works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T2",
+       "title": "text",
+       "goal": "make text",
+       "depends_on": [],
+       "owns": [
+        "kit/text.py",
+        "tests/test_text.py"
+       ],
+       "reads": [],
+       "interfaces": {
+        "provides": [
+         "slug"
+        ],
+        "uses": []
+       },
+       "done_checks": [
+        "dc2"
+       ],
+       "check": {
+        "test_file": "tests/test_text.py",
+        "what": "text works"
+       },
+       "size": "small"
+      },
+      {
+       "id": "T3",
+       "title": "report",
+       "goal": "make report",
+       "depends_on": [
+        "T1"
+       ],
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "tests/test_report.py"
+       ],
+       "reads": [
+        "kit/money.py"
+       ],
+       "interfaces": {
+        "provides": [],
+        "uses": [
+         "to_money"
+        ]
+       },
+       "done_checks": [
+        "dc3"
+       ],
+       "check": {
+        "test_file": "tests/test_report.py",
+        "what": "report works"
+       },
+       "size": "small"
+      }
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    },
+    "errors": [],
+    "width": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 9,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "plan_accepted",
+   "time": "2026-12-15T11:45:51.209+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "3 tasks · width 2 · 2 interfaces",
+   "data": {
+    "taskgraph": {
+     "graph": {
+      "directed": true,
+      "multigraph": false,
+      "graph": {},
+      "nodes": [
+       {
+        "id": "T1",
+        "title": "money",
+        "owns": [
+         "kit/money.py",
+         "tests/test_money.py"
+        ],
+        "size": "small",
+        "done_checks": [
+         "dc1"
+        ],
+        "status": "pending"
+       },
+       {
+        "id": "T2",
+        "title": "text",
+        "owns": [
+         "kit/text.py",
+         "tests/test_text.py"
+        ],
+        "size": "small",
+        "done_checks": [
+         "dc2"
+        ],
+        "status": "pending"
+       },
+       {
+        "id": "T3",
+        "title": "report",
+        "owns": [
+         "kit/__init__.py",
+         "kit/report.py",
+         "tests/test_report.py"
+        ],
+        "size": "small",
+        "done_checks": [
+         "dc3"
+        ],
+        "status": "pending"
+       }
+      ],
+      "edges": [
+       {
+        "source": "T1",
+        "target": "T3"
+       }
+      ]
+     },
+     "width": 2,
+     "order": [
+      "T1",
+      "T2",
+      "T3"
+     ],
+     "interfaces": [
+      {
+       "name": "to_money",
+       "kind": "function",
+       "signature": "to_money(value) -> Decimal",
+       "owner": "T1",
+       "notes": "two places"
+      },
+      {
+       "name": "slug",
+       "kind": "function",
+       "signature": "slug(s) -> str",
+       "owner": "T2",
+       "notes": ""
+      }
+     ],
+     "layout": "kit/ holds three modules; tests/ one file per task"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 10,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_choice_checked",
+   "time": "2026-12-15T11:45:51.209+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "hand_out: accepted · next proceed",
+   "data": {
+    "s": "S5",
+    "unit_id": "u-8fe92c00",
+    "tool": "hand_out",
+    "accepted": true,
+    "attempt": 1,
+    "rules": [
+     {
+      "rule": "right to allocate budget",
+      "passed": true,
+      "detail": "functions table: budget_allocation allowed",
+      "hard": true
+     },
+     {
+      "rule": "a valid plan",
+      "passed": true,
+      "detail": "3 tasks, valid",
+      "hard": true
+     },
+     {
+      "rule": "parallel parts",
+      "passed": true,
+      "detail": "plan width 2",
+      "hard": true
+     }
+    ],
+    "refused": null,
+    "next": "proceed",
+    "parts": null,
+    "tasks": 3,
+    "when": "start",
+    "by": "u-8fe92c00"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 11,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unfold_decision",
+   "time": "2026-12-15T11:45:51.210+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "delegate: asked for delegate",
+   "data": {
+    "chosen": "delegate",
+    "reason": "asked for delegate",
+    "candidates": [
+     {
+      "kind": "delegate",
+      "name": "delegate",
+      "children": [],
+      "terms": {},
+      "net": 0.0,
+      "rules": [
+       {
+        "rule": "forced",
+        "passed": true,
+        "detail": "asked for delegate"
+       }
+      ],
+      "passed": true,
+      "chosen": true
+     }
+    ],
+    "inputs": {
+     "size": "unknown",
+     "done_checks": 3,
+     "files_named": [
+      "kit/money.py",
+      "kit/report.py",
+      "kit/text.py"
+     ],
+     "min_checks": 8,
+     "min_files": 3,
+     "activity_model": false
+    },
+    "requested": "delegate"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 12,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "work_mode_chosen",
+   "time": "2026-12-15T11:45:51.212+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "delegate: forced by a debug switch: hand_out",
+   "data": {
+    "mode": "delegate",
+    "reason": "forced by a debug switch: hand_out",
+    "requested": "delegate",
+    "inputs": {
+     "size": "unknown",
+     "done_checks": 3,
+     "files_named": [
+      "kit/money.py",
+      "kit/report.py",
+      "kit/text.py"
+     ],
+     "min_checks": 8,
+     "min_files": 3,
+     "activity_model": false,
+     "plan_valid": true,
+     "graph_width": 2
+    },
+    "tool": "hand_out",
+    "by": "u-8fe92c00"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 13,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-15T11:45:51.326+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "plan accepted · 3 decisions · 1050 manager tokens",
+   "data": {
+    "trigger": "plan accepted",
+    "t_s": 0.75,
+    "decisions": 3,
+    "manager_tokens": 1050,
+    "worker_time_s": 0.0,
+    "running": 0,
+    "done": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 14,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:51.380+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 → running",
+   "data": {
+    "status": "running",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 15,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:51.384+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 → running",
+   "data": {
+    "status": "running",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 16,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-15T11:45:51.421+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 on W1 · task #1 · money",
+   "data": {
+    "kind": "task",
+    "attempt": 1,
+    "reserve_usd": 1.9925,
+    "reserve_turns": 19,
+    "workspace": "C:/home/dev\\AppData\\Local\\Temp\\vsm-runs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\tasks\\T1-1",
+    "packet": "YOUR TASK: T1 — money\n\nGOAL:\nmake money\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc1: to_money returns a two-place Decimal\n\nYOUR TEST: write tests/test_money.py (money works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/money.py\n- tests/test_money.py\n\nRUN YOUR TEST with exactly: python -m pytest -q tests/test_money.py  (you may pipe it into tail -n 30). You are already in the project folder: no cd, no absolute paths.\nYour test may import only your own files and the files listed under FILES TO READ.\n\nINTERFACES YOU PROVIDE (implement exactly):\n- to_money (function): to_money(value) -> Decimal | two places\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 17,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:51.464+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task · claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\edb01d3c-e794-4685-863a-c14924d2fccf.claude.jsonl",
+    "budget_left_usd": 1.9925,
+    "turns_left": 19,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Bash(tail -20)",
+      "Bash(tail -30)",
+      "Bash(tail -50)",
+      "Bash(tail -n 20)",
+      "Bash(tail -n 30)",
+      "Bash(tail -n 50)",
+      "Bash(head -20)",
+      "Bash(head -50)",
+      "Bash(head -n 20)",
+      "Bash(head -n 50)",
+      "Edit(./kit/money.py)",
+      "Edit(./tests/test_money.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 18,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-15T11:45:51.467+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 on W2 · task #1 · text",
+   "data": {
+    "kind": "task",
+    "attempt": 1,
+    "reserve_usd": 1.9925,
+    "reserve_turns": 19,
+    "workspace": "C:/home/dev\\AppData\\Local\\Temp\\vsm-runs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\tasks\\T2-1",
+    "packet": "YOUR TASK: T2 — text\n\nGOAL:\nmake text\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc2: slug lowercases and joins words with dashes\n\nYOUR TEST: write tests/test_text.py (text works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/text.py\n- tests/test_text.py\n\nRUN YOUR TEST with exactly: python -m pytest -q tests/test_text.py  (you may pipe it into tail -n 30). You are already in the project folder: no cd, no absolute paths.\nYour test may import only your own files and the files listed under FILES TO READ.\n\nINTERFACES YOU PROVIDE (implement exactly):\n- slug (function): slug(s) -> str\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 21,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:51.489+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task · claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\6c99dc88-89cd-4ea7-a80b-c048c14cf5f5.claude.jsonl",
+    "budget_left_usd": 1.9925,
+    "turns_left": 19,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Bash(tail -20)",
+      "Bash(tail -30)",
+      "Bash(tail -50)",
+      "Bash(tail -n 20)",
+      "Bash(tail -n 30)",
+      "Bash(tail -n 50)",
+      "Bash(head -20)",
+      "Bash(head -50)",
+      "Bash(head -n 20)",
+      "Bash(head -n 50)",
+      "Edit(./kit/text.py)",
+      "Edit(./tests/test_text.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 23,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:51.491+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "task · ok · $0.0500 · 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "need_divide",
+     "summary": "money is bigger than planned",
+     "divide": {
+      "reason": "money needs rounding rules and currency parsing: more than one worker's budget",
+      "parts": [
+       {
+        "title": "money",
+        "owns": [
+         "kit/money.py",
+         "tests/test_money.py"
+        ],
+        "done_checks": [
+         "dc1"
+        ]
+       }
+      ]
+     }
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.08,
+     "spent_turns": 4,
+     "elapsed_s": 1.0,
+     "reserved_usd": 1.9925,
+     "reserved_turns": 19
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 27,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:51.497+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "task · ok · $0.0500 · 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "T2 done",
+     "extra_reads": [],
+     "failure_cause": null
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.13,
+     "spent_turns": 6,
+     "elapsed_s": 1.0,
+     "reserved_usd": 1.9925,
+     "reserved_turns": 19
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 28,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-15T11:45:51.547+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 · need_divide · money is bigger than planned",
+   "data": {
+    "status": "need_divide",
+    "failure_cause": null,
+    "summary": "money is bigger than planned",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 29,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_choice",
+   "time": "2026-12-15T11:45:51.566+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "divide: money needs rounding rules and currency parsing: more than one worker's budget",
+   "data": {
+    "s": "S3",
+    "unit_id": "u-8fe92c00",
+    "tool": "divide",
+    "reason": "money needs rounding rules and currency parsing: more than one worker's budget",
+    "when": "mid_work",
+    "attempt": 1,
+    "by": "u-8fe92c00/T1",
+    "forced": false,
+    "parts": [
+     {
+      "title": "money",
+      "owns": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "done_checks": [
+       "dc1"
+      ]
+     }
+    ],
+    "grouping": null,
+    "tasks": null,
+    "question": null,
+    "alarm": null,
+    "evidence": {
+     "inputs": {
+      "task": "T1",
+      "title": "money",
+      "owns": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "done_checks": [
+       "dc1"
+      ],
+      "share_usd": 1.9925,
+      "share_turns": 19,
+      "carve_usd": 1.9925,
+      "partial_files": [
+       "kit/money.py"
+      ]
+     },
+     "candidates": [],
+     "out_of_reach": [],
+     "rule_of_thumb": null
+    },
+    "midwork": {
+     "source": "task",
+     "task": "T1",
+     "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+     "round": 0
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 30,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-15T11:45:51.611+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "org graph v1",
+   "data": {
+    "version": 1,
+    "orggraph": {
+     "version": 1,
+     "units": [
+      {
+       "unit_id": "u-8fe92c00",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": null,
+        "spent_usd": 0.0,
+        "returned_usd": null
+       }
+      }
+     ],
+     "channels": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 31,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-15T11:45:51.613+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "org graph v2",
+   "data": {
+    "version": 2,
+    "orggraph": {
+     "version": 2,
+     "units": [
+      {
+       "unit_id": "u-8fe92c00",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [
+        "kit/__init__.py",
+        "kit/money.py",
+        "kit/report.py",
+        "kit/text.py",
+        "tests/test_money.py",
+        "tests/test_report.py",
+        "tests/test_text.py"
+       ],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": 8.0,
+        "spent_usd": 0.13,
+        "returned_usd": null
+       }
+      }
+     ],
+     "channels": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 32,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_choice_checked",
+   "time": "2026-12-15T11:45:51.614+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "divide: accepted · next proceed",
+   "data": {
+    "s": "S5",
+    "unit_id": "u-8fe92c00",
+    "tool": "divide",
+    "accepted": true,
+    "attempt": 1,
+    "rules": [
+     {
+      "rule": "depth: may divide",
+      "passed": true,
+      "detail": "depth 0, max depth 3",
+      "hard": true
+     },
+     {
+      "rule": "right to create children",
+      "passed": true,
+      "detail": "functions table: creating_children = decide",
+      "hard": true
+     },
+     {
+      "rule": "right to allocate budget",
+      "passed": true,
+      "detail": "functions table: budget_allocation allowed",
+      "hard": true
+     },
+     {
+      "rule": "units left",
+      "passed": true,
+      "detail": "11 more unit(s) may be made in this run (max 12)",
+      "hard": true
+     },
+     {
+      "rule": "live units",
+      "passed": true,
+      "detail": "1 running + 1 new (max 8)",
+      "hard": true
+     },
+     {
+      "rule": "min budget per child",
+      "passed": true,
+      "detail": "task T1's share $1.9925 as the child's carve (min $0.5)",
+      "hard": true
+     },
+     {
+      "rule": "a strictly smaller part",
+      "passed": true,
+      "detail": "its done checks are a proper part of the unit's, its sources quote the goal, its paths are the task's",
+      "hard": true
+     }
+    ],
+    "refused": null,
+    "next": "proceed",
+    "parts": [
+     {
+      "cid": "t1",
+      "title": "money",
+      "owns": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "done_checks": [
+       "dc1"
+      ],
+      "budget_usd": 1.9925,
+      "task": "T1"
+     }
+    ],
+    "tasks": 1,
+    "when": "mid_work",
+    "by": "u-8fe92c00/T1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 33,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_proposed",
+   "time": "2026-12-15T11:45:51.631+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "plan_id": "638c78da2b",
+    "op": "promote",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+    "plan": {
+     "op": "promote",
+     "unit": "u-8fe92c00",
+     "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+     "moves": [
+      {
+       "kind": "task",
+       "item": "T1",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "owns",
+       "item": "kit/money.py",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "owns",
+       "item": "tests/test_money.py",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "done_check",
+       "item": "dc1",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "budget",
+       "item": 1.9925,
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "u-8fe92c00.t1",
+       "parent": "u-8fe92c00",
+       "depth": 1,
+       "title": "money",
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "activities": [],
+       "done_checks": [
+        "dc1"
+       ],
+       "budget_usd": 1.9925,
+       "turns": 19,
+       "task": "T1",
+       "seed_files": [
+        "kit/money.py"
+       ],
+       "charter": {
+        "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+        "clarifications": [],
+        "transformation": "money: make money",
+        "customer": "the user",
+        "done_checks": [
+         {
+          "test_idea": "to_money returns a two-place Decimal",
+          "source_trace": "to_money(value) that returns a Decimal with two places",
+          "id": "dc1"
+         }
+        ],
+        "constraints": [
+         {
+          "text": "a package with three parts",
+          "source_trace": "Build a Python package `kit` with three parts"
+         },
+         {
+          "text": "Provide to_money (function) exactly: to_money(value) -> Decimal | two places",
+          "source_trace": "the parent's org graph"
+         },
+         {
+          "text": "Create or change only these paths: kit/money.py, tests/test_money.py.",
+          "source_trace": "the parent's org graph"
+         },
+         {
+          "text": "The parent checks your result with tests/test_money.py (money works): it must exist, exercise your real code and pass.",
+          "source_trace": "the parent's org graph"
+         }
+        ],
+        "out_of_scope": [
+         "anything outside kit/money.py, tests/test_money.py",
+         "the other tasks"
+        ],
+        "budget": {
+         "usd": 1.9925,
+         "turns": 19,
+         "time_s": null,
+         "max_rework": 2,
+         "cost_is_estimate": true
+        },
+        "decision_rights": {
+         "may_decide": [
+          "the internal design of your own files"
+         ],
+         "must_ask": [
+          "interface_changes",
+          "any change to a shared interface"
+         ],
+         "never": [
+          "read or change anything outside its own run folder",
+          "look for or read the hidden acceptance tests or reference solutions",
+          "use the network or install packages",
+          "spend past its budget or time limit",
+          "change the goal; unclear or contradictory requirements go back to a human",
+          "change files outside your paths"
+         ]
+        },
+        "open_questions": [],
+        "actors": [
+         "u-8fe92c00.t1:worker"
+        ],
+        "suppliers": [
+         "to_money(value) that returns a Decimal with two places"
+        ],
+        "owners": [
+         "u-8fe92c00"
+        ],
+        "interveners": [
+         "local sandbox",
+         "Build a Python package `kit` with three parts"
+        ]
+       },
+       "sources": [
+        "to_money(value) that returns a Decimal with two places"
+       ]
+      }
+     ],
+     "remove": [],
+     "charter": null,
+     "rights": null,
+     "affected": [
+      "u-8fe92c00"
+     ],
+     "interfaces": [],
+     "target": null,
+     "id": "638c78da2b"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 34,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-15T11:45:51.657+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 · done · T2 done",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "T2 done",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 35,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-15T11:45:51.673+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: refuse (checkpoint)",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "op": "promote",
+    "plan_id": "638c78da2b",
+    "stage": "authority",
+    "ok": false,
+    "decision": "refuse",
+    "by": "u-8fe92c00",
+    "rule": "checkpoint",
+    "detail": "u-8fe92c00 has a merge or copy-back in progress."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 36,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-15T11:45:51.674+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: checkpoint",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "op": "promote",
+    "plan_id": "638c78da2b",
+    "stage": "protocol",
+    "passed": false,
+    "ok": false,
+    "rule": "checkpoint",
+    "detail": "u-8fe92c00 has a merge or copy-back in progress.",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 37,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:51.703+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 → checking",
+   "data": {
+    "status": "checking",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 38,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_proposed",
+   "time": "2026-12-15T11:45:51.876+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "plan_id": "638c78da2b",
+    "op": "promote",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+    "plan": {
+     "op": "promote",
+     "unit": "u-8fe92c00",
+     "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+     "moves": [
+      {
+       "kind": "task",
+       "item": "T1",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "owns",
+       "item": "kit/money.py",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "owns",
+       "item": "tests/test_money.py",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "done_check",
+       "item": "dc1",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "budget",
+       "item": 1.9925,
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "u-8fe92c00.t1",
+       "parent": "u-8fe92c00",
+       "depth": 1,
+       "title": "money",
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "activities": [],
+       "done_checks": [
+        "dc1"
+       ],
+       "budget_usd": 1.9925,
+       "turns": 19,
+       "task": "T1",
+       "seed_files": [
+        "kit/money.py"
+       ],
+       "charter": {
+        "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+        "clarifications": [],
+        "transformation": "money: make money",
+        "customer": "the user",
+        "done_checks": [
+         {
+          "test_idea": "to_money returns a two-place Decimal",
+          "source_trace": "to_money(value) that returns a Decimal with two places",
+          "id": "dc1"
+         }
+        ],
+        "constraints": [
+         {
+          "text": "a package with three parts",
+          "source_trace": "Build a Python package `kit` with three parts"
+         },
+         {
+          "text": "Provide to_money (function) exactly: to_money(value) -> Decimal | two places",
+          "source_trace": "the parent's org graph"
+         },
+         {
+          "text": "Create or change only these paths: kit/money.py, tests/test_money.py.",
+          "source_trace": "the parent's org graph"
+         },
+         {
+          "text": "The parent checks your result with tests/test_money.py (money works): it must exist, exercise your real code and pass.",
+          "source_trace": "the parent's org graph"
+         }
+        ],
+        "out_of_scope": [
+         "anything outside kit/money.py, tests/test_money.py",
+         "the other tasks"
+        ],
+        "budget": {
+         "usd": 1.9925,
+         "turns": 19,
+         "time_s": null,
+         "max_rework": 2,
+         "cost_is_estimate": true
+        },
+        "decision_rights": {
+         "may_decide": [
+          "the internal design of your own files"
+         ],
+         "must_ask": [
+          "interface_changes",
+          "any change to a shared interface"
+         ],
+         "never": [
+          "read or change anything outside its own run folder",
+          "look for or read the hidden acceptance tests or reference solutions",
+          "use the network or install packages",
+          "spend past its budget or time limit",
+          "change the goal; unclear or contradictory requirements go back to a human",
+          "change files outside your paths"
+         ]
+        },
+        "open_questions": [],
+        "actors": [
+         "u-8fe92c00.t1:worker"
+        ],
+        "suppliers": [
+         "to_money(value) that returns a Decimal with two places"
+        ],
+        "owners": [
+         "u-8fe92c00"
+        ],
+        "interveners": [
+         "local sandbox",
+         "Build a Python package `kit` with three parts"
+        ]
+       },
+       "sources": [
+        "to_money(value) that returns a Decimal with two places"
+       ]
+      }
+     ],
+     "remove": [],
+     "charter": null,
+     "rights": null,
+     "affected": [
+      "u-8fe92c00"
+     ],
+     "interfaces": [],
+     "target": null,
+     "id": "638c78da2b"
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 39,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-15T11:45:51.915+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: apply (creating_children)",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "op": "promote",
+    "plan_id": "638c78da2b",
+    "stage": "authority",
+    "ok": true,
+    "decision": "apply",
+    "by": "u-8fe92c00",
+    "rule": "creating_children",
+    "detail": "u-8fe92c00 may decide creating_children for this change."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 40,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_checked",
+   "time": "2026-12-15T11:45:51.917+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: creating_children",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "op": "promote",
+    "plan_id": "638c78da2b",
+    "stage": "protocol",
+    "passed": true,
+    "ok": true,
+    "rule": "creating_children",
+    "detail": "u-8fe92c00 may decide creating_children for this change.",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 41,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_paused",
+   "time": "2026-12-15T11:45:51.940+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "u-8fe92c00 paused: mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's b",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+    "safe": true,
+    "checkpoint": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\runs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\checkpoints\\u-8fe92c00-1.json",
+    "files": 0,
+    "registry_version": null,
+    "subtree": true
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 42,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "s5_decision",
+   "time": "2026-12-15T11:45:51.961+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "charter: accept (original_goal)",
+   "data": {
+    "unit_id": "u-8fe92c00.t1",
+    "subject": "charter",
+    "decision": "accept",
+    "rule": "original_goal",
+    "detail": "Activity and charter sources trace to the original goal.",
+    "by": "u-8fe92c00"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 43,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-15T11:45:51.964+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "org graph v3 · promote: mid-work divide of task T1: money needs rounding rules and currency parsing: more than o",
+   "data": {
+    "version": 3,
+    "orggraph": {
+     "version": 3,
+     "units": [
+      {
+       "unit_id": "u-8fe92c00",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "kit/text.py",
+        "tests/test_report.py",
+        "tests/test_text.py"
+       ],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": 6.0075,
+        "spent_usd": 0.13,
+        "returned_usd": null
+       }
+      },
+      {
+       "unit_id": "u-8fe92c00.t1",
+       "parent": "u-8fe92c00",
+       "depth": 1,
+       "title": "money",
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "done_checks": [
+        "dc1"
+       ],
+       "activities": [],
+       "status": "running",
+       "mode": "auto",
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": 1.9925,
+        "spent_usd": 0.0,
+        "returned_usd": null
+       },
+       "promoted_from": "T1",
+       "tasks": [
+        "T1"
+       ]
+      }
+     ],
+     "channels": [
+      {
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1",
+       "kind": "command"
+      },
+      {
+       "from": "u-8fe92c00.t1",
+       "to": "u-8fe92c00",
+       "kind": "report"
+      }
+     ]
+    },
+    "op": "promote",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+    "approved_by": "u-8fe92c00",
+    "parent_version": 1,
+    "diff": {
+     "added": [
+      "u-8fe92c00.t1"
+     ],
+     "removed": [],
+     "changed": {
+      "u-8fe92c00": {
+       "owns": [
+        [
+         "kit/__init__.py",
+         "kit/money.py",
+         "kit/report.py",
+         "kit/text.py",
+         "tests/test_money.py",
+         "tests/test_report.py",
+         "tests/test_text.py"
+        ],
+        [
+         "kit/__init__.py",
+         "kit/report.py",
+         "kit/text.py",
+         "tests/test_report.py",
+         "tests/test_text.py"
+        ]
+       ]
+      }
+     },
+     "channels_added": [
+      [
+       "u-8fe92c00",
+       "u-8fe92c00.t1",
+       "command"
+      ],
+      [
+       "u-8fe92c00.t1",
+       "u-8fe92c00",
+       "report"
+      ]
+     ],
+     "channels_removed": []
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 44,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_resumed",
+   "time": "2026-12-15T11:45:51.967+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "u-8fe92c00 resumed: mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+    "lost": []
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 45,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "restructure_applied",
+   "time": "2026-12-15T11:45:51.967+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "promote: mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+   "data": {
+    "unit_id": "u-8fe92c00",
+    "op": "promote",
+    "plan_id": "638c78da2b",
+    "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+    "approved_by": "u-8fe92c00",
+    "version": 3,
+    "plan": {
+     "op": "promote",
+     "unit": "u-8fe92c00",
+     "reason": "mid-work divide of task T1: money needs rounding rules and currency parsing: more than one worker's budget",
+     "moves": [
+      {
+       "kind": "task",
+       "item": "T1",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "owns",
+       "item": "kit/money.py",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "owns",
+       "item": "tests/test_money.py",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "done_check",
+       "item": "dc1",
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      },
+      {
+       "kind": "budget",
+       "item": 1.9925,
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1"
+      }
+     ],
+     "add": [
+      {
+       "unit_id": "u-8fe92c00.t1",
+       "parent": "u-8fe92c00",
+       "depth": 1,
+       "title": "money",
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "activities": [],
+       "done_checks": [
+        "dc1"
+       ],
+       "budget_usd": 1.9925,
+       "turns": 19,
+       "task": "T1",
+       "seed_files": [
+        "kit/money.py"
+       ],
+       "charter": {
+        "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+        "clarifications": [],
+        "transformation": "money: make money",
+        "customer": "the user",
+        "done_checks": [
+         {
+          "test_idea": "to_money returns a two-place Decimal",
+          "source_trace": "to_money(value) that returns a Decimal with two places",
+          "id": "dc1"
+         }
+        ],
+        "constraints": [
+         {
+          "text": "a package with three parts",
+          "source_trace": "Build a Python package `kit` with three parts"
+         },
+         {
+          "text": "Provide to_money (function) exactly: to_money(value) -> Decimal | two places",
+          "source_trace": "the parent's org graph"
+         },
+         {
+          "text": "Create or change only these paths: kit/money.py, tests/test_money.py.",
+          "source_trace": "the parent's org graph"
+         },
+         {
+          "text": "The parent checks your result with tests/test_money.py (money works): it must exist, exercise your real code and pass.",
+          "source_trace": "the parent's org graph"
+         }
+        ],
+        "out_of_scope": [
+         "anything outside kit/money.py, tests/test_money.py",
+         "the other tasks"
+        ],
+        "budget": {
+         "usd": 1.9925,
+         "turns": 19,
+         "time_s": null,
+         "max_rework": 2,
+         "cost_is_estimate": true
+        },
+        "decision_rights": {
+         "may_decide": [
+          "the internal design of your own files"
+         ],
+         "must_ask": [
+          "interface_changes",
+          "any change to a shared interface"
+         ],
+         "never": [
+          "read or change anything outside its own run folder",
+          "look for or read the hidden acceptance tests or reference solutions",
+          "use the network or install packages",
+          "spend past its budget or time limit",
+          "change the goal; unclear or contradictory requirements go back to a human",
+          "change files outside your paths"
+         ]
+        },
+        "open_questions": [],
+        "actors": [
+         "u-8fe92c00.t1:worker"
+        ],
+        "suppliers": [
+         "to_money(value) that returns a Decimal with two places"
+        ],
+        "owners": [
+         "u-8fe92c00"
+        ],
+        "interveners": [
+         "local sandbox",
+         "Build a Python package `kit` with three parts"
+        ]
+       },
+       "sources": [
+        "to_money(value) that returns a Decimal with two places"
+       ]
+      }
+     ],
+     "remove": [],
+     "charter": null,
+     "rights": null,
+     "affected": [
+      "u-8fe92c00"
+     ],
+     "interfaces": [],
+     "target": null,
+     "id": "638c78da2b"
+    },
+    "applied_at": 1797335151.9672148
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 46,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_promoted",
+   "time": "2026-12-15T11:45:51.969+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 → u-8fe92c00.t1: the task runs as a child unit · $1.9925",
+   "data": {
+    "child": "u-8fe92c00.t1",
+    "carve_usd": 1.9925,
+    "carve_turns": 19,
+    "seed": [
+     "kit/money.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 47,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:51.971+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 → running",
+   "data": {
+    "status": "running",
+    "worker": "W1",
+    "detail": "promoted to u-8fe92c00.t1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 48,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "s5_decision",
+   "time": "2026-12-15T11:45:51.972+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "charter: accept (original_goal)",
+   "data": {
+    "unit_id": "u-8fe92c00.t1",
+    "subject": "charter",
+    "decision": "accept",
+    "rule": "original_goal",
+    "detail": "Activity and charter sources trace to the original goal.",
+    "by": "u-8fe92c00"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 49,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_created",
+   "time": "2026-12-15T11:45:52.513+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "u-8fe92c00.t1 · money · owns kit/money.py, tests/test_money.py",
+   "data": {
+    "unit_id": "u-8fe92c00.t1",
+    "parent_unit_id": "u-8fe92c00",
+    "depth": 1,
+    "path": [
+     "u-8fe92c00",
+     "u-8fe92c00.t1"
+    ],
+    "title": "money",
+    "owns": [
+     "kit/money.py",
+     "tests/test_money.py"
+    ],
+    "charter": {
+     "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+     "clarifications": [],
+     "transformation": "money: make money",
+     "customer": "the user",
+     "done_checks": [
+      {
+       "test_idea": "to_money returns a two-place Decimal",
+       "source_trace": "to_money(value) that returns a Decimal with two places",
+       "id": "dc1"
+      }
+     ],
+     "constraints": [
+      {
+       "text": "a package with three parts",
+       "source_trace": "Build a Python package `kit` with three parts"
+      },
+      {
+       "text": "Provide to_money (function) exactly: to_money(value) -> Decimal | two places",
+       "source_trace": "the parent's org graph"
+      },
+      {
+       "text": "Create or change only these paths: kit/money.py, tests/test_money.py.",
+       "source_trace": "the parent's org graph"
+      },
+      {
+       "text": "The parent checks your result with tests/test_money.py (money works): it must exist, exercise your real code and pass.",
+       "source_trace": "the parent's org graph"
+      }
+     ],
+     "out_of_scope": [
+      "anything outside kit/money.py, tests/test_money.py",
+      "the other tasks"
+     ],
+     "budget": {
+      "usd": 1.9925,
+      "turns": 19,
+      "time_s": null,
+      "max_rework": 2,
+      "cost_is_estimate": true
+     },
+     "decision_rights": {
+      "may_decide": [
+       "the internal design of your own files"
+      ],
+      "must_ask": [
+       "interface_changes",
+       "any change to a shared interface"
+      ],
+      "never": [
+       "read or change anything outside its own run folder",
+       "look for or read the hidden acceptance tests or reference solutions",
+       "use the network or install packages",
+       "spend past its budget or time limit",
+       "change the goal; unclear or contradictory requirements go back to a human",
+       "change files outside your paths"
+      ]
+     },
+     "open_questions": [],
+     "actors": [
+      "u-8fe92c00.t1:worker"
+     ],
+     "suppliers": [
+      "to_money(value) that returns a Decimal with two places"
+     ],
+     "owners": [
+      "u-8fe92c00"
+     ],
+     "interveners": [
+      "local sandbox",
+      "Build a Python package `kit` with three parts"
+     ]
+    },
+    "budget": {
+     "usd": 1.9925,
+     "turns": 19
+    },
+    "attempt": 1,
+    "mode": "auto"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 50,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_started",
+   "time": "2026-12-15T11:45:52.515+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "u-8fe92c00.t1 · child of u-8fe92c00 · $1.9925 · money",
+   "data": {
+    "unit_id": "u-8fe92c00.t1",
+    "parent_unit_id": "u-8fe92c00",
+    "depth": 1,
+    "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+    "budget": {
+     "budget_usd": 1.9925,
+     "spent_usd": 0.0,
+     "cost_is_estimate": true,
+     "unknown_cost_calls": 0,
+     "budget_turns": 19,
+     "spent_turns": 0,
+     "budget_s": 2698.4679999999935,
+     "elapsed_s": 0.5,
+     "tokens": {}
+    },
+    "owns": [
+     "kit/money.py",
+     "tests/test_money.py"
+    ],
+    "attempt": 1,
+    "max_rework": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 51,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "charter_set",
+   "time": "2026-12-15T11:45:52.517+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "1 done checks · money: make money",
+   "data": {
+    "charter": {
+     "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+     "clarifications": [],
+     "transformation": "money: make money",
+     "customer": "the user",
+     "done_checks": [
+      {
+       "test_idea": "to_money returns a two-place Decimal",
+       "source_trace": "to_money(value) that returns a Decimal with two places",
+       "id": "dc1"
+      }
+     ],
+     "constraints": [
+      {
+       "text": "a package with three parts",
+       "source_trace": "Build a Python package `kit` with three parts"
+      },
+      {
+       "text": "Provide to_money (function) exactly: to_money(value) -> Decimal | two places",
+       "source_trace": "the parent's org graph"
+      },
+      {
+       "text": "Create or change only these paths: kit/money.py, tests/test_money.py.",
+       "source_trace": "the parent's org graph"
+      },
+      {
+       "text": "The parent checks your result with tests/test_money.py (money works): it must exist, exercise your real code and pass.",
+       "source_trace": "the parent's org graph"
+      }
+     ],
+     "out_of_scope": [
+      "anything outside kit/money.py, tests/test_money.py",
+      "the other tasks"
+     ],
+     "budget": {
+      "usd": 1.9925,
+      "turns": 19,
+      "time_s": null,
+      "max_rework": 2,
+      "cost_is_estimate": true
+     },
+     "decision_rights": {
+      "may_decide": [
+       "the internal design of your own files"
+      ],
+      "must_ask": [
+       "interface_changes",
+       "any change to a shared interface"
+      ],
+      "never": [
+       "read or change anything outside its own run folder",
+       "look for or read the hidden acceptance tests or reference solutions",
+       "use the network or install packages",
+       "spend past its budget or time limit",
+       "change the goal; unclear or contradictory requirements go back to a human",
+       "change files outside your paths"
+      ]
+     },
+     "open_questions": [],
+     "actors": [
+      "u-8fe92c00.t1:worker"
+     ],
+     "suppliers": [
+      "to_money(value) that returns a Decimal with two places"
+     ],
+     "owners": [
+      "u-8fe92c00"
+     ],
+     "interveners": [
+      "local sandbox",
+      "Build a Python package `kit` with three parts"
+     ]
+    },
+    "given_by": "u-8fe92c00"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 52,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "functions_table",
+   "time": "2026-12-15T11:45:52.520+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "functions table v2 · 2 unit(s)",
+   "data": {
+    "version": 2,
+    "rows": [
+     {
+      "unit_id": "u-8fe92c00",
+      "parent": null,
+      "depth": 0,
+      "budget_allocation": "decide",
+      "interface_changes": "decide",
+      "quality_bar": "decide",
+      "creating_children": "decide",
+      "accepting_s4": "decide",
+      "alarm_handling": "decide",
+      "goal_change": "never",
+      "unmapped": [
+       {
+        "right": "decide",
+        "text": "internal design"
+       }
+      ]
+     },
+     {
+      "unit_id": "u-8fe92c00.t1",
+      "parent": "u-8fe92c00",
+      "depth": 1,
+      "budget_allocation": "decide",
+      "interface_changes": "propose",
+      "quality_bar": "propose",
+      "creating_children": "decide",
+      "accepting_s4": "decide",
+      "alarm_handling": "decide",
+      "goal_change": "never",
+      "unmapped": [
+       {
+        "right": "decide",
+        "text": "the internal design of your own files"
+       },
+       {
+        "right": "never",
+        "text": "change files outside your paths"
+       }
+      ]
+     }
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 53,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:52.614+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "choose · claude haiku",
+   "data": {
+    "purpose": "choose",
+    "round": 0,
+    "role": "chooser",
+    "engine": "claude",
+    "model": "haiku",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\90caaac4-abe9-421c-af11-c133fe6caa5e.claude.jsonl",
+    "budget_left_usd": 1.9925,
+    "turns_left": 4,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 57,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:52.618+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "choose · ok · $0.0050 · 2 turns",
+   "data": {
+    "purpose": "choose",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-haiku",
+    "session_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+    "cost_usd": 0.005,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "tool": "work_myself",
+     "reason": "the rule of thumb: small job: size unknown, 1 done check (< 8), 2 files named (< 3)"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+     "purpose": "choose",
+     "cost_usd": 0.005,
+     "turns": 2,
+     "spent_usd": 0.005,
+     "spent_turns": 2,
+     "elapsed_s": 0.6,
+     "reserved_usd": 1.9925,
+     "reserved_turns": 4
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 58,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_choice",
+   "time": "2026-12-15T11:45:52.619+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "work_myself: the rule of thumb: small job: size unknown, 1 done check (< 8), 2 files named (< 3)",
+   "data": {
+    "s": "S3",
+    "unit_id": "u-8fe92c00.t1",
+    "tool": "work_myself",
+    "reason": "the rule of thumb: small job: size unknown, 1 done check (< 8), 2 files named (< 3)",
+    "when": "start",
+    "attempt": 1,
+    "by": "u-8fe92c00.t1",
+    "forced": false,
+    "parts": null,
+    "grouping": null,
+    "tasks": null,
+    "question": null,
+    "alarm": null,
+    "evidence": {
+     "inputs": {
+      "size": null,
+      "done_checks": 1,
+      "files_named": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "min_checks": 8,
+      "min_files": 3,
+      "activity_model": false
+     },
+     "candidates": [
+      {
+       "kind": "execute",
+       "tool": "work_myself",
+       "name": "execute",
+       "net": 0.0,
+       "passed": true,
+       "hard_passed": true,
+       "rules": [
+        {
+         "rule": "Stage 2 rule",
+         "passed": true,
+         "detail": "small job: size unknown, 1 done check (< 8), 2 files named (< 3)",
+         "hard": true
+        }
+       ],
+       "terms": {},
+       "coupling_ratio": null,
+       "children": []
+      }
+     ],
+     "out_of_reach": [],
+     "rule_of_thumb": {
+      "tool": "work_myself",
+      "reason": "small job: size unknown, 1 done check (< 8), 2 files named (< 3)"
+     }
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 59,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_choice_checked",
+   "time": "2026-12-15T11:45:52.621+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "work_myself: accepted · next proceed",
+   "data": {
+    "s": "S5",
+    "unit_id": "u-8fe92c00.t1",
+    "tool": "work_myself",
+    "accepted": true,
+    "attempt": 1,
+    "rules": [
+     {
+      "rule": "work_myself is always allowed",
+      "passed": true,
+      "detail": "one worker does the job",
+      "hard": true
+     }
+    ],
+    "refused": null,
+    "next": "proceed",
+    "parts": null,
+    "tasks": null,
+    "when": "start",
+    "by": "u-8fe92c00.t1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 60,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unfold_decision",
+   "time": "2026-12-15T11:45:52.621+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "execute: small job: size unknown, 1 done check (< 8), 2 files named (< 3): no activity model needed",
+   "data": {
+    "chosen": "execute",
+    "reason": "small job: size unknown, 1 done check (< 8), 2 files named (< 3): no activity model needed",
+    "candidates": [
+     {
+      "kind": "execute",
+      "name": "execute",
+      "children": [],
+      "terms": {},
+      "net": 0.0,
+      "rules": [
+       {
+        "rule": "Stage 2 rule",
+        "passed": true,
+        "detail": "small job: size unknown, 1 done check (< 8), 2 files named (< 3)"
+       }
+      ],
+      "passed": true,
+      "chosen": true
+     }
+    ],
+    "inputs": {
+     "size": null,
+     "done_checks": 1,
+     "files_named": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ],
+     "min_checks": 8,
+     "min_files": 3,
+     "activity_model": false
+    },
+    "requested": "auto"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 61,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "work_mode_chosen",
+   "time": "2026-12-15T11:45:52.622+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "execute: the rule of thumb: small job: size unknown, 1 done check (< 8), 2 files named (< 3)",
+   "data": {
+    "mode": "execute",
+    "reason": "the rule of thumb: small job: size unknown, 1 done check (< 8), 2 files named (< 3)",
+    "requested": "auto",
+    "inputs": {
+     "size": null,
+     "done_checks": 1,
+     "files_named": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ],
+     "min_checks": 8,
+     "min_files": 3,
+     "activity_model": false
+    },
+    "tool": "work_myself",
+    "by": "u-8fe92c00.t1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 62,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:52.725+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "work · claude sonnet",
+   "data": {
+    "purpose": "work",
+    "round": 0,
+    "role": "worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\e00cf423-96e6-44f2-acec-2f1b9a2843f6.claude.jsonl",
+    "budget_left_usd": 1.9875,
+    "turns_left": 17,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Edit(./kit/money.py)",
+      "Edit(./tests/test_money.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 66,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:52.769+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "work · ok · $0.0500 · 2 turns",
+   "data": {
+    "purpose": "work",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "t1 done",
+     "claims": [
+      "did it"
+     ]
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+     "purpose": "work",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.055,
+     "spent_turns": 4,
+     "elapsed_s": 0.8,
+     "reserved_usd": 1.9875,
+     "reserved_turns": 17
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 67,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "worker_result",
+   "time": "2026-12-15T11:45:52.790+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "claims done: t1 done",
+   "data": {
+    "round": 0,
+    "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+    "status": "done",
+    "summary": "t1 done",
+    "claims": [
+     "did it"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 68,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-15T11:45:54.134+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: pass · ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "1 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 69,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-15T11:45:54.172+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2: 2 file(s) copied back",
+   "data": {
+    "files": [
+     "kit/text.py",
+     "tests/test_text.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 70,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:54.174+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T2",
+   "worker": "W2",
+   "summary": "T2 → done",
+   "data": {
+    "status": "done",
+    "worker": "W2"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 71,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-15T11:45:54.210+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T2 done · 3 decisions · 1050 manager tokens",
+   "data": {
+    "trigger": "T2 done",
+    "t_s": 3.71,
+    "decisions": 3,
+    "manager_tokens": 1050,
+    "worker_time_s": 0.1,
+    "running": 1,
+    "done": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 72,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:45:55.104+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "own_tests: pass · 1/1 passed",
+   "data": {
+    "round": 0,
+    "name": "own_tests",
+    "passed": true,
+    "detail": "1/1 passed",
+    "counts": {
+     "total": 1,
+     "passed": 1,
+     "failed": 0,
+     "errors": 0,
+     "skipped": 0
+    },
+    "output_tail": ""
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 73,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:45:55.105+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done_checks: pass · all done checks have passing tests that depend on the deliverable",
+   "data": {
+    "round": 0,
+    "name": "done_checks",
+    "passed": true,
+    "detail": "all done checks have passing tests that depend on the deliverable",
+    "missing": [],
+    "failing": [],
+    "skipped": [],
+    "hollow": [],
+    "hollow_why": {}
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 74,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:45:55.105+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "imports: pass · 1 changed modules import",
+   "data": {
+    "round": 0,
+    "name": "imports",
+    "passed": true,
+    "detail": "1 changed modules import",
+    "modules": [
+     "kit.money"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 75,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:45:55.106+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "scope: pass · 2 changed files, all inside the run folder",
+   "data": {
+    "round": 0,
+    "name": "scope",
+    "passed": true,
+    "detail": "2 changed files, all inside the run folder",
+    "files": [
+     "kit/money.py",
+     "tests/test_money.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 76,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:55.156+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "review · claude haiku",
+   "data": {
+    "purpose": "review",
+    "round": 0,
+    "role": "reviewer",
+    "engine": "claude",
+    "model": "haiku",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\2e51efc5-9d37-4235-9b23-714b40bd76fa.claude.jsonl",
+    "budget_left_usd": 1.9375,
+    "turns_left": 12,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 80,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:55.161+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "review · ok · $0.0100 · 2 turns",
+   "data": {
+    "purpose": "review",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-haiku",
+    "session_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "findings": [],
+     "summary": "fine"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+     "purpose": "review",
+     "cost_usd": 0.01,
+     "turns": 2,
+     "spent_usd": 0.065,
+     "spent_turns": 6,
+     "elapsed_s": 3.2,
+     "reserved_usd": 1.9375,
+     "reserved_turns": 12
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 81,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "review_findings",
+   "time": "2026-12-15T11:45:55.165+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "0 findings · 0 high",
+   "data": {
+    "round": 0,
+    "findings": [],
+    "summary": "fine"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 82,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "audit_verdict",
+   "time": "2026-12-15T11:45:55.165+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "PASS · round 0",
+   "data": {
+    "passed": true,
+    "round": 0,
+    "reasons": [],
+    "review_skipped": null
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 83,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_report",
+   "time": "2026-12-15T11:45:55.222+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done · $0.0650 of $1.9925",
+   "data": {
+    "report": {
+     "unit_id": "u-8fe92c00.t1",
+     "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+     "status": "done",
+     "charter": {
+      "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+      "transformation": "money: make money",
+      "customer": "the user",
+      "done_checks": [
+       "dc1: to_money returns a two-place Decimal"
+      ]
+     },
+     "checks": [
+      {
+       "name": "own_tests",
+       "passed": true,
+       "detail": "1/1 passed"
+      },
+      {
+       "name": "done_checks",
+       "passed": true,
+       "detail": "all done checks have passing tests that depend on the deliverable"
+      },
+      {
+       "name": "imports",
+       "passed": true,
+       "detail": "1 changed modules import"
+      },
+      {
+       "name": "scope",
+       "passed": true,
+       "detail": "2 changed files, all inside the run folder"
+      }
+     ],
+     "audit": {
+      "passed": true,
+      "rework_rounds": 0,
+      "findings": []
+     },
+     "spend": {
+      "budget_usd": 1.9925,
+      "spent_usd": 0.065,
+      "cost_is_estimate": true,
+      "unknown_cost_calls": 0,
+      "budget_turns": 19,
+      "spent_turns": 6,
+      "budget_s": 2698.4679999999935,
+      "elapsed_s": 3.2,
+      "tokens": {
+       "input_tokens": 3000,
+       "output_tokens": 150
+      }
+     },
+     "summary": "t1 done",
+     "claimed_status": "done",
+     "claims": [
+      "did it"
+     ],
+     "summary_mismatch": null,
+     "open_issues": [],
+     "open_questions": [],
+     "evidence": {
+      "events_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7.events.jsonl"
+     },
+     "work_mode": "execute",
+     "delegation": null,
+     "structure": null,
+     "changed_files": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 84,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "unit_finished",
+   "time": "2026-12-15T11:45:55.223+00:00",
+   "unit_id": "u-8fe92c00.t1",
+   "parent_unit_id": "u-8fe92c00",
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done",
+   "data": {
+    "status": "done",
+    "detail": null
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 85,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "budget_returned",
+   "time": "2026-12-15T11:45:55.223+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "u-8fe92c00.t1: spent $0.0650, returned $1.9275",
+   "data": {
+    "unit_id": "u-8fe92c00.t1",
+    "carved": 1.9925,
+    "spent": 0.065,
+    "returned": 1.9275,
+    "over_usd": 0.0,
+    "spent_turns": 6,
+    "ledger": {
+     "call_id": "carve:t1#1",
+     "purpose": "child",
+     "cost_usd": 0.065,
+     "turns": 6,
+     "spent_usd": 0.195,
+     "spent_turns": 12,
+     "elapsed_s": 4.8,
+     "reserved_usd": 1.9925,
+     "reserved_turns": 19
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 86,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "orggraph_version",
+   "time": "2026-12-15T11:45:55.259+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "org graph v4",
+   "data": {
+    "version": 4,
+    "orggraph": {
+     "version": 4,
+     "units": [
+      {
+       "unit_id": "u-8fe92c00",
+       "parent": null,
+       "depth": 0,
+       "title": "root",
+       "owns": [
+        "kit/__init__.py",
+        "kit/report.py",
+        "kit/text.py",
+        "tests/test_report.py",
+        "tests/test_text.py"
+       ],
+       "done_checks": [],
+       "activities": [],
+       "status": "running",
+       "mode": null,
+       "trust": "normal",
+       "attempts": 0,
+       "budget": {
+        "carved_usd": 6.0075,
+        "spent_usd": 0.13,
+        "returned_usd": null
+       }
+      },
+      {
+       "unit_id": "u-8fe92c00.t1",
+       "parent": "u-8fe92c00",
+       "depth": 1,
+       "title": "money",
+       "owns": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "done_checks": [
+        "dc1"
+       ],
+       "activities": [],
+       "status": "done",
+       "mode": "auto",
+       "trust": "normal",
+       "attempts": 1,
+       "budget": {
+        "carved_usd": 1.9925,
+        "spent_usd": 0.065,
+        "returned_usd": null
+       },
+       "promoted_from": "T1",
+       "tasks": [
+        "T1"
+       ]
+      }
+     ],
+     "channels": [
+      {
+       "from": "u-8fe92c00",
+       "to": "u-8fe92c00.t1",
+       "kind": "command"
+      },
+      {
+       "from": "u-8fe92c00.t1",
+       "to": "u-8fe92c00",
+       "kind": "report"
+      }
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 87,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "child_report",
+   "time": "2026-12-15T11:45:55.260+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "u-8fe92c00.t1: done · $0.0650",
+   "data": {
+    "unit_id": "u-8fe92c00.t1",
+    "status": "done",
+    "detail": null,
+    "over_usd": 0.0,
+    "report": {
+     "status": "done",
+     "summary": "t1 done",
+     "checks": [
+      {
+       "name": "own_tests",
+       "passed": true,
+       "detail": "1/1 passed"
+      },
+      {
+       "name": "done_checks",
+       "passed": true,
+       "detail": "all done checks have passing tests that depend on the deliverable"
+      },
+      {
+       "name": "imports",
+       "passed": true,
+       "detail": "1 changed modules import"
+      },
+      {
+       "name": "scope",
+       "passed": true,
+       "detail": "2 changed files, all inside the run folder"
+      }
+     ],
+     "open_issues": [],
+     "changed_files": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ],
+     "changed_count": 2,
+     "spend": {
+      "budget_usd": 1.9925,
+      "spent_usd": 0.065,
+      "cost_is_estimate": true,
+      "unknown_cost_calls": 0,
+      "budget_turns": 19,
+      "spent_turns": 6,
+      "budget_s": 2698.4679999999935,
+      "elapsed_s": 3.2,
+      "tokens": {
+       "input_tokens": 3000,
+       "output_tokens": 150
+      }
+     },
+     "work_mode": "execute",
+     "subtree": null,
+     "report": null
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 88,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:55.354+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 → checking",
+   "data": {
+    "status": "checking",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 89,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-15T11:45:57.607+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1: pass · ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "1 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 0,
+    "child": "u-8fe92c00.t1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 90,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-15T11:45:57.656+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1: 2 file(s) from u-8fe92c00.t1 copied back",
+   "data": {
+    "files": [
+     "kit/money.py",
+     "tests/test_money.py"
+    ],
+    "unit_id": "u-8fe92c00.t1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 91,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:57.658+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T1",
+   "worker": "W1",
+   "summary": "T1 → done",
+   "data": {
+    "status": "done",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 92,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-15T11:45:57.692+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T1 done · 3 decisions · 1050 manager tokens",
+   "data": {
+    "trigger": "T1 done",
+    "t_s": 7.19,
+    "decisions": 3,
+    "manager_tokens": 1050,
+    "worker_time_s": 0.1,
+    "running": 0,
+    "done": 2
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 93,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:57.695+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 → running",
+   "data": {
+    "status": "running",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 94,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_started",
+   "time": "2026-12-15T11:45:57.783+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 on W1 · task #1 · report",
+   "data": {
+    "kind": "task",
+    "attempt": 1,
+    "reserve_usd": 3.9025,
+    "reserve_turns": 34,
+    "workspace": "C:/home/dev\\AppData\\Local\\Temp\\vsm-runs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\tasks\\T3-1",
+    "packet": "YOUR TASK: T3 — report\n\nGOAL:\nmake report\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc3: report returns the total as text\n\nYOUR TEST: write tests/test_report.py (report works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/__init__.py\n- kit/report.py\n- tests/test_report.py\n\nFILES TO READ:\n- kit/money.py\n\nRUN YOUR TEST with exactly: python -m pytest -q tests/test_report.py  (you may pipe it into tail -n 30). You are already in the project folder: no cd, no absolute paths.\nYour test may import only your own files and the files listed under FILES TO READ.\n\nINTERFACES YOU PROVIDE (implement exactly):\n- (none)\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- to_money (function): to_money(value) -> Decimal | two places [from T1]\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause."
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 95,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:45:57.814+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task · claude sonnet",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\19e89b03-325c-4b4b-aaf3-3dc30832a553.claude.jsonl",
+    "budget_left_usd": 3.9025,
+    "turns_left": 34,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(python -m pytest*)",
+      "Bash(pytest*)",
+      "Bash(node *)",
+      "Bash(cd *)",
+      "Bash(tail -20)",
+      "Bash(tail -30)",
+      "Bash(tail -50)",
+      "Bash(tail -n 20)",
+      "Bash(tail -n 30)",
+      "Bash(tail -n 50)",
+      "Bash(head -20)",
+      "Bash(head -50)",
+      "Bash(head -n 20)",
+      "Bash(head -n 50)",
+      "Edit(./kit/__init__.py)",
+      "Edit(./kit/report.py)",
+      "Edit(./tests/test_report.py)"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 99,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:45:57.827+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "task · ok · $0.0500 · 2 turns",
+   "data": {
+    "purpose": "task",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-sonnet",
+    "session_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "status": "done",
+     "summary": "T3 done",
+     "extra_reads": [],
+     "failure_cause": null
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+     "purpose": "task",
+     "cost_usd": 0.05,
+     "turns": 2,
+     "spent_usd": 0.245,
+     "spent_turns": 14,
+     "elapsed_s": 7.4,
+     "reserved_usd": 3.9025,
+     "reserved_turns": 34
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 100,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_finished",
+   "time": "2026-12-15T11:45:57.872+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 · done · T3 done",
+   "data": {
+    "status": "done",
+    "failure_cause": null,
+    "summary": "T3 done",
+    "extra_reads": [],
+    "proposal": null,
+    "question": null,
+    "call_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+    "cost_usd": 0.05,
+    "duration_s": 0.05,
+    "round": 0,
+    "kind": "task",
+    "attempt": 1
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 101,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:45:57.908+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 → checking",
+   "data": {
+    "status": "checking",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 102,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_check",
+   "time": "2026-12-15T11:46:00.559+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3: pass · ",
+   "data": {
+    "passed": true,
+    "checks": [
+     {
+      "name": "task_test",
+      "passed": true,
+      "detail": "1/1 passed",
+      "output_tail": ""
+     },
+     {
+      "name": "task_imports",
+      "passed": true,
+      "detail": "2 modules import"
+     },
+     {
+      "name": "task_not_hollow",
+      "passed": true,
+      "detail": "its tests fail without its code"
+     }
+    ],
+    "round": 0
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 103,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "merge_done",
+   "time": "2026-12-15T11:46:00.619+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3: 3 file(s) copied back",
+   "data": {
+    "files": [
+     "kit/__init__.py",
+     "kit/report.py",
+     "tests/test_report.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 104,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "task_status",
+   "time": "2026-12-15T11:46:00.621+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": "T3",
+   "worker": "W1",
+   "summary": "T3 → done",
+   "data": {
+    "status": "done",
+    "worker": "W1"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 105,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "load_sample",
+   "time": "2026-12-15T11:46:00.652+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "T3 done · 3 decisions · 1050 manager tokens",
+   "data": {
+    "trigger": "T3 done",
+    "t_s": 10.15,
+    "decisions": 3,
+    "manager_tokens": 1050,
+    "worker_time_s": 0.15,
+    "running": 0,
+    "done": 3
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 106,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:46:03.483+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "own_tests: pass · 3/3 passed",
+   "data": {
+    "round": 0,
+    "name": "own_tests",
+    "passed": true,
+    "detail": "3/3 passed",
+    "counts": {
+     "total": 3,
+     "passed": 3,
+     "failed": 0,
+     "errors": 0,
+     "skipped": 0
+    },
+    "output_tail": ""
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 107,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:46:03.484+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "done_checks: pass · all done checks have passing tests that depend on the deliverable",
+   "data": {
+    "round": 0,
+    "name": "done_checks",
+    "passed": true,
+    "detail": "all done checks have passing tests that depend on the deliverable",
+    "missing": [],
+    "failing": [],
+    "skipped": [],
+    "hollow": [],
+    "hollow_why": {}
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 108,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:46:03.485+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "imports: pass · 4 changed modules import",
+   "data": {
+    "round": 0,
+    "name": "imports",
+    "passed": true,
+    "detail": "4 changed modules import",
+    "modules": [
+     "kit",
+     "kit.money",
+     "kit.report",
+     "kit.text"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 109,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "check_result",
+   "time": "2026-12-15T11:46:03.485+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "scope: pass · 7 changed files, all inside the run folder",
+   "data": {
+    "round": 0,
+    "name": "scope",
+    "passed": true,
+    "detail": "7 changed files, all inside the run folder",
+    "files": [
+     "kit/__init__.py",
+     "kit/money.py",
+     "kit/report.py",
+     "kit/text.py",
+     "tests/test_money.py",
+     "tests/test_report.py",
+     "tests/test_text.py"
+    ]
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 110,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_started",
+   "time": "2026-12-15T11:46:03.545+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "review · claude haiku",
+   "data": {
+    "purpose": "review",
+    "round": 0,
+    "role": "reviewer",
+    "engine": "claude",
+    "model": "haiku",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\c46f490d-a830-4845-9e49-6df390732cb7.claude.jsonl",
+    "budget_left_usd": 7.755,
+    "turns_left": 12,
+    "timeout_s": 900,
+    "permission": {
+     "mode": "dontAsk",
+     "allowed": [
+      "Read",
+      "Glob",
+      "Grep"
+     ]
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 114,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "call_finished",
+   "time": "2026-12-15T11:46:03.550+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "review · ok · $0.0100 · 2 turns",
+   "data": {
+    "purpose": "review",
+    "round": 0,
+    "status": "ok",
+    "detail": null,
+    "model": "fake-haiku",
+    "session_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "structured": {
+     "findings": [],
+     "summary": "fine"
+    },
+    "result_text": null,
+    "ledger": {
+     "call_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+     "purpose": "review",
+     "cost_usd": 0.01,
+     "turns": 2,
+     "spent_usd": 0.255,
+     "spent_turns": 16,
+     "elapsed_s": 13.1,
+     "reserved_usd": 7.755,
+     "reserved_turns": 12
+    }
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 115,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "review_findings",
+   "time": "2026-12-15T11:46:03.551+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "0 findings · 0 high",
+   "data": {
+    "round": 0,
+    "findings": [],
+    "summary": "fine"
+   },
+   "meaningful": true
+  },
+  {
+   "seq": 116,
+   "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+   "engine": "claude",
+   "src": "ours",
+   "type": "audit_verdict",
+   "time": "2026-12-15T11:46:03.552+00:00",
+   "unit_id": "u-8fe92c00",
+   "parent_unit_id": null,
+   "call_id": null,
+   "turn": 0,
+   "task_id": null,
+   "worker": null,
+   "summary": "PASS · round 0",
+   "data": {
+    "passed": true,
+    "round": 0,
+    "reasons": [],
+    "review_skipped": null
+   },
+   "meaningful": true
+  }
+ ],
+ "closed": false,
+ "has_diff": false,
+ "has_tests": false,
+ "unit": {
+  "unit_id": "u-8fe92c00",
+  "parent_unit_id": null,
+  "goal": "Build a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+  "budget": {},
+  "max_rework": null,
+  "roles": {},
+  "status": "running",
+  "charter": null,
+  "invented_scope": [],
+  "questions": [],
+  "answers": [],
+  "calls": [
+   {
+    "call_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+    "purpose": "plan",
+    "vsm": null,
+    "round": 0,
+    "role": "planner",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\78c1c295-3a41-4975-a843-1d6a29402aee.claude.jsonl",
+    "started_at": "2026-12-15T11:45:50.641+00:00",
+    "first_seq": 3,
+    "status": "ok",
+    "budget_left_usd": 8.0,
+    "task_id": null,
+    "worker": null,
+    "cost_usd": 0.03,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+    "finished_at": "2026-12-15T11:45:50.646+00:00",
+    "last_seq": 7
+   },
+   {
+    "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\edb01d3c-e794-4685-863a-c14924d2fccf.claude.jsonl",
+    "started_at": "2026-12-15T11:45:51.464+00:00",
+    "first_seq": 17,
+    "status": "ok",
+    "budget_left_usd": 1.9925,
+    "task_id": "T1",
+    "worker": "W1",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+    "finished_at": "2026-12-15T11:45:51.491+00:00",
+    "last_seq": 23
+   },
+   {
+    "call_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\6c99dc88-89cd-4ea7-a80b-c048c14cf5f5.claude.jsonl",
+    "started_at": "2026-12-15T11:45:51.489+00:00",
+    "first_seq": 21,
+    "status": "ok",
+    "budget_left_usd": 1.9925,
+    "task_id": "T2",
+    "worker": "W2",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+    "finished_at": "2026-12-15T11:45:51.497+00:00",
+    "last_seq": 27
+   },
+   {
+    "call_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+    "purpose": "task",
+    "vsm": null,
+    "round": 0,
+    "role": "task_worker",
+    "engine": "claude",
+    "model": "fake-sonnet",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\19e89b03-325c-4b4b-aaf3-3dc30832a553.claude.jsonl",
+    "started_at": "2026-12-15T11:45:57.814+00:00",
+    "first_seq": 95,
+    "status": "ok",
+    "budget_left_usd": 3.9025,
+    "task_id": "T3",
+    "worker": "W1",
+    "cost_usd": 0.05,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+    "finished_at": "2026-12-15T11:45:57.827+00:00",
+    "last_seq": 99
+   },
+   {
+    "call_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+    "purpose": "review",
+    "vsm": "S3*",
+    "round": 0,
+    "role": "reviewer",
+    "engine": "claude",
+    "model": "fake-haiku",
+    "resumes": null,
+    "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\c46f490d-a830-4845-9e49-6df390732cb7.claude.jsonl",
+    "started_at": "2026-12-15T11:46:03.545+00:00",
+    "first_seq": 110,
+    "status": "ok",
+    "budget_left_usd": 7.755,
+    "task_id": null,
+    "worker": null,
+    "cost_usd": 0.01,
+    "tokens": {
+     "input_tokens": 1000,
+     "output_tokens": 50
+    },
+    "turns": 2,
+    "duration_s": 0.05,
+    "session_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+    "finished_at": "2026-12-15T11:46:03.550+00:00",
+    "last_seq": 114
+   }
+  ],
+  "checks": [
+   {
+    "round": 0,
+    "name": "own_tests",
+    "passed": true,
+    "detail": "3/3 passed"
+   },
+   {
+    "round": 0,
+    "name": "done_checks",
+    "passed": true,
+    "detail": "all done checks have passing tests that depend on the deliverable"
+   },
+   {
+    "round": 0,
+    "name": "imports",
+    "passed": true,
+    "detail": "4 changed modules import"
+   },
+   {
+    "round": 0,
+    "name": "scope",
+    "passed": true,
+    "detail": "7 changed files, all inside the run folder"
+   }
+  ],
+  "findings": [
+   {
+    "round": 0,
+    "findings": [],
+    "summary": "fine"
+   }
+  ],
+  "verdicts": [
+   {
+    "round": 0,
+    "passed": true,
+    "reasons": [],
+    "review_skipped": null
+   }
+  ],
+  "guard_blocks": [],
+  "mismatches": [],
+  "worker_results": [],
+  "rework_rounds": 0,
+  "report": null,
+  "ledger": [
+   {
+    "call_id": "78c1c295-3a41-4975-a843-1d6a29402aee",
+    "purpose": "plan",
+    "cost_usd": 0.03,
+    "turns": 2,
+    "spent_usd": 0.03,
+    "spent_turns": 2,
+    "elapsed_s": 0.2,
+    "reserved_usd": 8.0,
+    "reserved_turns": 12
+   },
+   {
+    "call_id": "edb01d3c-e794-4685-863a-c14924d2fccf",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.08,
+    "spent_turns": 4,
+    "elapsed_s": 1.0,
+    "reserved_usd": 1.9925,
+    "reserved_turns": 19
+   },
+   {
+    "call_id": "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.13,
+    "spent_turns": 6,
+    "elapsed_s": 1.0,
+    "reserved_usd": 1.9925,
+    "reserved_turns": 19
+   },
+   {
+    "call_id": "19e89b03-325c-4b4b-aaf3-3dc30832a553",
+    "purpose": "task",
+    "cost_usd": 0.05,
+    "turns": 2,
+    "spent_usd": 0.245,
+    "spent_turns": 14,
+    "elapsed_s": 7.4,
+    "reserved_usd": 3.9025,
+    "reserved_turns": 34
+   },
+   {
+    "call_id": "c46f490d-a830-4845-9e49-6df390732cb7",
+    "purpose": "review",
+    "cost_usd": 0.01,
+    "turns": 2,
+    "spent_usd": 0.255,
+    "spent_turns": 16,
+    "elapsed_s": 13.1,
+    "reserved_usd": 7.755,
+    "reserved_turns": 12
+   }
+  ],
+  "gap_planted": null,
+  "work_mode": {
+   "mode": "delegate",
+   "reason": "forced by a debug switch: hand_out",
+   "requested": "delegate",
+   "inputs": {
+    "size": "unknown",
+    "done_checks": 3,
+    "files_named": [
+     "kit/money.py",
+     "kit/report.py",
+     "kit/text.py"
+    ],
+    "min_checks": 8,
+    "min_files": 3,
+    "activity_model": false,
+    "plan_valid": true,
+    "graph_width": 2
+   }
+  },
+  "plan_proposals": [
+   {
+    "round": 0,
+    "errors": [],
+    "width": 2,
+    "tasks": 3
+   }
+  ],
+  "taskgraph": {
+   "graph": {
+    "directed": true,
+    "multigraph": false,
+    "graph": {},
+    "nodes": [
+     {
+      "id": "T1",
+      "title": "money",
+      "owns": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "size": "small",
+      "done_checks": [
+       "dc1"
+      ],
+      "status": "pending"
+     },
+     {
+      "id": "T2",
+      "title": "text",
+      "owns": [
+       "kit/text.py",
+       "tests/test_text.py"
+      ],
+      "size": "small",
+      "done_checks": [
+       "dc2"
+      ],
+      "status": "pending"
+     },
+     {
+      "id": "T3",
+      "title": "report",
+      "owns": [
+       "kit/__init__.py",
+       "kit/report.py",
+       "tests/test_report.py"
+      ],
+      "size": "small",
+      "done_checks": [
+       "dc3"
+      ],
+      "status": "pending"
+     }
+    ],
+    "edges": [
+     {
+      "source": "T1",
+      "target": "T3"
+     }
+    ]
+   },
+   "width": 2,
+   "order": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "interfaces": [
+    {
+     "name": "to_money",
+     "kind": "function",
+     "signature": "to_money(value) -> Decimal",
+     "owner": "T1",
+     "notes": "two places"
+    },
+    {
+     "name": "slug",
+     "kind": "function",
+     "signature": "slug(s) -> str",
+     "owner": "T2",
+     "notes": ""
+    }
+   ],
+   "layout": "kit/ holds three modules; tests/ one file per task"
+  },
+  "tasks": {
+   "T1": {
+    "status": "done",
+    "worker": "W1",
+    "runs": [
+     {
+      "attempt": 1,
+      "kind": "task",
+      "worker": "W1",
+      "start": "2026-12-15T11:45:51.421+00:00",
+      "end": "2026-12-15T11:45:57.607+00:00",
+      "status": "need_divide",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "edb01d3c-e794-4685-863a-c14924d2fccf"
+      ],
+      "packet": "YOUR TASK: T1 — money\n\nGOAL:\nmake money\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc1: to_money returns a two-place Decimal\n\nYOUR TEST: write tests/test_money.py (money works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/money.py\n- tests/test_money.py\n\nRUN YOUR TEST with exactly: python -m pytest -q tests/test_money.py  (you may pipe it into tail -n 30). You are already in the project folder: no cd, no absolute paths.\nYour test may import only your own files and the files listed under FILES TO READ.\n\nINTERFACES YOU PROVIDE (implement exactly):\n- to_money (function): to_money(value) -> Decimal | two places\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 1.9925,
+      "summary": "money is bigger than planned",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     }
+    ],
+    "reads_outside": [],
+    "checks": [
+     {
+      "round": 0,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "1 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     }
+    ]
+   },
+   "T2": {
+    "status": "done",
+    "worker": "W2",
+    "runs": [
+     {
+      "attempt": 1,
+      "kind": "task",
+      "worker": "W2",
+      "start": "2026-12-15T11:45:51.467+00:00",
+      "end": "2026-12-15T11:45:54.134+00:00",
+      "status": "done",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "6c99dc88-89cd-4ea7-a80b-c048c14cf5f5"
+      ],
+      "packet": "YOUR TASK: T2 — text\n\nGOAL:\nmake text\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc2: slug lowercases and joins words with dashes\n\nYOUR TEST: write tests/test_text.py (text works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/text.py\n- tests/test_text.py\n\nRUN YOUR TEST with exactly: python -m pytest -q tests/test_text.py  (you may pipe it into tail -n 30). You are already in the project folder: no cd, no absolute paths.\nYour test may import only your own files and the files listed under FILES TO READ.\n\nINTERFACES YOU PROVIDE (implement exactly):\n- slug (function): slug(s) -> str\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- (none)\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 1.9925,
+      "summary": "T2 done",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     }
+    ],
+    "reads_outside": [],
+    "checks": [
+     {
+      "round": 0,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "1 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     }
+    ]
+   },
+   "T3": {
+    "status": "done",
+    "worker": "W1",
+    "runs": [
+     {
+      "attempt": 1,
+      "kind": "task",
+      "worker": "W1",
+      "start": "2026-12-15T11:45:57.783+00:00",
+      "end": "2026-12-15T11:46:00.559+00:00",
+      "status": "done",
+      "cause": null,
+      "cost_usd": 0.05,
+      "duration_s": 0.05,
+      "call_ids": [
+       "19e89b03-325c-4b4b-aaf3-3dc30832a553"
+      ],
+      "packet": "YOUR TASK: T3 — report\n\nGOAL:\nmake report\n\nTHE WHOLE JOB (context only; other workers do the other parts):\na package kit with kit/money.py, kit/text.py and kit/report.py\n\nCONSTRAINTS:\n- a package with three parts\n\nDONE CHECKS YOUR PART MUST MEET:\n- dc3: report returns the total as text\n\nYOUR TEST: write tests/test_report.py (report works). A test for done check dcN is named test_dcN_<something>. It must exercise your real code, never a copy of it, and must not skip.\n\nFILES YOU OWN (the only files you may create or change):\n- kit/__init__.py\n- kit/report.py\n- tests/test_report.py\n\nFILES TO READ:\n- kit/money.py\n\nRUN YOUR TEST with exactly: python -m pytest -q tests/test_report.py  (you may pipe it into tail -n 30). You are already in the project folder: no cd, no absolute paths.\nYour test may import only your own files and the files listed under FILES TO READ.\n\nINTERFACES YOU PROVIDE (implement exactly):\n- (none)\n\nINTERFACES YOU USE (call exactly as written; they exist or will exist):\n- to_money (function): to_money(value) -> Decimal | two places [from T1]\nAll interfaces are in interfaces.json (read-only).\n\nLAYOUT:\nkit/ holds three modules; tests/ one file per task\n\nFinish with status done only if your test passes. If an interface can't work as written, finish with need_change and a proposal {interface, change, why}. If you fail, give failure_cause.",
+      "reserve_usd": 3.9025,
+      "summary": "T3 done",
+      "question": null,
+      "proposal": null,
+      "check_passed": true
+     }
+    ],
+    "reads_outside": [],
+    "checks": [
+     {
+      "round": 0,
+      "passed": true,
+      "checks": [
+       {
+        "name": "task_test",
+        "passed": true,
+        "detail": "1/1 passed",
+        "output_tail": ""
+       },
+       {
+        "name": "task_imports",
+        "passed": true,
+        "detail": "2 modules import"
+       },
+       {
+        "name": "task_not_hollow",
+        "passed": true,
+        "detail": "its tests fail without its code"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "lanes": [
+   {
+    "worker": "W1",
+    "task_id": "T1",
+    "attempt": 1,
+    "kind": "task",
+    "start": "2026-12-15T11:45:51.421+00:00",
+    "end": "2026-12-15T11:45:57.607+00:00",
+    "status": "done",
+    "cost_usd": 0.05
+   },
+   {
+    "worker": "W2",
+    "task_id": "T2",
+    "attempt": 1,
+    "kind": "task",
+    "start": "2026-12-15T11:45:51.467+00:00",
+    "end": "2026-12-15T11:45:54.134+00:00",
+    "status": "done",
+    "cost_usd": 0.05
+   },
+   {
+    "worker": "W1",
+    "task_id": "T3",
+    "attempt": 1,
+    "kind": "task",
+    "start": "2026-12-15T11:45:57.783+00:00",
+    "end": "2026-12-15T11:46:00.559+00:00",
+    "status": "done",
+    "cost_usd": 0.05
+   }
+  ],
+  "s2": {
+   "interfaces": [
+    {
+     "name": "to_money",
+     "kind": "function",
+     "signature": "to_money(value) -> Decimal",
+     "owner": "T1",
+     "notes": "two places"
+    },
+    {
+     "name": "slug",
+     "kind": "function",
+     "signature": "slug(s) -> str",
+     "owner": "T2",
+     "notes": ""
+    }
+   ],
+   "interfaces_version": 1,
+   "proposals": [],
+   "ownership_blocks": [],
+   "merges": [
+    {
+     "task_id": "T2",
+     "files": [
+      "kit/text.py",
+      "tests/test_text.py"
+     ]
+    },
+    {
+     "task_id": "T1",
+     "files": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ]
+    },
+    {
+     "task_id": "T3",
+     "files": [
+      "kit/__init__.py",
+      "kit/report.py",
+      "tests/test_report.py"
+     ]
+    }
+   ],
+   "conflicts": []
+  },
+  "integration": [],
+  "load": {
+   "manager": {
+    "calls": 1,
+    "tokens": 1050,
+    "context_tokens": 1000,
+    "cost_usd": 0.03
+   },
+   "workers": {
+    "calls": 3,
+    "tokens": 3150,
+    "cost_usd": 0.15,
+    "time_s": 0.15
+   },
+   "manager_calls": [
+    {
+     "purpose": "plan",
+     "context_tokens": 1000,
+     "tasks": 0,
+     "cost_usd": 0.03
+    }
+   ],
+   "restructuring": {
+    "calls": 0,
+    "tokens": 0,
+    "cost_usd": 0.0
+   },
+   "decisions": {
+    "tasks_planned": 3,
+    "proposals_decided": 0,
+    "replans": 0,
+    "reworks": 0,
+    "fix_tasks": 0,
+    "total": 3,
+    "per_min": 13.76
+   },
+   "interface": {
+    "proposals": 0,
+    "accepted": 0,
+    "bad_interface_failures": 0
+   },
+   "packet": {
+    "reads_outside": 0,
+    "missing_context_failures": 0,
+    "extra_reads_reported": 0
+   },
+   "wall_s": 9.24,
+   "run_s": 13.09,
+   "parallel_gain": 0.02,
+   "manager_ratio": 0.2,
+   "series": [
+    {
+     "t_s": 0.75,
+     "decisions": 3,
+     "manager_tokens": 1050,
+     "worker_time_s": 0.0,
+     "running": 0,
+     "done": 0,
+     "trigger": "plan accepted"
+    },
+    {
+     "t_s": 3.71,
+     "decisions": 3,
+     "manager_tokens": 1050,
+     "worker_time_s": 0.1,
+     "running": 1,
+     "done": 1,
+     "trigger": "T2 done"
+    },
+    {
+     "t_s": 7.19,
+     "decisions": 3,
+     "manager_tokens": 1050,
+     "worker_time_s": 0.1,
+     "running": 0,
+     "done": 2,
+     "trigger": "T1 done"
+    },
+    {
+     "t_s": 10.15,
+     "decisions": 3,
+     "manager_tokens": 1050,
+     "worker_time_s": 0.15,
+     "running": 0,
+     "done": 3,
+     "trigger": "T3 done"
+    }
+   ]
+  },
+  "children": [
+   {
+    "unit_id": "u-8fe92c00.t1",
+    "parent_unit_id": "u-8fe92c00",
+    "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+    "budget": {
+     "budget_usd": 1.9925,
+     "spent_usd": 0.0,
+     "cost_is_estimate": true,
+     "unknown_cost_calls": 0,
+     "budget_turns": 19,
+     "spent_turns": 0,
+     "budget_s": 2698.4679999999935,
+     "elapsed_s": 0.5,
+     "tokens": {}
+    },
+    "max_rework": 2,
+    "roles": {},
+    "status": "done",
+    "charter": {
+     "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+     "clarifications": [],
+     "transformation": "money: make money",
+     "customer": "the user",
+     "done_checks": [
+      {
+       "test_idea": "to_money returns a two-place Decimal",
+       "source_trace": "to_money(value) that returns a Decimal with two places",
+       "id": "dc1",
+       "source": "to_money(value) that returns a Decimal with two places",
+       "text": "to_money returns a two-place Decimal"
+      }
+     ],
+     "constraints": [
+      {
+       "text": "a package with three parts",
+       "source_trace": "Build a Python package `kit` with three parts",
+       "source": "Build a Python package `kit` with three parts"
+      },
+      {
+       "text": "Provide to_money (function) exactly: to_money(value) -> Decimal | two places",
+       "source_trace": "the parent's org graph",
+       "source": "the parent's org graph"
+      },
+      {
+       "text": "Create or change only these paths: kit/money.py, tests/test_money.py.",
+       "source_trace": "the parent's org graph",
+       "source": "the parent's org graph"
+      },
+      {
+       "text": "The parent checks your result with tests/test_money.py (money works): it must exist, exercise your real code and pass.",
+       "source_trace": "the parent's org graph",
+       "source": "the parent's org graph"
+      }
+     ],
+     "out_of_scope": [
+      "anything outside kit/money.py, tests/test_money.py",
+      "the other tasks"
+     ],
+     "budget": {
+      "usd": 1.9925,
+      "turns": 19,
+      "time_s": null,
+      "max_rework": 2,
+      "cost_is_estimate": true
+     },
+     "decision_rights": {
+      "may_decide": [
+       "the internal design of your own files"
+      ],
+      "must_ask": [
+       "interface_changes",
+       "any change to a shared interface"
+      ],
+      "never": [
+       "read or change anything outside its own run folder",
+       "look for or read the hidden acceptance tests or reference solutions",
+       "use the network or install packages",
+       "spend past its budget or time limit",
+       "change the goal; unclear or contradictory requirements go back to a human",
+       "change files outside your paths"
+      ]
+     },
+     "open_questions": [],
+     "actors": [
+      "u-8fe92c00.t1:worker"
+     ],
+     "suppliers": [
+      "to_money(value) that returns a Decimal with two places"
+     ],
+     "owners": [
+      "u-8fe92c00"
+     ],
+     "interveners": [
+      "local sandbox",
+      "Build a Python package `kit` with three parts"
+     ],
+     "deliverable": "money: make money",
+     "for_whom": "the user"
+    },
+    "invented_scope": [],
+    "questions": [],
+    "answers": [],
+    "calls": [
+     {
+      "call_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+      "purpose": "choose",
+      "vsm": null,
+      "round": 0,
+      "role": "chooser",
+      "engine": "claude",
+      "model": "fake-haiku",
+      "resumes": null,
+      "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\90caaac4-abe9-421c-af11-c133fe6caa5e.claude.jsonl",
+      "started_at": "2026-12-15T11:45:52.614+00:00",
+      "first_seq": 53,
+      "status": "ok",
+      "budget_left_usd": 1.9925,
+      "task_id": null,
+      "worker": null,
+      "cost_usd": 0.005,
+      "tokens": {
+       "input_tokens": 1000,
+       "output_tokens": 50
+      },
+      "turns": 2,
+      "duration_s": 0.05,
+      "session_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+      "finished_at": "2026-12-15T11:45:52.618+00:00",
+      "last_seq": 57
+     },
+     {
+      "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+      "purpose": "work",
+      "vsm": "S1",
+      "round": 0,
+      "role": "worker",
+      "engine": "claude",
+      "model": "fake-sonnet",
+      "resumes": null,
+      "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\e00cf423-96e6-44f2-acec-2f1b9a2843f6.claude.jsonl",
+      "started_at": "2026-12-15T11:45:52.725+00:00",
+      "first_seq": 62,
+      "status": "ok",
+      "budget_left_usd": 1.9875,
+      "task_id": null,
+      "worker": null,
+      "cost_usd": 0.05,
+      "tokens": {
+       "input_tokens": 1000,
+       "output_tokens": 50
+      },
+      "turns": 2,
+      "duration_s": 0.05,
+      "session_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+      "finished_at": "2026-12-15T11:45:52.769+00:00",
+      "last_seq": 66
+     },
+     {
+      "call_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+      "purpose": "review",
+      "vsm": "S3*",
+      "round": 0,
+      "role": "reviewer",
+      "engine": "claude",
+      "model": "fake-haiku",
+      "resumes": null,
+      "raw_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7\\2e51efc5-9d37-4235-9b23-714b40bd76fa.claude.jsonl",
+      "started_at": "2026-12-15T11:45:55.156+00:00",
+      "first_seq": 76,
+      "status": "ok",
+      "budget_left_usd": 1.9375,
+      "task_id": null,
+      "worker": null,
+      "cost_usd": 0.01,
+      "tokens": {
+       "input_tokens": 1000,
+       "output_tokens": 50
+      },
+      "turns": 2,
+      "duration_s": 0.05,
+      "session_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+      "finished_at": "2026-12-15T11:45:55.161+00:00",
+      "last_seq": 80
+     }
+    ],
+    "checks": [
+     {
+      "round": 0,
+      "name": "own_tests",
+      "passed": true,
+      "detail": "1/1 passed"
+     },
+     {
+      "round": 0,
+      "name": "done_checks",
+      "passed": true,
+      "detail": "all done checks have passing tests that depend on the deliverable"
+     },
+     {
+      "round": 0,
+      "name": "imports",
+      "passed": true,
+      "detail": "1 changed modules import"
+     },
+     {
+      "round": 0,
+      "name": "scope",
+      "passed": true,
+      "detail": "2 changed files, all inside the run folder"
+     }
+    ],
+    "findings": [
+     {
+      "round": 0,
+      "findings": [],
+      "summary": "fine"
+     }
+    ],
+    "verdicts": [
+     {
+      "round": 0,
+      "passed": true,
+      "reasons": [],
+      "review_skipped": null
+     }
+    ],
+    "guard_blocks": [],
+    "mismatches": [],
+    "worker_results": [
+     {
+      "round": 0,
+      "status": "done",
+      "summary": "t1 done",
+      "claims": [
+       "did it"
+      ],
+      "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6"
+     }
+    ],
+    "rework_rounds": 0,
+    "report": {
+     "unit_id": "u-8fe92c00.t1",
+     "run_id": "8fe92c00-27aa-4358-87bf-6caf894a8dc7",
+     "status": "done",
+     "charter": {
+      "goal": "YOUR PART of a larger job (task T1, money; other workers build the other parts at the same time): make money\n\nTHE WHOLE JOB, for context only (the user's words):\nBuild a Python package `kit` with three parts. `kit/money.py` has to_money(value) that returns a Decimal with two places. `kit/text.py` has slug(s) that lowercases and joins words with dashes. `kit/report.py` has report(amounts) that returns the total as text using to_money.",
+      "transformation": "money: make money",
+      "customer": "the user",
+      "done_checks": [
+       "dc1: to_money returns a two-place Decimal"
+      ]
+     },
+     "checks": [
+      {
+       "name": "own_tests",
+       "passed": true,
+       "detail": "1/1 passed"
+      },
+      {
+       "name": "done_checks",
+       "passed": true,
+       "detail": "all done checks have passing tests that depend on the deliverable"
+      },
+      {
+       "name": "imports",
+       "passed": true,
+       "detail": "1 changed modules import"
+      },
+      {
+       "name": "scope",
+       "passed": true,
+       "detail": "2 changed files, all inside the run folder"
+      }
+     ],
+     "audit": {
+      "passed": true,
+      "rework_rounds": 0,
+      "findings": []
+     },
+     "spend": {
+      "budget_usd": 1.9925,
+      "spent_usd": 0.065,
+      "cost_is_estimate": true,
+      "unknown_cost_calls": 0,
+      "budget_turns": 19,
+      "spent_turns": 6,
+      "budget_s": 2698.4679999999935,
+      "elapsed_s": 3.2,
+      "tokens": {
+       "input_tokens": 3000,
+       "output_tokens": 150
+      }
+     },
+     "summary": "t1 done",
+     "claimed_status": "done",
+     "claims": [
+      "did it"
+     ],
+     "summary_mismatch": null,
+     "open_issues": [],
+     "open_questions": [],
+     "evidence": {
+      "events_log": "C:/home/dev\\AppData\\Local\\Temp\\claude\\da6f8dfec96dbafe\\16772c70-3660-4e02-9d37-1a2aa9663722\\scratchpad\\bt2\\popen-gw0\\test_a_task_divides_mid_work_a0\\logs\\8fe92c00-27aa-4358-87bf-6caf894a8dc7.events.jsonl"
+     },
+     "work_mode": "execute",
+     "delegation": null,
+     "structure": null,
+     "changed_files": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ]
+    },
+    "ledger": [
+     {
+      "call_id": "90caaac4-abe9-421c-af11-c133fe6caa5e",
+      "purpose": "choose",
+      "cost_usd": 0.005,
+      "turns": 2,
+      "spent_usd": 0.005,
+      "spent_turns": 2,
+      "elapsed_s": 0.6,
+      "reserved_usd": 1.9925,
+      "reserved_turns": 4
+     },
+     {
+      "call_id": "e00cf423-96e6-44f2-acec-2f1b9a2843f6",
+      "purpose": "work",
+      "cost_usd": 0.05,
+      "turns": 2,
+      "spent_usd": 0.055,
+      "spent_turns": 4,
+      "elapsed_s": 0.8,
+      "reserved_usd": 1.9875,
+      "reserved_turns": 17
+     },
+     {
+      "call_id": "2e51efc5-9d37-4235-9b23-714b40bd76fa",
+      "purpose": "review",
+      "cost_usd": 0.01,
+      "turns": 2,
+      "spent_usd": 0.065,
+      "spent_turns": 6,
+      "elapsed_s": 3.2,
+      "reserved_usd": 1.9375,
+      "reserved_turns": 12
+     }
+    ],
+    "gap_planted": null,
+    "work_mode": {
+     "mode": "execute",
+     "reason": "the rule of thumb: small job: size unknown, 1 done check (< 8), 2 files named (< 3)",
+     "requested": "auto",
+     "inputs": {
+      "size": null,
+      "done_checks": 1,
+      "files_named": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "min_checks": 8,
+      "min_files": 3,
+      "activity_model": false
+     }
+    },
+    "plan_proposals": [],
+    "taskgraph": null,
+    "tasks": {},
+    "lanes": [],
+    "s2": {
+     "interfaces": [],
+     "interfaces_version": 1,
+     "proposals": [],
+     "ownership_blocks": [],
+     "merges": [],
+     "conflicts": []
+    },
+    "integration": [],
+    "load": null,
+    "children": [],
+    "org": {
+     "orggraph": null,
+     "activities": null,
+     "activity_proposals": [],
+     "drivers": null,
+     "decision": {
+      "candidates": [
+       {
+        "kind": "execute",
+        "name": "execute",
+        "children": [],
+        "terms": {},
+        "net": 0.0,
+        "rules": [
+         {
+          "rule": "Stage 2 rule",
+          "passed": true,
+          "detail": "small job: size unknown, 1 done check (< 8), 2 files named (< 3)"
+         }
+        ],
+        "passed": true,
+        "chosen": true
+       }
+      ],
+      "chosen": "execute",
+      "reason": "small job: size unknown, 1 done check (< 8), 2 files named (< 3): no activity model needed",
+      "inputs": {
+       "size": null,
+       "done_checks": 1,
+       "files_named": [
+        "kit/money.py",
+        "tests/test_money.py"
+       ],
+       "min_checks": 8,
+       "min_files": 3,
+       "activity_model": false
+      },
+      "requested": "auto"
+     },
+     "registry": {
+      "version": 0,
+      "interfaces": [],
+      "history": [],
+      "proposals": [],
+      "notified": []
+     },
+     "commitments": {},
+     "renegotiations": [],
+     "children": {},
+     "spot_checks": [],
+     "integration": []
+    },
+    "spent_usd": 0.065,
+    "spent_turns": 6
+   }
+  ],
+  "org": {
+   "orggraph": {
+    "version": 4,
+    "units": [
+     {
+      "unit_id": "u-8fe92c00",
+      "parent": null,
+      "depth": 0,
+      "title": "root",
+      "owns": [
+       "kit/__init__.py",
+       "kit/report.py",
+       "kit/text.py",
+       "tests/test_report.py",
+       "tests/test_text.py"
+      ],
+      "done_checks": [],
+      "activities": [],
+      "status": "running",
+      "mode": null,
+      "trust": "normal",
+      "attempts": 0,
+      "budget": {
+       "carved_usd": 6.0075,
+       "spent_usd": 0.13,
+       "returned_usd": null
+      }
+     },
+     {
+      "unit_id": "u-8fe92c00.t1",
+      "parent": "u-8fe92c00",
+      "depth": 1,
+      "title": "money",
+      "owns": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "done_checks": [
+       "dc1"
+      ],
+      "activities": [],
+      "status": "done",
+      "mode": "auto",
+      "trust": "normal",
+      "attempts": 1,
+      "budget": {
+       "carved_usd": 1.9925,
+       "spent_usd": 0.065,
+       "returned_usd": null
+      },
+      "promoted_from": "T1",
+      "tasks": [
+       "T1"
+      ]
+     }
+    ],
+    "channels": [
+     {
+      "from": "u-8fe92c00",
+      "to": "u-8fe92c00.t1",
+      "kind": "command"
+     },
+     {
+      "from": "u-8fe92c00.t1",
+      "to": "u-8fe92c00",
+      "kind": "report"
+     }
+    ]
+   },
+   "activities": null,
+   "activity_proposals": [],
+   "drivers": null,
+   "decision": {
+    "candidates": [
+     {
+      "kind": "delegate",
+      "name": "delegate",
+      "children": [],
+      "terms": {},
+      "net": 0.0,
+      "rules": [
+       {
+        "rule": "forced",
+        "passed": true,
+        "detail": "asked for delegate"
+       }
+      ],
+      "passed": true,
+      "chosen": true
+     }
+    ],
+    "chosen": "delegate",
+    "reason": "asked for delegate",
+    "inputs": {
+     "size": "unknown",
+     "done_checks": 3,
+     "files_named": [
+      "kit/money.py",
+      "kit/report.py",
+      "kit/text.py"
+     ],
+     "min_checks": 8,
+     "min_files": 3,
+     "activity_model": false
+    },
+    "requested": "delegate"
+   },
+   "registry": {
+    "version": 0,
+    "interfaces": [],
+    "history": [],
+    "proposals": [],
+    "notified": []
+   },
+   "commitments": {},
+   "renegotiations": [],
+   "children": {
+    "u-8fe92c00.t1": {
+     "unit_id": "u-8fe92c00.t1",
+     "title": "money",
+     "owns": [
+      "kit/money.py",
+      "tests/test_money.py"
+     ],
+     "attempts": 1,
+     "carved_usd": 0.0,
+     "spent_usd": 0.065,
+     "returned_usd": 1.9275,
+     "status": "done",
+     "report": {
+      "status": "done",
+      "summary": "t1 done",
+      "checks": [
+       {
+        "name": "own_tests",
+        "passed": true,
+        "detail": "1/1 passed"
+       },
+       {
+        "name": "done_checks",
+        "passed": true,
+        "detail": "all done checks have passing tests that depend on the deliverable"
+       },
+       {
+        "name": "imports",
+        "passed": true,
+        "detail": "1 changed modules import"
+       },
+       {
+        "name": "scope",
+        "passed": true,
+        "detail": "2 changed files, all inside the run folder"
+       }
+      ],
+      "open_issues": [],
+      "changed_files": [
+       "kit/money.py",
+       "tests/test_money.py"
+      ],
+      "changed_count": 2,
+      "spend": {
+       "budget_usd": 1.9925,
+       "spent_usd": 0.065,
+       "cost_is_estimate": true,
+       "unknown_cost_calls": 0,
+       "budget_turns": 19,
+       "spent_turns": 6,
+       "budget_s": 2698.4679999999935,
+       "elapsed_s": 3.2,
+       "tokens": {
+        "input_tokens": 3000,
+        "output_tokens": 150
+       }
+      },
+      "work_mode": "execute",
+      "subtree": null,
+      "report": null
+     },
+     "trust": "normal"
+    }
+   },
+   "spot_checks": [],
+   "integration": []
+  },
+  "spent_usd": 0.19,
+  "spent_turns": 10
+ }
+}

@@ -256,7 +256,33 @@ def make_contract_sample() -> None:
     write(OUT / "contract-sample" / "contract_sample_830da318.json", payload)
 
 
+# --- the live one-mode calendar run, and a fake-engine recording of a mid-work divide ----------
+
+LOG_LIVE = Path("var/logs/4c54ba5d-9f11-4c75-bce6-bf1705913d5a.events.jsonl")
+
+
+def make_live(log: Path = LOG_LIVE) -> None:
+    """The one live one-mode run (62fd9a8d's goal, $2): the root chose work_myself."""
+    events = read_events(log)
+    write(OUT / "one_mode_calendar_4c54ba5d.json", detail(events[0].run_id, events))
+
+
+def make_fake_promote(log: Path) -> None:
+    """A FAKE-ENGINE RECORDING (tests/test_mid_work_divide.py::test_a_task_divides_mid_work_and_becomes_a_child_unit,
+    run with --basetemp): a hand_out unit whose task T1 calls divide mid-work and becomes a child unit through
+    the protocol (op promote). Real kernel events; the agents are the fake engine."""
+    events = read_events(log)
+    write(OUT / "fake_promote_midwork.json", detail(events[0].run_id, events, {
+        "title": "FAKE ENGINE: a task divides mid-work and becomes a unit", "fake_engine": True}))
+
+
 if __name__ == "__main__":
+    import glob
+    if LOG_LIVE.exists():
+        make_live()
+    fake = sorted(glob.glob(str(Path(sys.argv[2]) / "**" / "*.events.jsonl"), recursive=True)) if len(sys.argv) > 2 else []
+    if fake:
+        make_fake_promote(Path(fake[-1]))
     log = Path(sys.argv[1]) if len(sys.argv) > 1 else LOG_62
     if log.exists():
         make_62(log)

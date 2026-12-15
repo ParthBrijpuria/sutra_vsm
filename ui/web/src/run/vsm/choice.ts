@@ -191,6 +191,13 @@ export function choiceCount(c: UnitChoice): number | null {
   return t === "divide" ? c.parts : t === "hand_out" ? c.tasks : null;
 }
 
+/** An agent's reason as a clause after "because": no leading capital (unless an acronym/id), no final stop
+ *  (found live, 4c54ba5d: "because The evidence says … myself.."). */
+export function clause(reason: string): string {
+  const r = reason.trim().replace(/[.\s]+$/, "");
+  return /^[A-Z][a-z]/.test(r) ? r[0].toLowerCase() + r.slice(1) : r;
+}
+
 /** One line: "chose to divide into 3 viable units because …" (or "worked itself because …"). */
 export function choiceSentence(c: UnitChoice): string {
   const last = c.attempts.at(-1);
@@ -198,7 +205,7 @@ export function choiceSentence(c: UnitChoice): string {
   const tool = c.final ?? last.tool;
   const n = choiceCount(c);
   const accepted = c.attempts.find((a) => a.tool === tool && a.accepted) ?? last;
-  const because = accepted.reason && accepted.reason !== "the kernel's fallback" ? ` because ${accepted.reason}` : "";
+  const because = accepted.reason && accepted.reason !== "the kernel's fallback" ? ` because ${clause(accepted.reason)}` : "";
   const mid = c.when === "mid_work" ? (c.by ? `mid-work, ${c.by} ` : "mid-work, it ") : "";
   if (c.fallback) return `${mid}fell back to working itself after the kernel refused ${c.attempts.length - 1} choice${c.attempts.length === 2 ? "" : "s"}`;
   if (c.final == null) return `${mid}chose to ${toolVerb(tool, n)}${because} (the kernel is checking it)`;

@@ -88,6 +88,8 @@ async function shot(pg, name, fullPage = true) {
 
 const U830 = "830da318-3b64-46d5-8c35-4e5d02c02f89";
 const U62 = "62fd9a8d-53ca-4c53-a18c-33032b55b31a";
+const LIVE = "4c54ba5d-9f11-4c75-bce6-bf1705913d5a";
+const PROMOTE = "8fe92c00-27aa-4358-87bf-6caf894a8dc7";
 const CONTRACT = [...runs.keys()].find((k) => runs.get(k).header?.contract_sample);
 
 for (const theme of ["light", "dark"]) {
@@ -105,6 +107,13 @@ for (const theme of ["light", "dark"]) {
   for (let i = K; i > target; i--) await pg.click("button:has-text('Previous')");
   await pg.waitForTimeout(400);
   await shot(pg, `vsm-62fd9a8d-replay-mid-${theme}.png`);
+  // the one live one-mode run (root worked itself) and the fake-engine mid-work promote recording
+  await open(pg, LIVE);
+  await shot(pg, `vsm-live-4c54ba5d-level1-${theme}.png`);
+  await open(pg, PROMOTE);
+  await shot(pg, `vsm-fake-promote-level1-${theme}.png`);
+  await open(pg, PROMOTE, "?unit=u-8fe92c00.t1");
+  await shot(pg, `vsm-fake-promote-level2-t1-${theme}.png`);
   if (CONTRACT) {
     await open(pg, CONTRACT, "?unit=u-830da318.c2");
     await shot(pg, `vsm-contract-sample-c2-${theme}.png`);
